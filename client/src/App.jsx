@@ -18,6 +18,7 @@ import PostponePage    from './pages/PostponePage';
 import TaskActionPage  from './pages/TaskActionPage';
 import AdminPage       from './pages/AdminPage';
 import SignaturePage   from './pages/SignaturePage';
+import InvoiceDetailsPage from './pages/InvoiceDetailsPage';
 import SuppliersPage  from './pages/SuppliersPage';
 import RSVPsPage        from './pages/RSVPs/RSVPsPage';
 import RSVPDetailPage   from './pages/RSVPs/RSVPDetailPage';
@@ -97,7 +98,7 @@ function GlobalHeader() {
   }
   const [showPayments, setShowPayments] = useState(false);
 
-  // Amber "תשלומים ללא מסמך" badge — managers + finance
+  // Amber "בקשות לחשבונית" badge (Phase 151; was "תשלומים ללא מסמך") — managers + finance
   const loadPaymentCount = useCallback(() => {
     if (!isFinanceUser || !localStorage.getItem('crm_token')) return;
     api.get('/payment-signals/count').then(r => setPaymentCount(r.data.count || 0)).catch(() => {});
@@ -232,7 +233,7 @@ function GlobalHeader() {
           <button
             onClick={() => setShowPayments(true)}
             className="shrink-0 bg-amber-400 text-amber-950 text-[10px] font-black rounded-full px-2 py-0.5 leading-none hover:bg-amber-300 transition cursor-pointer">
-            🧾 {paymentCount > 99 ? '99+' : paymentCount} תשלומים בלי קבלה
+            🧾 {paymentCount > 99 ? '99+' : paymentCount} בקשות לחשבונית
           </button>
         )}
       </div>
@@ -653,7 +654,7 @@ function AppRoutes() {
   // nothing else; and the NFC page (/clock) is shown bare for everyone, without header / call bar / AI.
   const location = useLocation();
   if (isClockOnlyUser()) return <ClockOnlyRoutes />;
-  const bare = location.pathname.startsWith('/clock') || location.pathname === '/nfc';
+  const bare = location.pathname.startsWith('/clock') || location.pathname === '/nfc' || location.pathname.startsWith('/i/'); // /i/ = the customer's invoice-details form
 
   return (
     <>
@@ -922,6 +923,7 @@ function AppRoutes() {
         <Route path="/postpone/:taskId"    element={<PostponePage />} />
         <Route path="/task-action/:taskId" element={<TaskActionPage />} />
         <Route path="/sign/:token"         element={<SignaturePage />} />
+        <Route path="/i/:token"            element={<InvoiceDetailsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </>

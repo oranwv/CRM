@@ -74,4 +74,46 @@ router.post('/demo-request', async (req, res) => {
   }
 });
 
+// Phase 151 — the customer's "פרטים לחשבונית" form (link sent by WhatsApp: /i/:token).
+// GET  /api/public/invoice-details/:token → what the page shows
+// POST /api/public/invoice-details/:token { entity: private|company, name, taxId }
+router.get('/invoice-details/:token', async (req, res) => {
+  try {
+    const { formInfo } = require('../services/paymentSignals');
+    const { biz } = require('../services/businessProfile');
+    const info = await formInfo(String(req.params.token));
+    if (!info) return res.status(404).json({ error: 'הקישור לא נמצא' });
+    const { signal: s, det } = info;
+    res.json({
+      business: biz().name, kind: s.kind, amount: s.amount, date: s.said_at,
+      done: !!s.details_filled_at || det.complete,
+      name: det.name || '', entity: det.entity || 'private',
+    });
+  } catch (err) {
+    console.error('[public] invoice-details error:', err.message);
+    res.status(500).json({ error: 'שגיאה' });
+  }
+});
+
+router.post('/invoice-details/:token', async (req, res) => {
+  const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').toString().split(',')[0].trim();
+  if (limited('inv:' + ip)) return res.status(429).json({ error: 'יותר מדי בקשות' });
+  const entity = req.body?.entity === 'company' ? 'company' : 'private';
+  const name   = String(req.body?.name || '').trim().slice(0, 120);
+  const taxId  = String(req.body?.taxId || '').replace(/\D/g, '');
+  if (name.length < 2) return res.status(400).json({ error: 'יש למלא שם לחשבונית' });
+  if (taxId.length < 8 || taxId.length > 9) {
+    return res.status(400).json({ error: entity === 'company' ? 'ח.פ / ע.מ צריך להיות 9 ספרות' : 'ת.ז צריכה להיות 9 ספרות' });
+  }
+  try {
+    const { submitForm } = require('../services/paymentSignals');
+    const out = await submitForm(String(req.params.token), { entity, name, taxId: taxId.padStart(9, '0') });
+    if (!out) return res.status(404).json({ error: 'הקישור לא נמצא' });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[public] invoice-details submit error:', err.message);
+    res.status(500).json({ error: 'שגיאה' });
+  }
+});
+
 module.exports = router;

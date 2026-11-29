@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api';
-import { openLead } from '../utils/openLead';
+import { openLead as goToLead } from '../utils/openLead';
+import { InvoiceDetailsStatus, ProofLine } from './InvoiceRequestBits';
 
-// "תשלומים ללא מסמך" — deposits / full payments an employee marked as received in the
-// lead card, with no receipt issued yet. Opened from the amber badge in the header
-// (managers + finance). A row opens the lead card, where the banner offers "הפק קבלה".
+// "בקשות לחשבונית" (Phase 151; was "תשלומים ללא מסמך") — deposits / full payments an employee
+// marked as received, each with who marked it, the payment proof and the invoice details.
+// Opened from the amber badge in the header (managers + finance). A row opens the lead card,
+// where the banner offers "הפק חשבונית מס קבלה"; issuing it closes the request.
 const KIND = { deposit: 'מקדמה', full_payment: 'תשלום מלא' };
 export default function PaymentSignalsModal({ onClose }) {
   const navigate = useNavigate();
@@ -22,7 +24,7 @@ export default function PaymentSignalsModal({ onClose }) {
 
   function openLead(id) {
     onClose();
-    openLead(navigate, id);
+    goToLead(navigate, id);
   }
 
   async function dismiss(e, id) {
@@ -34,14 +36,15 @@ export default function PaymentSignalsModal({ onClose }) {
   }
 
   const fmt = d => (d ? new Date(d).toLocaleDateString('he-IL') : '');
+  const fmtTime = d => (d ? new Date(d).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 
   return (
     <div className="fixed inset-0 z-[78] flex items-center justify-center bg-black/50 p-4" dir="rtl" onClick={onClose}>
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg flex flex-col max-h-[90vh]" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 shrink-0">
           <div>
-            <h2 className="font-black text-slate-800 text-base">🧾 תשלומים שסומנו כהתקבלו — בלי קבלה</h2>
-            <p className="text-[11px] text-slate-400 mt-0.5">מקדמה או תשלום מלא שסומנו בכרטיס הליד ועדיין לא הופקה עליהם קבלה</p>
+            <h2 className="font-black text-slate-800 text-base">🧾 בקשות לחשבונית</h2>
+            <p className="text-[11px] text-slate-400 mt-0.5">מקדמה או תשלום מלא שסומנו כהתקבלו ומחכים לחשבונית מס קבלה</p>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600 text-2xl leading-none">&times;</button>
         </div>
@@ -50,7 +53,7 @@ export default function PaymentSignalsModal({ onClose }) {
           {loading && <p className="text-center text-slate-400 text-sm py-8">טוען...</p>}
           {error && <p className="text-center text-red-500 text-sm py-8">{error}</p>}
           {!loading && !error && items.length === 0 && (
-            <p className="text-center text-slate-400 text-sm py-8">כל התשלומים שסומנו מכוסים בקבלה ✅</p>
+            <p className="text-center text-slate-400 text-sm py-8">אין בקשות פתוחות ✅</p>
           )}
           {items.map(it => (
             <div key={it.id} role="button" tabIndex={0} onClick={() => openLead(it.lead_id)}
@@ -62,12 +65,14 @@ export default function PaymentSignalsModal({ onClose }) {
                   {it.amount ? `₪${Number(it.amount).toLocaleString('he-IL')}` : 'סכום לא צוין'}
                 </span>
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {it.event_type || 'אירוע'}{it.event_date ? ` · ${fmt(it.event_date)}` : ''} · סומן {fmt(it.said_at)}
-              </p>
-              {it.snippet && <p className="text-xs text-slate-500 mt-1">{it.snippet}</p>}
+              <dl className="grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-0.5 text-xs text-slate-600 mt-1.5">
+                <dt className="text-slate-400">תשלום</dt><dd>{[fmt(it.said_at), it.method].filter(Boolean).join(' · ') || '—'}</dd>
+                <dt className="text-slate-400">סומן ע"י</dt><dd>{[it.marked_by_name || 'לא ידוע', fmtTime(it.detected_at)].filter(Boolean).join(' · ')}</dd>
+                <dt className="text-slate-400">אסמכתא</dt><dd><ProofLine sig={it} /></dd>
+                <dt className="text-slate-400">פרטי חשבונית</dt><dd><InvoiceDetailsStatus sig={it} /></dd>
+              </dl>
               <div className="flex gap-2 mt-2">
-                <span className="text-[11px] font-bold text-amber-800 bg-white border border-amber-300 rounded-lg px-2 py-1">פתח ליד והפק קבלה ←</span>
+                <span className="text-[11px] font-bold text-amber-800 bg-white border border-amber-300 rounded-lg px-2 py-1">פתח ליד והפק חשבונית מס קבלה ←</span>
                 <button onClick={e => dismiss(e, it.id)} className="text-[11px] font-bold text-slate-500 border border-slate-200 rounded-lg px-2 py-1 bg-white hover:bg-slate-50">
                   לא רלוונטי
                 </button>

@@ -818,6 +818,23 @@ migrate(`
   CREATE INDEX IF NOT EXISTS idx_payment_signals_open ON payment_signals(status, lead_id);
   ALTER TABLE payment_signals ADD COLUMN IF NOT EXISTS kind TEXT;          -- deposit | full_payment
   ALTER TABLE payment_signals ADD COLUMN IF NOT EXISTS marked_by INT REFERENCES users(id) ON DELETE SET NULL;
+  -- Phase 151: "בקשה לחשבונית" — payment proof (אסמכתא) + invoice details asked from the customer
+  ALTER TABLE payment_signals ADD COLUMN IF NOT EXISTS method_code INT;               -- GreenInvoice payment type
+  ALTER TABLE payment_signals ADD COLUMN IF NOT EXISTS proof_file_ids INT[] DEFAULT '{}';
+  ALTER TABLE payment_signals ADD COLUMN IF NOT EXISTS no_proof BOOLEAN DEFAULT FALSE;
+  ALTER TABLE payment_signals ADD COLUMN IF NOT EXISTS no_proof_reason TEXT;
+  ALTER TABLE payment_signals ADD COLUMN IF NOT EXISTS details_token TEXT;            -- customer form /i/:token
+  ALTER TABLE payment_signals ADD COLUMN IF NOT EXISTS details_sent_at TIMESTAMPTZ;
+  ALTER TABLE payment_signals ADD COLUMN IF NOT EXISTS details_reminders INT DEFAULT 0;
+  ALTER TABLE payment_signals ADD COLUMN IF NOT EXISTS details_last_reminder_at TIMESTAMPTZ;
+  ALTER TABLE payment_signals ADD COLUMN IF NOT EXISTS details_filled_at TIMESTAMPTZ;
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_payment_signals_token ON payment_signals(details_token) WHERE details_token IS NOT NULL;
+  ALTER TABLE leads ADD COLUMN IF NOT EXISTS invoice_name TEXT;      -- name on the invoice (customer form)
+  ALTER TABLE leads ADD COLUMN IF NOT EXISTS invoice_tax_id TEXT;    -- ח.פ / ע.מ / ת.ז
+  ALTER TABLE leads ADD COLUMN IF NOT EXISTS invoice_entity TEXT;    -- private | company
+  -- the "תשלום ללא מסמך" signals that were open before Phase 151 become requests marked "ללא אסמכתא"
+  UPDATE payment_signals SET no_proof = TRUE, no_proof_reason = 'סומן לפני שנוספה דרישת האסמכתא'
+   WHERE status = 'open' AND no_proof IS NOT TRUE AND COALESCE(array_length(proof_file_ids, 1), 0) = 0;
   CREATE TABLE IF NOT EXISTS finance_missing_expenses (
     id SERIAL PRIMARY KEY,
     fingerprint TEXT UNIQUE NOT NULL,
@@ -1342,14 +1359,15 @@ function startCronJobs() {
   }, 2 * 60 * 1000); // 2-minute startup delay
   console.log('[Cron] WhatsApp sync service started');
 
-  // "תשלום ללא מסמך": close open signals once their receipt exists — every 15 min
-  // (signals themselves are created synchronously in PATCH /api/leads/:id)
-  const { closeDocumentedPaymentSignals } = require('./services/paymentSignals');
+  // Phase 151 — "בקשות לחשבונית": reminders to customers who have not filled the invoice-details
+  // form (one a day at the hour of the first message, at most 2). Requests are opened in
+  // PATCH /api/leads/:id and closed when a חשבונית מס קבלה is issued.
+  const { runDetailReminders } = require('./services/paymentSignals');
   setTimeout(() => {
-    closeDocumentedPaymentSignals();
-    setInterval(closeDocumentedPaymentSignals, 15 * 60 * 1000);
+    runDetailReminders();
+    setInterval(runDetailReminders, 5 * 60 * 1000);
   }, 3 * 60 * 1000);
-  console.log('[Cron] Payment-signal close scan started');
+  console.log('[Cron] Invoice-request reminders started');
 
   // Meeting reminders + customer RSVP — day-before (10:00) and day-of (09:00) customer reminders,
   // host reminder + nudge. Checked every 15 minutes (meetingRsvpService).

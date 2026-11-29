@@ -16,8 +16,8 @@ export default function InvoiceModal({ lead, allPhones, allPhoneLabels, onClose,
   const [sendByWa,      setSendByWa]      = useState(false);
   const [waMessage,     setWaMessage]     = useState('');
   const [waPhone,       setWaPhone]       = useState(allPhones?.[0] || lead?.phone || '');
-  const [taxId,         setTaxId]         = useState((lead?.signer_id_number || '').replace(/\D/g, ''));
-  const [clientName,    setClientName]    = useState(lead?.orderer_name || lead?.name || '');
+  const [taxId,         setTaxId]         = useState((lead?.invoice_tax_id || lead?.signer_id_number || '').replace(/\D/g, ''));
+  const [clientName,    setClientName]    = useState(lead?.invoice_name || lead?.orderer_name || lead?.name || '');
   const [clientPhone,   setClientPhone]   = useState(lead?.phone || '');
   const [clientEmail,   setClientEmail]   = useState(lead?.email || '');
   const [submitting,    setSubmitting]    = useState(false);
@@ -51,6 +51,7 @@ export default function InvoiceModal({ lead, allPhones, allPhoneLabels, onClose,
         dueDate:         needsPmt ? undefined : secondDate,
         paymentDate:     needsPmt ? secondDate : undefined,
         paymentMethod,
+        signalId:        initial?.signalId || undefined,
         taxId:           taxId.trim() || undefined,
         name:            clientName.trim() || undefined,
         phone:           clientPhone.trim() || undefined,

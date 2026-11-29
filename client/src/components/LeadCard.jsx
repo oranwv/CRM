@@ -11,6 +11,8 @@ import ShiftSchedule, { canUseShifts } from './ShiftSchedule';
 import EventBriefModal from './EventBriefModal';
 import SeatingChart from './SeatingChart';
 import InvoiceModal from './InvoiceModal';
+import PaymentProofModal from './PaymentProofModal';
+import { InvoiceDetailsStatus, ProofLine } from './InvoiceRequestBits';
 import PendingDocDetail from './PendingDocDetail';
 import AddSupplierModal from './AddSupplierModal';
 import SupplierCard from './SupplierCard';
@@ -212,6 +214,8 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
   const [taskPrefill, setTaskPrefill] = useState(null);              // { title, due_date, due_time } from the AI advisor
   const [paymentSignals, setPaymentSignals] = useState([]);          // "תשלום ללא מסמך" banners
   const [invoicePrefill, setInvoicePrefill] = useState(null);        // receipt prefilled from a payment signal
+  const [proofKinds, setProofKinds] = useState([]);                  // Phase 151: kinds that already have a "בקשה לחשבונית"
+  const [proofAsk, setProofAsk] = useState(null);                    // { kind, stage } — the payment-proof window
   const [taskAction, setTaskAction]             = useState(null); // { task, mode: 'complete'|'reschedule'|'followup' }
   const [editing, setEditing]           = useState(false);
   const [editForm, setEditForm]         = useState({});
@@ -308,6 +312,7 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
     }
     api.get(`/greeninvoice/pending?leadId=${leadId}`, { signal }).then(r => setPendingDocs(r.data)).catch(() => {});
     api.get(`/payment-signals/lead/${leadId}`, { signal }).then(r => setPaymentSignals(r.data || [])).catch(() => {});
+    api.get(`/payment-signals/lead/${leadId}/kinds`, { signal }).then(r => setProofKinds(r.data?.kinds || [])).catch(() => {});
     setLoading(false);
   }, [leadId]);
 
@@ -431,6 +436,11 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
     // undo (back to הפקה); moving into it requires the full payment (amount + date) — collected
     // in a modal when missing. The server enforces the same rule.
     if (stageKey === 'completed' && lead?.stage === 'completed') { setShowUncompleteConfirm(true); return; }
+    // Phase 151: marking a deposit / the full payment as received first asks for the payment
+    // proof (amount, date, method, אסמכתא) — once per lead and kind.
+    const proofDone = extra.proofDone; delete extra.proofDone;
+    if (!proofDone && stageKey === 'deposit' && lead?.stage !== 'deposit' && !proofKinds.includes('deposit')) { setProofAsk({ kind: 'deposit', stage: 'deposit' }); return; }
+    if (!proofDone && stageKey === 'completed' && !proofKinds.includes('full_payment')) { setProofAsk({ kind: 'full_payment', stage: 'completed' }); return; }
     if (stageKey === 'completed' && !fullPaymentRecorded && !extra.full_payment_amount) { setShowCompleteModal(true); return; }
     setSavingStage(true);
     try {
@@ -829,7 +839,7 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
 
             {/* Production module — only for deposit/production/completed stage */}
             {(lead.stage === 'deposit' || lead.stage === 'production' || lead.stage === 'completed') && (
-              <ProductionSection leadId={leadId} lead={lead} onUpdated={load} users={users} />
+              <ProductionSection leadId={leadId} lead={lead} onUpdated={load} users={users} proofKinds={proofKinds} />
             )}
 
             {/* הערות מנהל (Phase 119) — code-locked private notes, between the production block and the suppliers.
@@ -1087,6 +1097,19 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
             await changeStage('completed', { full_payment_amount: amount, full_payment_date: date, full_payment_confirmed: true });
           }} />
       )}
+      {proofAsk && lead && (
+        <PaymentProofModal lead={lead} kind={proofAsk.kind}
+          defaultAmount={proofAsk.kind === 'deposit' ? lead.deposit_amount : lead.full_payment_amount}
+          defaultDate={String((proofAsk.kind === 'deposit' ? lead.deposit_date : lead.full_payment_date) || '').split('T')[0]}
+          onClose={() => setProofAsk(null)}
+          onDone={async ({ amount, date }) => {
+            const stage = proofAsk.stage;
+            setProofAsk(null);
+            await changeStage(stage, proofAsk.kind === 'deposit'
+              ? { deposit_amount: amount, deposit_date: date, deposit_confirmed: true, proofDone: true }
+              : { full_payment_amount: amount, full_payment_date: date, full_payment_confirmed: true, proofDone: true });
+          }} />
+      )}
       {showSignedAsk && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50" onClick={() => setShowSignedAsk(false)}>
           <div className="bg-white rounded-2xl shadow-2xl p-5 w-80 mx-4" dir="rtl" onClick={e => e.stopPropagation()}>
@@ -1166,7 +1189,9 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
           allPhones={allPhones}
           allPhoneLabels={allPhoneLabels}
           initial={invoicePrefill ? {
-            docType: 400,
+            docType: 320,
+            signalId: invoicePrefill.id,
+            paymentMethod: invoicePrefill.method_code || undefined,
             amount: invoicePrefill.amount || '',
             description: invoicePrefill.kind === 'full_payment' ? 'תשלום מלא עבור האירוע' : 'מקדמה על חשבון האירוע',
             paymentDate: invoicePrefill.said_at ? String(invoicePrefill.said_at).slice(0, 10) : undefined,
@@ -1174,12 +1199,8 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
           onClose={() => { setShowInvoice(false); setInvoicePrefill(null); }}
           onCreated={() => {
             load(); refreshPendingDocs();
-            if (invoicePrefill) {
-              const sid = invoicePrefill.id;
-              api.post(`/payment-signals/${sid}/done`).catch(() => {});
-              setPaymentSignals(prev => prev.filter(x => x.id !== sid));
-              setInvoicePrefill(null);
-            }
+            // the request closes on the server once a חשבונית מס קבלה is actually issued (load() refreshes it)
+            if (invoicePrefill) setInvoicePrefill(null);
           }}
         />
       )}
@@ -5065,11 +5086,13 @@ const TEMP_META = {
   cold: { label: 'קר', cls: 'bg-sky-100 text-sky-700',       emoji: '❄️' },
 };
 
-// "תשלום ללא מסמך": a deposit / full payment was marked as received in this card, and no receipt was issued yet.
+// "בקשה לחשבונית" (Phase 151): a deposit / full payment was marked as received in this card —
+// who marked it, the payment proof, where the invoice details stand, and "הפק חשבונית מס קבלה".
 const SIGNAL_KIND = { deposit: 'מקדמה', full_payment: 'תשלום מלא' };
 function PaymentSignalBanner({ signal, onMakeReceipt, onResolved }) {
   const [busy, setBusy] = useState(false);
   const when = signal.said_at ? new Date(signal.said_at).toLocaleDateString('he-IL') : '';
+  const marked = signal.detected_at ? new Date(signal.detected_at).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
   const kind = SIGNAL_KIND[signal.kind] || 'תשלום';
   async function dismiss() {
     setBusy(true);
@@ -5082,15 +5105,20 @@ function PaymentSignalBanner({ signal, onMakeReceipt, onResolved }) {
         <span className="text-xl leading-none">🧾</span>
         <div className="flex-1 min-w-0">
           <p className="font-black text-amber-900 text-sm">
-            {kind}{signal.amount ? ` של ₪${Number(signal.amount).toLocaleString('he-IL')}` : ''} סומנ{signal.kind === 'deposit' ? 'ה' : ''} כהתקבל{signal.kind === 'deposit' ? 'ה' : ''}{when ? ` (${when})` : ''} — ועדיין לא הופקה קבלה
+            בקשה לחשבונית מס קבלה · {kind}{signal.amount ? ` ₪${Number(signal.amount).toLocaleString('he-IL')}` : ''}
           </p>
-          {signal.snippet && <p className="text-xs text-amber-800/80 mt-0.5">{signal.snippet}</p>}
+          <dl className="grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-0.5 text-xs text-amber-900/90 mt-1">
+            <dt className="text-amber-800/70">תשלום</dt><dd>{[when, signal.method].filter(Boolean).join(' · ') || '—'}</dd>
+            <dt className="text-amber-800/70">סומן ע"י</dt><dd>{[signal.marked_by_name || 'לא ידוע', marked].filter(Boolean).join(' · ')}</dd>
+            <dt className="text-amber-800/70">אסמכתא</dt><dd><ProofLine sig={signal} /></dd>
+            <dt className="text-amber-800/70">פרטי חשבונית</dt><dd><InvoiceDetailsStatus sig={signal} /></dd>
+          </dl>
         </div>
       </div>
       <div className="flex gap-2 flex-wrap">
         <button onClick={onMakeReceipt} disabled={busy}
           className="text-xs px-3 py-1.5 rounded-lg bg-amber-500 text-white font-bold hover:bg-amber-600 transition disabled:opacity-50">
-          הפק קבלה ←
+          הפק חשבונית מס קבלה ←
         </button>
         <button onClick={dismiss} disabled={busy}
           className="text-xs px-3 py-1.5 rounded-lg border border-amber-300 text-amber-800 font-bold bg-white hover:bg-amber-100 transition disabled:opacity-50">
@@ -5620,7 +5648,9 @@ function EditForm({ form, setForm, users, onSave, onCancel, leadId, contacts = [
   );
 }
 
-function ProductionSection({ leadId, lead, onUpdated, users = [] }) {
+function ProductionSection({ leadId, lead, onUpdated, users = [], proofKinds = [] }) {
+  // Phase 151: ticking "מקדמה התקבלה" / "תשלום מלא התקבל" first asks for the payment proof
+  const [proofKind, setProofKind] = useState(null);
   const [form, setForm] = useState({
     deposit_amount:         lead.deposit_amount         || '',
     deposit_date:           lead.deposit_date           ? lead.deposit_date.split('T')[0] : '',
@@ -5694,8 +5724,25 @@ function ProductionSection({ leadId, lead, onUpdated, users = [] }) {
   const isManual = balanceData.override != null;
   const isAuto   = !isManual && autoBalance != null;
 
+  // The proof was stored — save the marking right away (this is what opens the request)
+  async function proofDone({ amount, date }) {
+    const patch = proofKind === 'deposit'
+      ? { deposit_amount: amount, deposit_date: date, deposit_confirmed: true }
+      : { full_payment_amount: amount, full_payment_date: date, full_payment_confirmed: true };
+    setProofKind(null);
+    setForm(f => ({ ...f, ...patch }));
+    try { await api.patch(`/leads/${leadId}`, patch); await onUpdated(); }
+    catch { alert('שגיאה בשמירה'); }
+  }
+
   return (
     <Section title="תשלומים">
+      {proofKind && (
+        <PaymentProofModal lead={lead} kind={proofKind}
+          defaultAmount={proofKind === 'deposit' ? form.deposit_amount : form.full_payment_amount}
+          defaultDate={proofKind === 'deposit' ? form.deposit_date : form.full_payment_date}
+          onClose={() => setProofKind(null)} onDone={proofDone} />
+      )}
       <div className="space-y-3">
         <div>
           <label className="text-sm text-slate-500 block mb-1">אחראי הפקה</label>
@@ -5721,7 +5768,10 @@ function ProductionSection({ leadId, lead, onUpdated, users = [] }) {
         <label className="flex items-center gap-2 cursor-pointer justify-end">
           <span className="text-base font-semibold text-slate-700">מקדמה התקבלה</span>
           <input type="checkbox" checked={form.deposit_confirmed}
-            onChange={e => setForm(f => ({ ...f, deposit_confirmed: e.target.checked }))}
+            onChange={e => {
+              if (e.target.checked && !lead.deposit_confirmed && !proofKinds.includes('deposit')) { setProofKind('deposit'); return; }
+              setForm(f => ({ ...f, deposit_confirmed: e.target.checked }));
+            }}
             className="w-4 h-4 accent-violet-600" />
         </label>
 
@@ -5741,7 +5791,10 @@ function ProductionSection({ leadId, lead, onUpdated, users = [] }) {
         <label className="flex items-center gap-2 cursor-pointer justify-end">
           <span className="text-base font-semibold text-slate-700">תשלום מלא התקבל</span>
           <input type="checkbox" checked={form.full_payment_confirmed}
-            onChange={e => setForm(f => ({ ...f, full_payment_confirmed: e.target.checked }))}
+            onChange={e => {
+              if (e.target.checked && !lead.full_payment_confirmed && !proofKinds.includes('full_payment')) { setProofKind('full_payment'); return; }
+              setForm(f => ({ ...f, full_payment_confirmed: e.target.checked }));
+            }}
             className="w-4 h-4 accent-violet-600" />
         </label>
 

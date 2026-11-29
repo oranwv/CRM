@@ -1922,6 +1922,50 @@ Verified with a stubbed model (proposal validated, applied, restored, stale guar
 server PDF HTML. Not run against the real model; the signing page and the preview note were
 only built, not opened.
 
+### Phase 151 — אסמכתא לתשלום + בקשה לחשבונית מס קבלה ✅ Built 2026-11-29 (1.49.0, pushed 2026-11-30) — SQL flow tested on a scratch Postgres; not yet tried live with real WhatsApp
+Oran's spec (29.11, in chat; mock-up approved): whenever a deposit or the full payment is marked as received,
+ask for a payment proof (אסמכתא) or "אין אסמכתא", record who did it, keep the proof in the lead's files, and
+automatically raise a request for a חשבונית מס קבלה to the managers with all the details.
+His decisions: all four triggers (stage "התקבלה מקדמה", stage "אירוע הסתיים והתקבל תשלום", the checkboxes
+"מקדמה התקבלה" / "תשלום מלא התקבל") · amount, date and payment method are mandatory · several proof files
+allowed · "אין אסמכתא" needs a reason · the request goes to ALL managers and admins, in a list/badge and by
+WhatsApp, and is created also when there is no proof · it REPLACES the amber "תשלומים בלי קבלה" badge, and the
+signals that were open move over marked "ללא אסמכתא" · it closes by itself when a חשבונית מס קבלה is issued from
+the CRM · if the lead card / signed contract lacks a name for the invoice or a ח.פ / ע.מ / ת.ז, the customer
+gets a WhatsApp at once with a link to a short form; the answers fill the lead card and update the request ·
+reminders: after a day, at most 2, at the hour of the first message.
+- **Data** (`server/index.js`): `payment_signals` is now the request — new columns `method_code` (GreenInvoice
+  payment type), `proof_file_ids INT[]`, `no_proof`, `no_proof_reason`, `details_token`, `details_sent_at`,
+  `details_reminders`, `details_last_reminder_at`, `details_filled_at`; new status `draft`.
+  `leads.invoice_name`, `invoice_tax_id`, `invoice_entity` (private | company). One-time-safe UPDATE marks the
+  pre-147 open signals `no_proof` with the reason "סומן לפני שנוספה דרישת האסמכתא".
+- **Flow** (`services/paymentSignals.js`): the card stores the proof first — `POST /api/payment-signals/mark`
+  (multipart; files go into the lead's files as `אסמכתא-<מקדמה|תשלום מלא>-<name>`, `uploaded_by` = the user) →
+  a `draft` row. Saving the lead (`PATCH /api/leads/:id` → `onLeadUpdated`) turns the draft into an open
+  request; a marking with no draft (old cached client, another path) still opens one, marked
+  "ללא אסמכתא · סומן בלי חלון האסמכתא". One request per lead and kind (`existingKinds`), so moving the stage and
+  later ticking the checkbox asks once. Then `afterOpened`: customer first (if details are missing), managers second.
+- **Managers**: WhatsApp to every non-blocked user with role manager / admin (`role` or `roles`): lead, kind,
+  amount, date, method, who marked, proof (N files / ללא אסמכתא + reason), invoice details, link `/?lead=ID`.
+  Header badge "🧾 N בקשות לחשבונית" (managers + finance) → `PaymentSignalsModal` list with the same details;
+  the lead card banner shows them too, proof files open in the viewer, button "הפק חשבונית מס קבלה" opens the
+  invoice window prefilled (type 320, amount, payment date, payment method, `signalId`).
+- **Closing** (`routes/greeninvoice.js` → `closeForDocument`): when a type-320 document is actually issued
+  (directly or on approval of a pending one) — the request it was made from, else the open one with the same
+  amount, else the oldest. "לא רלוונטי" still closes by hand. The old 15-minute receipt-count scan was removed.
+- **Customer details**: "complete" = (`leads.invoice_name` or the signed contract's orderer name) AND
+  (`leads.invoice_tax_id` or the contract's signer ID). Missing → WhatsApp from the business number with
+  `/i/<token>` (public page `InvoiceDetailsPage`, API `GET/POST /api/public/invoice-details/:token`): פרטי /
+  חברה-עוסק, name, 9-digit number. Submit → the three lead columns, a timeline note, all the lead's requests
+  marked filled. One ask per lead per 3 days. Invoice name / tax id now feed `buildDocPayload`, the invoice
+  window and the pending-document view ahead of the contract values.
+- **Reminders** (`runDetailReminders`, every 5 min): sent+24h and sent+48h (same hour as the first message),
+  max 2, at least 20h apart; stops when details exist; after the second + a day the request shows "הלקוח לא מילא".
+- **Also fixed**: the old list's row click called itself forever (local `openLead` shadowed the import).
+- **Not done / to watch**: no manual editing of the invoice fields in the lead card (they are filled by the
+  form or typed in the invoice window); a legacy lead whose deposit was handled before this phase will be asked
+  for a proof if its checkbox is ticked now.
+
 ### Phase 149 — Event brief v2: sections, production-meeting notes, assistant fill, server PDF ✅ Built 2026-11-30 (1.48.0)
 Oran (20.10, approved 30.11 after two mock-ups): the brief's PDF "doesn't look good and is cut" (it was the
 form's own HTML printed by the phone browser), and he sent a PDF he wants it to look like ("כלי הפקה").

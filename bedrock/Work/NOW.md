@@ -6,6 +6,11 @@ updated: 2026-11-30
 
 # Now
 
+## 2026-11-30 — Phase 151 (1.49.0): אסמכתא לתשלום + בקשה לחשבונית מס קבלה
+
+- Marking a deposit / full payment (2 stages + 2 checkboxes) opens a proof window (amount, date, method, files or "אין אסמכתא" + reason) → automatic request for a חשבונית מס קבלה to all managers/admins (badge "בקשות לחשבונית" + WhatsApp), replaces "תשלומים בלי קבלה". Missing invoice details → WhatsApp form to the customer (/i/:token) + 2 daily reminders. Closes when a type-320 document is issued. Details: PRD Phase 151.
+- SQL flow tested on a scratch Postgres (drafts, fallback, reminders, form, closing); the client was linted, not run in a browser. NOT yet tried live — watch the first real marking and the first customer form.
+
 ## 2026-11-30 — Phase 149 (1.48.0): event brief v2 (sections, meeting notes, assistant fill, server PDF)
 
 - Brief regrouped into 11 collapsible sections, no data migration (old keys kept). New: תיעוד פגישת הפקה at the

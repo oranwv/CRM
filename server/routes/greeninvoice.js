@@ -105,9 +105,9 @@ function buildDocPayload(params, lead) {
   // Editable per-document override; falls back to the signed contract's value.
   // Strip to digits only — the signing form is RTL free text and may carry
   // invisible direction marks / spaces / prefixes that GreenInvoice rejects (error 1111).
-  const taxId    = String(params.taxId || lead.signer_id_number || '').replace(/\D/g, '') || undefined;
+  const taxId    = String(params.taxId || lead.invoice_tax_id || lead.signer_id_number || '').replace(/\D/g, '') || undefined;
   // Editable per-document overrides; fall back to the lead / signed contract.
-  const name  = params.name  || lead.orderer_name || lead.name;
+  const name  = params.name  || lead.invoice_name || lead.orderer_name || lead.name;
   const phone = params.phone || lead.phone;
   const email = params.email || lead.email;
 
@@ -187,6 +187,13 @@ async function createAndSaveDoc(docPayload, leadId, userId) {
   return { docId, docUrl, filename };
 }
 
+// Phase 151: a חשבונית מס קבלה that was issued closes the lead's open "בקשה לחשבונית"
+function closeInvoiceRequest(leadId, docPayload, signalId, userId) {
+  if (Number(docPayload.type) !== 320) return;
+  const total = (docPayload.income || []).reduce((sum, it) => sum + Number(it.price) * Number(it.quantity), 0);
+  require('../services/paymentSignals').closeForDocument(leadId, { signalId, total, userId }).catch(() => {});
+}
+
 async function notifyManagers(lead, docType, creatorName) {
   try {
     const { rows: mgrs } = await pool.query(
@@ -229,12 +236,12 @@ router.post('/document', async (req, res) => {
   const {
     leadId, type, items, docDate, dueDate, paymentDate,
     paymentMethod, sendByEmail, sendByWhatsApp, whatsappMessage, whatsappPhone, taxId,
-    name, phone, email,
+    name, phone, email, signalId,
   } = req.body;
 
   try {
     const { rows } = await pool.query(`
-      SELECT l.name, l.phone, l.email,
+      SELECT l.name, l.phone, l.email, l.invoice_name, l.invoice_tax_id,
              c.signer_id_number, c.orderer_name
       FROM leads l
       LEFT JOIN LATERAL (
@@ -253,7 +260,7 @@ router.post('/document', async (req, res) => {
 
     if (!isManagerOrAdmin) {
       // Save as pending and notify managers
-      const payload = { type, items, docDate, dueDate, paymentDate, paymentMethod, sendByEmail, sendByWhatsApp, whatsappMessage, whatsappPhone, taxId, name, phone, email };
+      const payload = { type, items, docDate, dueDate, paymentDate, paymentMethod, sendByEmail, sendByWhatsApp, whatsappMessage, whatsappPhone, taxId, name, phone, email, signalId };
       await pool.query(
         `INSERT INTO pending_documents (lead_id, created_by, payload) VALUES ($1, $2, $3)`,
         [leadId, req.user.id, JSON.stringify(payload)]
@@ -265,6 +272,7 @@ router.post('/document', async (req, res) => {
     // Manager/admin — create immediately
     const docPayload = buildDocPayload({ type, items, docDate, dueDate, paymentDate, paymentMethod, taxId, name, phone, email }, lead);
     const { docId, docUrl, filename } = await createAndSaveDoc(docPayload, leadId, req.user.id);
+    closeInvoiceRequest(leadId, docPayload, signalId, req.user.id);
 
     // Send via WhatsApp if requested
     if (sendByWhatsApp && (whatsappPhone || lead.phone)) {
@@ -315,8 +323,8 @@ router.get('/pending', async (req, res) => {
       l.name  AS lead_name,
       l.phone AS client_phone,
       l.email AS client_email,
-      c.orderer_name      AS orderer_name,
-      c.signer_id_number  AS client_tax_id`;
+      COALESCE(NULLIF(l.invoice_name, ''), c.orderer_name)        AS orderer_name,
+      COALESCE(NULLIF(l.invoice_tax_id, ''), c.signer_id_number)  AS client_tax_id`;
     const clientJoins = `
       LEFT JOIN users u ON u.id = pd.created_by
       LEFT JOIN leads l ON l.id = pd.lead_id
@@ -348,7 +356,7 @@ router.get('/pending', async (req, res) => {
 router.post('/pending/:id/approve', managerOnly, async (req, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT pd.*, l.name, l.phone, l.email, c.signer_id_number, c.orderer_name
+      `SELECT pd.*, l.name, l.phone, l.email, l.invoice_name, l.invoice_tax_id, c.signer_id_number, c.orderer_name
        FROM pending_documents pd
        JOIN leads l ON l.id = pd.lead_id
        LEFT JOIN LATERAL (
@@ -368,10 +376,11 @@ router.post('/pending/:id/approve', managerOnly, async (req, res) => {
     if (req.body.name  !== undefined) params.name  = req.body.name;
     if (req.body.phone !== undefined) params.phone = req.body.phone;
     if (req.body.email !== undefined) params.email = req.body.email;
-    const lead    = { name: pending.name, phone: pending.phone, email: pending.email, signer_id_number: pending.signer_id_number, orderer_name: pending.orderer_name };
+    const lead    = { name: pending.name, phone: pending.phone, email: pending.email, signer_id_number: pending.signer_id_number, orderer_name: pending.orderer_name, invoice_name: pending.invoice_name, invoice_tax_id: pending.invoice_tax_id };
     const docPayload = buildDocPayload(params, lead);
 
     const { docId, docUrl, filename } = await createAndSaveDoc(docPayload, pending.lead_id, req.user.id);
+    closeInvoiceRequest(pending.lead_id, docPayload, params.signalId, req.user.id);
 
     await pool.query(
       `UPDATE pending_documents SET status='approved', doc_id=$1, doc_url=$2, filename=$3, reviewed_by=$4, reviewed_at=NOW(), creator_seen=false WHERE id=$5`,
