@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import api from '../api';
 import AddSupplierModal from '../components/AddSupplierModal';
 import SupplierCard from '../components/SupplierCard';
+import { canSeeSupplierDeals } from '../utils/supplierDeals';
+import { RANKS, rankOf, saveRank } from '../utils/supplierRank';
 
 const CATEGORY_COLORS = {
   'קייטרינג/שף': { bg: '#fed7aa', text: '#9a3412', border: '#fdba74' },
@@ -34,6 +36,10 @@ export default function SuppliersPage() {
   const [showCatManager,   setShowCatManager]   = useState(false);
   const [newCatName,       setNewCatName]       = useState('');
   const [loading,          setLoading]          = useState(true);
+  // Phase 148: rating — managers see it on every card, change it with one tap and filter by it
+  const canRate = canSeeSupplierDeals();
+  const [rankFilter,       setRankFilter]       = useState('all'); // all | A | B | C | none | X
+  const [rankErr,          setRankErr]          = useState('');
 
   function load() {
     setLoading(true);
@@ -63,8 +69,18 @@ export default function SuppliersPage() {
     const matchSearch = !q
       || SEARCH_FIELDS.some(f => norm(s[f]).includes(q))
       || (qDigits.length >= 3 && (s.phone || '').replace(/\D/g, '').includes(qDigits));
-    return matchCat && matchSearch;
+    const r = rankOf(s);
+    const matchRank = !canRate || rankFilter === 'all' || (rankFilter === 'none' ? !r : r === rankFilter);
+    return matchCat && matchSearch && matchRank;
   });
+
+  async function setRank(s, v) {
+    setRankErr('');
+    try {
+      const u = await saveRank(s, v);
+      setSuppliers(prev => prev.map(x => (x.id === u.id ? { ...x, shift_ranks: u.shift_ranks } : x)));
+    } catch (e) { setRankErr(e.response?.data?.error || 'הדירוג לא נשמר'); }
+  }
 
   async function addCategory() {
     if (!newCatName.trim()) return;
@@ -154,6 +170,18 @@ export default function SuppliersPage() {
 
       {/* Supplier grid */}
       <div className="p-4">
+        {canRate && (
+          <div className="flex items-center gap-1 flex-wrap mb-3">
+            <span className="text-xs text-slate-500 ml-1">דירוג:</span>
+            {[['all', 'הכל'], ['A', 'A'], ['B', 'B'], ['C', 'C'], ['none', 'ללא דירוג'], ['X', 'לא רלוונטי']].map(([k, lbl]) => (
+              <button key={k} onClick={() => setRankFilter(k)}
+                className={`px-2.5 py-0.5 rounded-lg text-xs font-bold border transition ${rankFilter === k ? 'bg-violet-600 text-white border-violet-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>
+                {lbl}
+              </button>
+            ))}
+            {rankErr && <span className="text-xs text-red-500 mr-2">{rankErr}</span>}
+          </div>
+        )}
         {loading && <p className="text-center text-slate-400 text-sm mt-8">טוען...</p>}
         {!loading && filtered.length === 0 && (
           <p className="text-center text-slate-400 text-sm mt-8">
@@ -178,7 +206,7 @@ export default function SuppliersPage() {
                     ✕
                   </button>
                 </div>
-                <h3 className="font-black text-slate-800 text-sm leading-tight mb-1 truncate">{s.name}</h3>
+                <h3 className={`font-black text-sm leading-tight mb-1 truncate ${canRate && rankOf(s) === 'X' ? 'text-slate-400 line-through' : 'text-slate-800'}`}>{s.name}</h3>
                 {s.phone && (
                   <a href={`tel:${s.phone}`} onClick={e => e.stopPropagation()}
                     className="text-xs text-violet-600 underline truncate block hover:text-violet-800" dir="ltr">
@@ -187,6 +215,16 @@ export default function SuppliersPage() {
                 )}
                 {s.email && <p className="text-xs text-slate-400 truncate" dir="ltr">{s.email}</p>}
                 {s.description && <p className="text-[11px] text-slate-400 mt-1 line-clamp-2">{s.description}</p>}
+                {canRate && (
+                  <div className="flex gap-1 mt-2" onClick={e => e.stopPropagation()}>
+                    {RANKS.map(r => (
+                      <button key={r.v} title={r.title || `דירוג ${r.label}`} onClick={() => setRank(s, r.v)}
+                        className={`flex-1 text-[11px] font-black py-0.5 rounded-md border transition ${rankOf(s) === r.v ? r.on : 'bg-white text-slate-300 border-slate-100 hover:text-slate-500'}`}>
+                        {r.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             );
           })}
@@ -205,7 +243,7 @@ export default function SuppliersPage() {
         <SupplierCard
           supplierId={openSupplier}
           categories={categories}
-          onClose={() => setOpenSupplier(null)}
+          onClose={() => { setOpenSupplier(null); api.get('/suppliers').then(r => setSuppliers(r.data)).catch(() => {}); }}
         />
       )}
     </div>

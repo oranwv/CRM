@@ -26,14 +26,10 @@ export function ShiftProfile({ supplier, categories, onSaved }) {
   useEffect(() => { setRanks(supplier.shift_ranks || {}); setWage(supplier.hourly_wage ?? ''); }, [supplier.id, supplier.shift_ranks, supplier.hourly_wage]);
 
   if (!canEdit) return null;
-  const roles = [...new Set([...(SHIFT_CATEGORIES.includes(supplier.category) ? [supplier.category] : []), ...Object.keys(ranks)])];
-  if (!roles.length && !adding) {
-    return (
-      <button onClick={() => setAdding(true)} className="mt-2 text-xs font-bold text-violet-600 hover:text-violet-800">
-        + משמרות: דרגה ושכר לשעה
-      </button>
-    );
-  }
+  // Phase 148: every supplier is rated in his own category (for a photographer or a caterer it is
+  // simply a quality rating); waiters / bartenders can also be rated in a second role.
+  const roles = [...new Set([supplier.category, ...Object.keys(ranks)].filter(Boolean))];
+  const showWage = roles.some(r => SHIFT_CATEGORIES.includes(r)) || (wage !== '' && wage !== null);
   const otherCats = (categories || []).map(c => c.name).filter(n => !roles.includes(n));
 
   async function save(nextRanks = ranks, nextWage = wage) {
@@ -53,7 +49,7 @@ export function ShiftProfile({ supplier, categories, onSaved }) {
 
   return (
     <div className="mt-2 rounded-xl border border-violet-100 bg-violet-50/40 px-3 py-2 space-y-2">
-      <div className="text-xs font-black text-slate-600">משמרות</div>
+      <div className="text-xs font-black text-slate-600">דירוג</div>
       {roles.map(role => (
         <div key={role} className="flex items-center gap-1.5 flex-wrap">
           <span className="text-xs font-bold text-slate-500 w-14">{role}</span>
@@ -63,7 +59,7 @@ export function ShiftProfile({ supplier, categories, onSaved }) {
               {r.label}
             </button>
           ))}
-          {!ranks[role] && <span className="text-[10px] text-slate-400">ללא דרגה = נשלח אחרון</span>}
+          {!ranks[role] && SHIFT_CATEGORIES.includes(role) && <span className="text-[10px] text-slate-400">ללא דירוג = נשלח אחרון</span>}
         </div>
       ))}
       {adding ? (
@@ -73,15 +69,15 @@ export function ShiftProfile({ supplier, categories, onSaved }) {
           {otherCats.map(c => <option key={c} value={c}>{c}</option>)}
         </select>
       ) : (
-        <button onClick={() => setAdding(true)} className="text-[11px] font-bold text-violet-600">+ תפקיד נוסף</button>
+        <button onClick={() => setAdding(true)} className="text-[11px] font-bold text-violet-600">+ דירוג בתפקיד נוסף</button>
       )}
-      <div className="flex items-center gap-2">
+      {showWage && <div className="flex items-center gap-2">
         <span className="text-xs font-bold text-slate-500">שכר לשעה ₪</span>
         <input value={wage} onChange={e => setWage(e.target.value.replace(/[^\d.]/g, ''))} onBlur={() => save()} inputMode="decimal" dir="ltr"
           className="w-20 text-sm border border-slate-200 rounded-lg px-2 py-0.5 text-center bg-white" />
         {saving && <span className="text-[10px] text-slate-400">שומר…</span>}
         {saved && <span className="text-[10px] text-emerald-600">✓ נשמר</span>}
-      </div>
+      </div>}
       {err && <p className="text-xs text-rose-600">{err}</p>}
     </div>
   );

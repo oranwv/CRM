@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import api from '../api';
 import SupplierCard from './SupplierCard';
 import SupplierDealModal from './SupplierDealModal';
+import AddSupplierModal from './AddSupplierModal';
+import { rankOf, RANK_ORDER } from '../utils/supplierRank';
 import { canSeeSupplierDeals, fmtDealAmount } from '../utils/supplierDeals';
 
 const SUPPLIER_TYPES = ['עיצוב', 'DJ', 'צלם מגנטים', 'צלם סטילס', 'רב', 'אחר'];
@@ -15,6 +17,8 @@ const CATEGORY_ROWS = [
   { key: 'hostess',    label: 'מארחת',    category: 'מארחות' },
 ];
 
+const NEW_LABEL = { 'מלצרים': 'מלצר חדש', 'ברמנים': 'ברמן חדש', 'קייטרינג/שף': 'ספק קייטרינג חדש', 'שומרים': 'מאבטח חדש', 'מארחות': 'מארחת חדשה' };
+
 // Multi-select supplier picker. category=null → all suppliers with search + category filter.
 function SupplierPickerModal({ title, category, selected, onSave, onClose }) {
   const [suppliers, setSuppliers] = useState(null); // null = loading
@@ -22,20 +26,28 @@ function SupplierPickerModal({ title, category, selected, onSave, onClose }) {
   const [search, setSearch]       = useState('');
   const [catFilter, setCatFilter] = useState('הכל');
   const [categories, setCategories] = useState([]);
+  const [adding, setAdding]       = useState(false); // Phase 148: "+ ספק חדש" from inside the picker
+  const rated = canSeeSupplierDeals();
 
   useEffect(() => {
     api.get('/suppliers').then(r => setSuppliers(r.data || [])).catch(() => setSuppliers([]));
-    if (!category) {
-      api.get('/suppliers/categories').then(r => setCategories(r.data || [])).catch(() => {});
-    }
+    api.get('/suppliers/categories').then(r => setCategories(r.data || [])).catch(() => {});
   }, [category]);
+
+  function onCreated(sup) {
+    setSuppliers(prev => [sup, ...(prev || [])]);
+    setChecked(prev => new Set(prev).add(sup.id));
+    if (!category) setCatFilter('הכל');
+    setSearch('');
+    setAdding(false);
+  }
 
   const list = (suppliers || []).filter(s => {
     if (category && s.category !== category) return false;
     if (!category && catFilter !== 'הכל' && s.category !== catFilter) return false;
     if (search && !(s.name || '').toLowerCase().includes(search.toLowerCase())) return false;
     return true;
-  });
+  }).sort((a, b) => (rated ? RANK_ORDER[rankOf(a)] - RANK_ORDER[rankOf(b)] : 0) || (a.name || '').localeCompare(b.name || '', 'he'));
 
   function toggle(id) {
     setChecked(prev => {
@@ -59,6 +71,15 @@ function SupplierPickerModal({ title, category, selected, onSave, onClose }) {
   }
 
   return (
+    <>
+    {adding && categories.length > 0 && (
+      <AddSupplierModal
+        categories={categories}
+        initial={{ category: category || (catFilter !== 'הכל' ? catFilter : (categories[0]?.name || 'כללי')) }}
+        onCreated={onCreated}
+        onClose={() => setAdding(false)}
+      />
+    )}
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 px-4" onClick={onClose}>
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-4 flex flex-col max-h-[80vh]" dir="rtl" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-3 shrink-0">
@@ -93,7 +114,7 @@ function SupplierPickerModal({ title, category, selected, onSave, onClose }) {
             <p className="text-sm text-slate-400 text-center py-4">טוען...</p>
           ) : list.length === 0 ? (
             <p className="text-sm text-slate-400 text-center py-4">
-              {category ? 'אין ספקים בקטגוריה זו — ניתן להוסיף במסך הספקים.' : 'לא נמצאו ספקים.'}
+              {category ? 'אין ספקים בקטגוריה זו — אפשר להוסיף למטה.' : 'לא נמצאו ספקים.'}
             </p>
           ) : (
             list.map(s => (
@@ -105,6 +126,9 @@ function SupplierPickerModal({ title, category, selected, onSave, onClose }) {
                   className="w-4 h-4 accent-violet-600 shrink-0"
                 />
                 <span className="text-sm text-slate-700 font-semibold flex-1 truncate">{s.name}</span>
+                {rated && rankOf(s) && (
+                  <span className={`text-[10px] font-black px-1.5 py-0.5 rounded shrink-0 ${{ A: 'bg-emerald-100 text-emerald-700', B: 'bg-amber-100 text-amber-700', C: 'bg-slate-100 text-slate-600', X: 'bg-rose-100 text-rose-600' }[rankOf(s)]}`}>{rankOf(s) === 'X' ? 'לא רלוונטי' : rankOf(s)}</span>
+                )}
                 {s.phone && <span className="text-xs text-slate-400" dir="ltr">{s.phone}</span>}
                 {!category && s.category && (
                   <span className="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded-full shrink-0">{s.category}</span>
@@ -114,6 +138,10 @@ function SupplierPickerModal({ title, category, selected, onSave, onClose }) {
           )}
         </div>
 
+        <button onClick={() => setAdding(true)}
+          className="mt-2 shrink-0 w-full text-sm font-bold text-violet-700 border border-dashed border-violet-300 rounded-xl py-2 hover:bg-violet-50 transition">
+          + {NEW_LABEL[category] || 'ספק חדש'}
+        </button>
         <div className="flex gap-2 pt-3 shrink-0">
           <button onClick={onClose} className="border-2 border-slate-200 text-slate-500 font-bold py-2 px-4 rounded-xl hover:bg-slate-50 transition text-sm">ביטול</button>
           <button
@@ -126,6 +154,7 @@ function SupplierPickerModal({ title, category, selected, onSave, onClose }) {
         </div>
       </div>
     </div>
+    </>
   );
 }
 

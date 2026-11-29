@@ -6,6 +6,10 @@ updated: 2026-11-29
 
 # Now
 
+## 2026-11-29 — Phase 148 (1.47.0): supplier rating + new supplier from the brief
+
+- Rating A/B/C/✕ on every supplier card in the suppliers list (managers), filter by rating, rating + wage in "add supplier", "+ מלצר חדש" etc. inside the event-brief picker. Details: PRD Phase 148.
+
 ## 2026-11-29 — Phase 147 (1.46.0): one NFC link for every sticker — `/nfc` (pushed, deploying)
 
 - Oran's decision: no per-sticker tags; one link everywhere, the logged-in user decides. Old `/clock?t=` links still work. Build-verified only.

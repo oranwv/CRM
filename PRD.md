@@ -1920,6 +1920,24 @@ Verified with a stubbed model (proposal validated, applied, restored, stale guar
 server PDF HTML. Not run against the real model; the signing page and the preview note were
 only built, not opened.
 
+### Phase 148 — Supplier rating everywhere + new supplier from the event brief ✅ Built 2026-11-29 (1.47.0)
+Oran (29.11): "there is no way to rate waiters and suppliers" (the Phase 144 rank was only inside the card,
+only for shift roles); and in the event brief, when picking suppliers, he wants to add a new one with all
+his details (e.g. a new waiter from the waiters list).
+- One rating system — `suppliers.shift_ranks` (A / B / C / X = לא רלוונטי), now for EVERY supplier in his
+  own category: for waiters / bartenders it still sets the wave order, for anyone else it is a quality
+  rating. Managers only (same rule as wages / deals). Helpers in `client/src/utils/supplierRank.js`.
+- `SuppliersPage`: A / B / C / ✕ on every supplier card (one tap saves, tap again clears), a rating filter
+  row (הכל / A / B / C / ללא דירוג / לא רלוונטי), "not relevant" names struck through; the list refreshes
+  after closing a supplier card.
+- Supplier card `ShiftProfile` → "דירוג": shown for every category; hourly wage only for shift categories
+  (or if one is already set); "+ דירוג בתפקיד נוסף".
+- `AddSupplierModal`: managers can set the rating (and the hourly wage for shift categories) while adding.
+- Event brief `SupplierPickerModal`: "+ מלצר חדש / ברמן חדש / … / ספק חדש" opens the add-supplier window
+  with the row's category; the new supplier is added to the list and ticked. Managers see each supplier's
+  rating in the picker and the list is sorted A → B → C → unrated → not relevant.
+Checked in headless Chromium on a local DB (rating tap + filter, picker, add window).
+
 ### Phase 147 — נוכחות: one link for every NFC sticker ✅ Built 2026-11-29 (1.46.0)
 Oran, while writing his first sticker: "לא הבנתי למה זה שם בכלל? אני רוצה שיהיה אחד כזה לכל המקומות
 שאעשה — אם המשתמש קיים אז זה יכנס לו לאפליקציה ואם לא אז לא."

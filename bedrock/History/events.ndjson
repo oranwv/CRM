@@ -147,3 +147,4 @@
 {"ts": "2026-11-29T19:15:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.45.1 (Phase 145): attendance added as its own entry in the top mode dropdown for admin/manager"}
 {"ts": "2026-11-29T19:25:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.45.2 (Phase 146): attendance dropdown entry shown to every user; employees land on their own hours screen"}
 {"ts": "2026-11-29T19:35:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.46.0 (Phase 147): single universal NFC link /nfc replaces per-sticker tag links in the attendance setup"}
+{"ts": "2026-11-29T20:45:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.47.0: supplier rating (A/B/C/not relevant) for every supplier from the suppliers list + filter; new supplier from the event-brief picker (Phase 148)"}
