@@ -3396,13 +3396,39 @@ function PriceOfferModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailL
 
   // Import is the first screen (before language/VAT/type) — each import ADOPTS
   // the source's type, language and VAT, then enters the wizard at the first field.
-  function beginImported({ type, lang, vat }) {
-    setModeChosen(true); // an import continues in the wizard
-    setOfferType(type);
+  // Phase 141: after an import the user still chooses — with the assistant (it starts from the
+  // imported details and only asks what to change) or manually. The type is held in
+  // `pendingType` until then, so the wizard's first field does not open under the question.
+  const [importAsk, setImportAsk]     = useState(false);
+  const [pendingType, setPendingType] = useState('');
+  const [importSource, setImportSource] = useState(''); // 'contract' | 'offer'
+  const [builderSeed, setBuilderSeed] = useState(null);  // { spec, label }
+  function beginImported({ type, lang, vat, source }) {
+    setModeChosen(true);
+    setPendingType(type); setImportSource(source || '');
     setLanguage(lang); setLanguageSelected(true);
     setWithVat(vat); setVatAnswered(true);
     setImportDone(true);
+    setImportAsk(true);
     setStep(0);
+  }
+  // The imported document as a builder spec (cost rows are stored before VAT), so applying the
+  // final spec onto the imported state changes only what the conversation changed.
+  function seedFromImported() {
+    const reg = pendingType !== 'package';
+    const row1 = rows.find(r => r.id === 1);
+    const n = (v) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
+    return {
+      imported: true, offerType: reg ? 'regular' : 'package',
+      pricesInclVat: reg ? false : (withVat && fields.packagePriceIncl !== false),
+      guests: n(reg ? fields.guests : fields.packageGuests) || null,
+      perGuestPrice: reg ? (n(row1?.price) || null) : null,
+      packagePrice: reg ? null : (n(fields.packagePrice) || null),
+      extraGuestPrice: n(reg ? fields.extraGuestPrice : fields.packageExtraGuestPrice) || 0,
+      name: null, eventDate: null, doorTime: null, endTime: null, chefMenu: fields.chefMenu || '', barMenu: fields.barMenu || '', notes: '',
+      serviceRows: reg ? rows.filter(r => r.id !== 1).map(r => (r.isPct ? { id: r.id, include: true } : { id: r.id, include: true, qty: r.qty, price: r.price })) : [],
+      extraRows: [], includesAdd: [], includesRemove: [], extraCostLines: [],
+    };
   }
 
   function handleImportFromOffer() {
@@ -3425,7 +3451,7 @@ function PriceOfferModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailL
     }));
     if (data.rows?.length) setRows(srcEn ? offerRowsHe(data.rows) : data.rows);
     if (data.includes?.length && !srcEn) setTexts(t => ({ ...t, includes: data.includes }));
-    beginImported({ type: data.offer_type === 'package' ? 'package' : 'regular', lang: srcEn ? 'en' : 'he', vat: f.withVat !== false });
+    beginImported({ type: data.offer_type === 'package' ? 'package' : 'regular', lang: srcEn ? 'en' : 'he', vat: f.withVat !== false, source: 'offer' });
   }
 
   function handleImportFromContract() {
@@ -3450,7 +3476,7 @@ function PriceOfferModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailL
       packageExtraIncl: cf.packageExtraIncl !== false,
     }));
     if (!srcPackage && data.rows?.length) setRows(srcEn ? offerRowsHe(data.rows) : data.rows);
-    beginImported({ type: srcPackage ? 'package' : 'regular', lang: srcEn ? 'en' : 'he', vat: (data.calculated?.vat || 0) > 0 });
+    beginImported({ type: srcPackage ? 'package' : 'regular', lang: srcEn ? 'en' : 'he', vat: (data.calculated?.vat || 0) > 0, source: 'contract' });
   }
 
   // Phase 102: after the language question the user chooses "with the assistant" (the
@@ -3472,7 +3498,8 @@ function PriceOfferModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailL
     }
     setFields(next.fields); setRows(next.rows); setTexts(next.texts);
     setOfferType(next.offerType);
-    setWithVat(true); setVatAnswered(true);
+    if (!builderSeed) setWithVat(true); // an imported document keeps its own VAT setting
+    setVatAnswered(true);
     setImportDone(true);
     setEditMode(false);
     // jump straight to the preview step of that type (same numbering as the wizard)
@@ -3736,9 +3763,26 @@ function PriceOfferModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailL
           )}
 
           {/* ── Phase 102: build the offer in a conversation ── */}
+          {/* Phase 141: after an import — continue with the assistant or manually */}
+          {importAsk && !builderOn && (
+            <div className="space-y-4 text-center">
+              <p className="font-black text-slate-700 text-lg">הפרטים יובאו. איך להמשיך?</p>
+              <button onClick={() => { setBuilderSeed({ spec: seedFromImported(), label: importSource === 'contract' ? 'החוזה' : 'הצעת המחיר הקודמת' }); setImportAsk(false); setBuilderOn(true); }}
+                className="w-full border-2 border-violet-300 text-violet-700 font-bold py-4 rounded-xl hover:bg-violet-50 text-lg">
+                ✦ עם העוזר
+                <span className="block text-sm font-semibold text-slate-500 mt-0.5">העוזר מתחיל ממה שיובא, ואומרים לו רק מה לשנות או להוסיף</span>
+              </button>
+              <button onClick={() => { setImportAsk(false); setOfferType(pendingType); }}
+                className="w-full border-2 border-amber-300 text-amber-700 font-bold py-4 rounded-xl hover:bg-amber-50 text-lg">
+                ידנית
+                <span className="block text-sm font-semibold text-slate-500 mt-0.5">שלב אחרי שלב, כמו עד עכשיו</span>
+              </button>
+            </div>
+          )}
+
           {builderOn && (
-            <OfferBuilder lead={lead} language={language} cardStart template={{ rows, includes: texts.includes }}
-              onDone={applyBuilderSpec} onManual={() => setBuilderOn(false)} />
+            <OfferBuilder lead={lead} language={language} cardStart={!builderSeed} seed={builderSeed} template={{ rows, includes: texts.includes }}
+              onDone={applyBuilderSpec} onManual={() => { setBuilderOn(false); if (builderSeed) setOfferType(pendingType); }} />
           )}
 
           {/* ── VAT pre-step ── */}
@@ -3757,7 +3801,7 @@ function PriceOfferModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailL
           )}
 
           {/* ── Type selection ── */}
-          {importDone && offerType === '' && vatAnswered && !builderOn && (
+          {importDone && offerType === '' && vatAnswered && !builderOn && !importAsk && (
             <div className="space-y-4">
               <p className="text-slate-500 text-sm font-semibold text-center">בחר סוג הצעת מחיר</p>
               <button onClick={() => setOfferType('regular')}

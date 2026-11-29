@@ -6,6 +6,11 @@ updated: 2026-11-29
 
 # Now
 
+## 2026-11-29 — Phase 141 (1.43.0): price offer — continue with the assistant after an import
+
+- Same step and seeded builder as Phase 140, in `PriceOfferModal` + `offerBuilder.js` (`keepImportedOffer`).
+- NEXT (Oran, 29.11): "שתף לפני שליחה" — send a contract / offer draft to another user for review before it goes to the customer. His answers: task in the system + WhatsApp to the reviewer; the reviewer chooses to send to the customer or return it to the author; any user can be picked; it is only a request (the author is not blocked). Mock-up first, then build.
+
 ## 2026-11-29 — Phase 140 (1.42.0): contract — continue with the assistant after an import
 
 - New "הפרטים יובאו. איך להמשיך?" step; seeded builder (`seedFromImported`, `OfferBuilder` `seed`, `fromImport` + `keepImported` in `contractBuilder.js`). Price-offer window's import not covered yet. Real-model behaviour to be confirmed by Oran.

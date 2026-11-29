@@ -1860,6 +1860,16 @@ in the real modal in headless Chromium with a stubbed API (import from an offer 
 preview with the changed guest number; manual path after import). Not run against the real model.
 Not included: the price-offer window's own import still goes straight to its wizard.
 
+### Phase 141 — Price offer: continue with the assistant after an import ✅ Built 2026-11-29 (1.43.0)
+Oran approved doing in the price-offer window what Phase 140 did in the contract window.
+`PriceOfferModal`: an import now ends at "הפרטים יובאו. איך להמשיך?" (עם העוזר / ידנית); the
+type is held in `pendingType` until the choice so the wizard's first field does not open under
+the question. `seedFromImported()` → `OfferBuilder` `seed`; `offerBuilder.js` got the same
+`fromImport` first turn and `keepImportedOffer`; the imported document's VAT setting is kept
+(`withVat` is not forced on). Verified with a stubbed model and in the real modal in headless
+Chromium (import from an offer → assistant → preview with the changed price; manual path).
+Not run against the real model.
+
 ### Phase 138 — Business profile (server texts) ✅ Built 2026-11-28 (1.40.3) — boots checked in both modes; texts not exercised end to end
 Stage 1 of the multi-business plan, server side only (no screen changed).
 - `services/businessProfile.js` → `biz()` = `{ name, kind, city, address, location, venueAddress, mapsUrl,

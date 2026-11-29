@@ -182,12 +182,29 @@ function missingOf(spec, tplRows = []) {
 
 // messages: [{ role: 'user'|'assistant', content }], prevSpec: last normalized spec, template: { rows, includes }
 // fromCard: true on the first turn = "start from what the lead card already holds" (Phase 117)
-async function runOfferBuilder({ leadId, messages, prevSpec, template, language, fromCard, finalize }) {
+// Phase 141 — a conversation that started from an imported document: a value the model left out
+// falls back to what the spec already held, so imported details are never lost by omission.
+function keepImportedOffer(spec, prev) {
+  if (!prev || typeof prev !== 'object') return spec;
+  const out = { ...spec, imported: true };
+  for (const k of ['offerType', 'pricesInclVat', 'guests', 'perGuestPrice', 'packagePrice', 'extraGuestPrice']) {
+    if (out[k] == null && prev[k] != null && !(k === 'perGuestPrice' && out.offerType === 'package') && !(k === 'packagePrice' && out.offerType === 'regular')) out[k] = prev[k];
+  }
+  if (out.offerType === 'regular' && Array.isArray(prev.serviceRows)) {
+    for (const e of prev.serviceRows) if (e && !out.serviceRows.some(x => x.id === e.id)) out.serviceRows.push(e);
+  }
+  for (const k of ['chefMenu', 'barMenu']) if (!out[k] && prev[k]) out[k] = prev[k];
+  return out;
+}
+
+async function runOfferBuilder({ leadId, messages, prevSpec, template, language, fromCard, finalize, fromImport, importLabel, base }) {
+  const imported = !!(prevSpec && prevSpec.imported === true);
   if (finalize === true) {
     // "הכן את ההצעה עם מה שיש": only what was settled in the conversation (see FINALIZE_SYSTEM)
     const tplF = { rows: (Array.isArray(template?.rows) ? template.rows : []).slice(0, 30), includes: (Array.isArray(template?.includes) ? template.includes : []).filter(isStr).slice(0, 40) };
-    const raw = await finalizeSpec({ feature: 'offer-builder', messages, prevSpec, model: MODEL });
-    const spec = normalizeSpec(raw || prevSpec, tplF);
+    const raw = await finalizeSpec({ feature: 'offer-builder', messages, prevSpec, model: MODEL, base: imported ? (base || prevSpec) : null });
+    let spec = normalizeSpec(raw || prevSpec, tplF);
+    if (imported) spec = keepImportedOffer(spec, base && typeof base === 'object' ? base : prevSpec);
     return { reply: '', spec, missing: missingOf(spec, tplF.rows), ready: true, quickReplies: [] };
   }
   const history = (Array.isArray(messages) ? messages : [])
@@ -227,6 +244,8 @@ async function runOfferBuilder({ leadId, messages, prevSpec, template, language,
   // understood (the latest statement winning), asks about what is missing and waits for the user to
   // confirm. Nothing enters the spec before that.
   const cardStart = fromCard === true && !prevSpec && history.length === 1;
+  // Phase 141: the conversation opens on top of an imported price offer / contract
+  const importStart = fromImport === true && imported && history.length === 1;
   let out, cardNote = '';
   if (cardStart) {
     let found = null;
@@ -248,13 +267,24 @@ Now, in one reply:
 4. End with: "זה נכון? אפשר לתקן, ולענות על השאלות באותה הודעה."
 5. Do NOT put the listed details into the spec in this reply — return the spec with nulls. When the user confirms or corrects in the next message, put the (corrected) details and their answers into the spec and continue as usual.
 "open_questions" is true.`);
+  } else if (importStart) {
+    out = await ask(
+      `The user imported the details of a previous document (${String(importLabel || 'מסמך קודם').slice(0, 40)}) and chose to continue with you. SPEC SO FAR holds what was imported; the TEMPLATE rows and includes above are that document's own rows and list.
+Reply in Hebrew, short:
+1. "לקחתי מ<the document>:" and one or two lines with the main details — package or price per guest, number of guests, the price and its VAT basis, the extra-guest price, and which service rows are in.
+2. If something required is missing in what was imported, ask about it.
+3. End with: "מה לשנות או להוסיף? אם הכול נשאר כמו שהוא, אפשר לכתוב: להמשיך."
+Do not change anything in the spec in this reply. "open_questions" is true.
+The prices in SPEC SO FAR are on the VAT basis that pricesInclVat states (a regular offer: before VAT). Never change pricesInclVat in this conversation: when the user gives a new price on the other basis, convert it (before VAT = including VAT / 1.18, rounded) and say in your reply what you wrote.
+In the following messages apply only what the user asks to change or add, always return the FULL spec with everything else exactly as it is, and when the user says to go on ("להמשיך", "זהו", "אין שינויים") reply that the offer is ready with "open_questions": false.`);
   } else {
     out = await ask(null);
   }
 
-  const spec = normalizeSpec(out.spec, tpl);
+  let spec = normalizeSpec(importStart ? prevSpec : out.spec, tpl);
+  if (imported) spec = keepImportedOffer(spec, prevSpec);
   const missing = missingOf(spec, tpl.rows);
-  const ready = !cardStart && missing.length === 0 && out.open_questions !== true; // a card start always waits for the user's confirmation
+  const ready = !cardStart && !importStart && missing.length === 0 && out.open_questions !== true; // a card start always waits for the user's confirmation
   let reply = isStr(out.reply) ? out.reply.trim() : '';
   if (cardNote) reply = `${cardNote}${reply ? '\n' + reply : ''}`;
   // The model says "ready" but something required is missing → say so, the server decides.
