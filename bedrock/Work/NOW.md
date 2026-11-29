@@ -6,6 +6,13 @@ updated: 2026-11-29
 
 # Now
 
+## 2026-11-29 — Phase 142 (1.44.0): סידור עבודה (shift scheduling)
+
+- Production card → free text → slots → plan → "אשר ושלח"; WhatsApp offers to suppliers by rank waves (A, +5h B, +8h C), first come first served, day-before reminder, cancel → resend to all + urgent alert to managers. Supplier card: rank per role + hourly wage + משמרות tab. Supplier WhatsApp messages no longer open leads. Details: PRD Phase 142.
+- Tested on a local Postgres + headless Chromium; NOT yet with real Green API buttons or the real model — first real event should be watched.
+- To do on the Mac: the folder has an older uncommitted copy of these files — discard them (`git checkout -- . && git clean -fd server/routes/shifts.js server/services/shiftService.js client/src/components/Shift*.jsx client/src/components/SupplierShifts.jsx`) then `git pull`.
+- Ideas Oran may want later: voice input in the shift assistant (like the contract builder), sending the shift list to the production manager on the event day.
+
 ## 2026-11-29 — Phase 141 (1.43.0): price offer — continue with the assistant after an import
 
 - Same step and seeded builder as Phase 140, in `PriceOfferModal` + `offerBuilder.js` (`keepImportedOffer`).

@@ -45,6 +45,53 @@ router.delete('/categories/:id', async (req, res) => {
   }
 });
 
+// Phase 142: the hourly wage on the supplier card is for managers only.
+function isDealManager(req) {
+  const roles = req.user?.roles?.length ? req.user.roles : [req.user?.role];
+  return roles.includes('admin') || roles.includes('manager');
+}
+function hideWage(req, row) {
+  if (row && !isDealManager(req)) { const { hourly_wage, ...rest } = row; return rest; }
+  return row;
+}
+
+// PUT /api/suppliers/:id/shift-profile — rank per role (A/B/C/X = not relevant, null = clear) +
+// hourly wage. Managers only (Phase 142, סידור עבודה).
+router.put('/:id/shift-profile', async (req, res) => {
+  if (!isDealManager(req)) return res.status(403).json({ error: 'רק מנהלים' });
+  try {
+    const ranks = {};
+    for (const [role, r] of Object.entries(req.body?.shift_ranks || {})) {
+      if (['A', 'B', 'C', 'X'].includes(r)) ranks[String(role).slice(0, 100)] = r;
+    }
+    const w = req.body?.hourly_wage;
+    const wage = w === '' || w === null || w === undefined ? null : Number(w);
+    if (wage !== null && !(wage >= 0 && wage < 100000)) return res.status(400).json({ error: 'שכר לא תקין' });
+    const { rows } = await pool.query(
+      'UPDATE suppliers SET shift_ranks = $1, hourly_wage = $2, updated_at = NOW() WHERE id = $3 RETURNING *',
+      [JSON.stringify(ranks), wage, req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'Not found' });
+    res.json(rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/suppliers/:id/shifts — every shift offer this supplier got (Phase 142)
+router.get('/:id/shifts', async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT o.id, o.role, o.status, o.wave, o.sent_at, o.responded_at, o.cancelled_at, o.manual,
+              l.id AS lead_id, COALESCE(l.event_name, l.name) AS event_name, l.event_date,
+              sl.start_time, sl.end_time
+         FROM shift_offers o JOIN leads l ON l.id = o.lead_id LEFT JOIN shift_slots sl ON sl.id = o.slot_id
+        WHERE o.supplier_id = $1 ORDER BY l.event_date DESC NULLS LAST, o.sent_at DESC LIMIT 200`, [req.params.id]);
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET /api/suppliers
 router.get('/', async (req, res) => {
   try {
@@ -62,7 +109,7 @@ router.get('/', async (req, res) => {
        ${where} ORDER BY s.name`,
       params
     );
-    res.json(rows);
+    res.json(rows.map(r => hideWage(req, r)));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -73,7 +120,7 @@ router.get('/:id', async (req, res) => {
   try {
     const { rows } = await pool.query('SELECT * FROM suppliers WHERE id = $1', [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Not found' });
-    res.json(rows[0]);
+    res.json(hideWage(req, rows[0]));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -105,7 +152,7 @@ router.put('/:id', async (req, res) => {
       [name, phone || null, email || null, description || null, category || 'כללי', sug || null, payment || null, req.params.id]
     );
     if (!rows.length) return res.status(404).json({ error: 'Not found' });
-    res.json(rows[0]);
+    res.json(hideWage(req, rows[0]));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

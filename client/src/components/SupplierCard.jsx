@@ -3,6 +3,7 @@ import FileActions from './FileActions';
 import { openFileViewer, supplierFileRef } from '../files/fileBox';
 import api from '../api';
 import { fmtDealAmount } from '../utils/supplierDeals';
+import { ShiftProfile, ShiftHistory } from './SupplierShifts';
 
 const CATEGORY_COLORS = {
   'קייטרינג/שף': { bg: '#fed7aa', text: '#9a3412', border: '#fdba74' },
@@ -294,6 +295,8 @@ export default function SupplierCard({ supplierId, onClose, categories: categori
                 {supplier.description && (
                   <p className="text-xs text-slate-500 mt-1 leading-relaxed">{supplier.description}</p>
                 )}
+                {/* Phase 142: rank per role + hourly wage for the shift scheduler (managers only) */}
+                <ShiftProfile supplier={supplier} categories={categories} onSaved={u => setSupplier(prev => ({ ...prev, ...u }))} />
               </div>
             )}
           </div>
@@ -301,7 +304,7 @@ export default function SupplierCard({ supplierId, onClose, categories: categori
 
         {/* Tabs */}
         <div className="flex gap-1 mt-3">
-          {[['timeline','ציר זמן'], ['events','אירועים'], ['files','קבצים']].map(([key, lbl]) => (
+          {[['timeline','ציר זמן'], ['events','אירועים'], ['files','קבצים'], ['shifts','משמרות']].map(([key, lbl]) => (
             <button key={key} onClick={() => setTab(key)}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${tab === key ? 'bg-violet-600 text-white' : 'text-slate-500 hover:bg-slate-100'}`}>
               {lbl}
@@ -468,6 +471,9 @@ export default function SupplierCard({ supplierId, onClose, categories: categori
         )}
 
         {/* Files tab */}
+        {/* Phase 142: shift offers history */}
+        {tab === 'shifts' && <ShiftHistory supplierId={supplierId} />}
+
         {tab === 'files' && (
           <div className="space-y-3">
             <div

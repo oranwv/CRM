@@ -1180,6 +1180,11 @@ migrate(attendanceRoutes.SCHEMA_SQL).catch(err => console.error('[Attendance] mi
 app.use('/api/attendance',         requireAuth, attendanceRoutes);
 app.use('/api/callbacks',          requireAuth, require('./routes/callbacks')); // Phase 101: שיחה חוזרת
 app.use('/api/manager-notes',      requireAuth, require('./routes/managerNotes')); // Phase 119: הערות מנהל (code-locked)
+// Phase 142: סידור עבודה — shift slots per event, WhatsApp offers to the suppliers (waiters /
+// bartenders) in waves by rank, first to answer gets the slot. Worker links are public.
+migrate(require('./services/shiftService').MIGRATION).catch(err => console.error('[DB] shifts migration error:', err.message));
+app.use('/api/shifts', require('./routes/shifts').pub);   // /api/shifts/o/:token — public worker links
+app.use('/api/shifts', require('./routes/shifts').api);   // everything else — login inside
 app.use('/api/calendar', (req, res, next) => {
   // ICS download and lead confirmation are public — no auth required
   if (/^\/meetings\/[^/]+\/(ics|confirm)$/.test(req.path)) return next();
@@ -1252,6 +1257,11 @@ function startCronJobs() {
   // Phase 84: mark shifts left open past the limit as "חסרה יציאה" and tell the employee + managers
   setInterval(() => attendanceRoutes.runOpenShiftCheck(), 30 * 60 * 1000);
   setTimeout(() => attendanceRoutes.runOpenShiftCheck(), 60 * 1000);
+
+  // Phase 142: סידור עבודה — next wave (A → B after 5h, B → C after 8h, not at night) + day-before reminders
+  const { runShiftTick } = require('./services/shiftService');
+  setInterval(runShiftTick, 5 * 60 * 1000);
+  setTimeout(runShiftTick, 75 * 1000);
 
   const tokenPath = path.join(__dirname, 'google_token.json');
   const hasGoogle = fs.existsSync(tokenPath);

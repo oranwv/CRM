@@ -1,4 +1,5 @@
 import CallbackPopup from './components/CallbackPopup';
+import ShiftAlertPopup from './components/ShiftAlertPopup';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
@@ -249,6 +250,7 @@ function GlobalHeader() {
           themselves, also while a card is open, and must show above it. */}
       {showOverdue && !isPublic && createPortal(<OverdueTasksModal onClose={closeOverdue} />, document.body)}
       {!isPublic && createPortal(<CallbackPopup />, document.body)}
+      {!isPublic && createPortal(<ShiftAlertPopup />, document.body)}
 
       {showPending && (
         <PendingDocsModal

@@ -1870,6 +1870,52 @@ the question. `seedFromImported()` → `OfferBuilder` `seed`; `offerBuilder.js` 
 Chromium (import from an offer → assistant → preview with the changed price; manual path).
 Not run against the real model.
 
+### Phase 142 — סידור עבודה: shift scheduling from the production card ✅ Built 2026-11-29 (1.44.0) — tested on a local DB; not yet live with real WhatsApp
+Oran's spec (29.11, in chat; mock-ups approved in the conversation): staff the event in advance from the
+production card, offers go out from the venue's WhatsApp, best workers first, "not relevant" never gets one,
+the system says what it will do before sending, free text like the contract assistant.
+His decisions: first to answer gets the shift · waves A → (5h) B → (8h) C, each wave to EVERY worker of that
+rank · workers are the suppliers (categories מלצרים / ברמנים / …) · rank per role · hourly wage on the
+supplier card · buttons "מאשר / לא" like the meeting RSVP · a cancellation goes out automatically to all the
+other workers and every manager of the event (production manager + admins/managers) gets
+"דחוף! המלצר ביטל" (WhatsApp + red popup) · a supplier who answers on WhatsApp stays a supplier, never a lead.
+- **Data** (`services/shiftService.js` MIGRATION): `suppliers.shift_ranks` JSONB `{role: A|B|C|X}` (X = not
+  relevant; a category member with no rank is sent with wave C), `suppliers.hourly_wage`; `shift_slots`
+  (lead, role = supplier category name, start/end HH:MM, needed), `shift_rounds` (one per lead: status
+  active/stopped/done, current wave, next_wave_at), `shift_offers` (one per lead+supplier+role: sent /
+  accepted / declined / closed / cancelled, slot, token, last free-text reply, reminder/confirm times),
+  `shift_alerts` + `shift_alert_seen`.
+- **Flow**: production card → "בנה סידור עבודה" → free text → `parseRequest` (gpt-4o-mini, `SHIFT_AI_MODEL`)
+  → slots; the arithmetic is checked in code ("7 waiters: 5 + 3" → warning). Editable slot rows; the plan
+  (how many A/B/C/X per role, wave times, sample message) is shown; nothing is sent before "אשר ושלח".
+  `approve` saves slots and starts the round (wave A) or, if already running, sends new slots to every rank
+  already reached. Slots with someone on them can't be deleted or reduced below the filled count.
+- **Messages** (Green API, 3 s apart): offer with buttons — one per open slot of the role (max 2) + "❌ לא
+  מתאים לי"; more slots or a buttons failure → link page `/api/shifts/o/:token` (public, cancel asks twice).
+  First to press gets it (row lock on the slot); a late press hears what is still open, or "התמלא";
+  when a role fills, everyone still waiting gets "התמלא, תודה". Accepted → confirmation with "❌ צריך
+  לבטל", linked to the event's suppliers with amount = hours × wage (Phase 139 deal, notes "משמרת …"),
+  reminder the day before at 12:00 with "✅ מגיע/ה / ❌ לא אוכל להגיע". Plain text replies "כן" / "לא" /
+  "מבטל" are understood; anything else is kept as `last_reply` and shown on the board.
+- **Cancel by the worker** → slot reopens, offer goes at once to all ranks (not X, not those who said no),
+  urgent alert (WhatsApp to every admin/manager + the event's production manager, `ShiftAlertPopup` polls
+  `/api/shifts/alerts`). Cancel by a manager (board) → worker is told, slot reopens, no urgent alert.
+- Waves wait for 08:00 if they fall 22:00–08:00 (`runShiftTick`, every 5 min, also sends the reminders);
+  a cancellation resend does not wait. Production checklist "מלצרים/ברמנים/אבטחה סגורים" ticks itself when
+  the role is full and unticks only if the system ticked it.
+- **Suppliers stay suppliers**: `phoneUtils.supplierForInboundPhone` — webhook, waSyncService and the local
+  poller send a supplier's message to the supplier timeline instead of opening a lead. Exception: the phone
+  also belongs to a lead that is really in process (not new / no-answer / lost) → still goes to the lead.
+- **Screens**: `ShiftSchedule` in the lead card (deposit/production/completed; admin, manager, production),
+  board per slot (filled/needed, names, "+ שבץ ידנית", tap a name to cancel), "מי קיבל הודעה" list with rank,
+  status and free-text reply, team cost for managers. Supplier card: `ShiftProfile` (rank per role +
+  "+ תפקיד נוסף" + hourly wage, managers only; wage hidden from non-managers in the API) and tab "משמרות".
+Tested against a local Postgres with the real migrations (waves, first-come lock, full slot, text "כן"/"לא",
+cancel → resend + alert + deal removal + checklist, manual assign, delete guard, supplier routing in the
+webhook, public link page, API auth) and the screens in headless Chromium. Not yet run with real Green API
+buttons or the real model. Built in the cloud; the Mac folder has an older uncommitted copy of these files —
+reset those files to the pushed version before `git pull`.
+
 ### Phase 138 — Business profile (server texts) ✅ Built 2026-11-28 (1.40.3) — boots checked in both modes; texts not exercised end to end
 Stage 1 of the multi-business plan, server side only (no screen changed).
 - `services/businessProfile.js` → `biz()` = `{ name, kind, city, address, location, venueAddress, mapsUrl,
