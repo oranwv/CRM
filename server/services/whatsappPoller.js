@@ -4,7 +4,7 @@ const os    = require('os');
 const path  = require('path');
 const pool  = require('../db/pool');
 const { uploadFile } = require('./storageService');
-const { normalizePhone, findLeadByPhone } = require('../utils/phoneUtils');
+const { normalizePhone, findLeadByPhone, supplierForInboundPhone } = require('../utils/phoneUtils');
 const { classifyInboundSource } = require('../utils/leadSource');
 
 function mediaMimeToExt(mime) {
@@ -92,6 +92,8 @@ async function fetchContactInfo(chatId) {
 async function findOrCreateLead(phone, senderName, messageBody, chatId) {
   const clean = normalizePhone(phone);
   if (!clean) return null;
+  // Phase 144: a supplier's message never opens a lead (the webhook logs it on the supplier card)
+  if (await supplierForInboundPhone(pool, clean)) return null;
 
   // Check leads + lead_contacts with full format normalization
   const existingId = await findLeadByPhone(pool, clean);

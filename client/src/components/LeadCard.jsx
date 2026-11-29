@@ -7,6 +7,7 @@ import DriveFilePicker from './DriveFilePicker';
 import { useAppMode } from '../context/AppModeContext';
 import ProductionChecklist from './ProductionChecklist';
 import ManagerNotes from './ManagerNotes';
+import ShiftSchedule, { canUseShifts } from './ShiftSchedule';
 import EventBriefModal from './EventBriefModal';
 import SeatingChart from './SeatingChart';
 import InvoiceModal from './InvoiceModal';
@@ -834,6 +835,12 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
             {/* הערות מנהל (Phase 119) — code-locked private notes, between the production block and the suppliers.
                 Shown at every stage of the event (Phase 121), not only from the deposit on. */}
             <ManagerNotes leadId={leadId} />
+
+            {/* סידור עבודה (Phase 144) — shifts for the event, WhatsApp offers to waiters / bartenders by rank */}
+            {(lead.stage === 'deposit' || lead.stage === 'production' || lead.stage === 'completed') && canUseShifts() && (
+              <ShiftSchedule leadId={leadId}
+                onSuppliersChanged={() => api.get(`/leads/${leadId}/suppliers`).then(r => setLeadSuppliers(r.data)).catch(() => {})} />
+            )}
 
             {/* Suppliers — visible on deposit/production/completed */}
             {(lead.stage === 'deposit' || lead.stage === 'production' || lead.stage === 'completed') && (

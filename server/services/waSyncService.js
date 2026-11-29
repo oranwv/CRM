@@ -1,11 +1,13 @@
 const pool  = require('../db/pool');
 const axios = require('axios');
-const { normalizePhone, findLeadByPhone } = require('../utils/phoneUtils');
+const { normalizePhone, findLeadByPhone, supplierForInboundPhone } = require('../utils/phoneUtils');
 const { classifyInboundSource } = require('../utils/leadSource');
 
 async function findOrCreateLead(phone, name, previewText) {
   const clean = normalizePhone(phone);
   if (!clean) return null;
+  // Phase 144: a supplier's message never opens a lead (the webhook logs it on the supplier card)
+  if (await supplierForInboundPhone(pool, clean)) return null;
 
   const existing = await findLeadByPhone(pool, clean);
   if (existing) return existing;

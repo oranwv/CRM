@@ -6,6 +6,13 @@ updated: 2026-11-29
 
 # Now
 
+## 2026-11-29 — Phase 144 (1.45.0): סידור עבודה (shift scheduling)
+
+- Production card → free text → slots → plan → "אשר ושלח"; WhatsApp offers to suppliers by rank waves (A, +5h B, +8h C), first come first served, day-before reminder, cancel → resend to all + urgent alert to managers. Supplier card: rank per role + hourly wage + משמרות tab. Supplier WhatsApp messages no longer open leads. Details: PRD Phase 144.
+- Tested on a local Postgres + headless Chromium; NOT yet with real Green API buttons or the real model — first real event should be watched.
+- Pushed on branch `phase-144-shift-scheduling`, waiting for Oran's approval of the real screens before merging to main (deploys to Railway).
+- Ideas Oran may want later: voice input in the shift assistant (like the contract builder), sending the shift list to the production manager on the event day.
+
 ## 2026-11-29 — Phase 143 (1.44.1): contract assistant can leave only the user's line in the payment terms
 
 - `standard_payment` op + `texts.paymentStandardOff` (assistant, `contractOps.js`, three renderers); deposit/balance not recorded for such a contract.

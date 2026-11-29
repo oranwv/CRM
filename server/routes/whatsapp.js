@@ -8,7 +8,7 @@ const os = require('os');
 const path = require('path');
 const FormData = require('form-data');
 const { uploadFile } = require('../services/storageService');
-const { normalizePhone, findLeadByPhone } = require('../utils/phoneUtils');
+const { normalizePhone, findLeadByPhone, supplierForInboundPhone } = require('../utils/phoneUtils');
 const { classifyInboundSource } = require('../utils/leadSource');
 const OpenAI = require('openai');
 
@@ -202,6 +202,12 @@ router.post('/webhook', async (req, res) => {
     {
       const bd = msg?.interactiveButtonsReply || msg?.buttonsResponseMessage || msg?.templateButtonReplyMessage || msg?.buttonsResponseMessageData || null;
       const buttonId = bd?.selectedButtonId || bd?.buttonId || bd?.selectedId || null;
+      // Phase 144: shift offers / reminders — shf_<offerId>_<slotId|no|cancel|yes>
+      if (buttonId && /^shf_\d+_(\d+|no|cancel|yes)$/.test(buttonId)) {
+        const senderPhoneS = (body.senderData?.sender || '').replace('@c.us', '');
+        await require('../services/shiftService').handleButton(buttonId, senderPhoneS).catch(e => console.error('[Shifts] button error:', e.message));
+        return res.sendStatus(200);
+      }
       if (buttonId && /^meet_\d+_(yes|no)$/.test(buttonId)) {
         const senderPhone0 = (body.senderData?.sender || '').replace('@c.us', '');
         await require('../services/meetingRsvpService').handleInboundReply({ phone: senderPhone0, buttonId });
@@ -229,6 +235,22 @@ router.post('/webhook', async (req, res) => {
 
     const { rows: dup } = await pool.query('SELECT id FROM messages WHERE external_id = $1', [externalId]);
     if (dup.length) return res.sendStatus(200);
+
+    // Phase 144: suppliers stay suppliers — their messages go to the supplier's timeline (and to the
+    // shift scheduler, which understands "כן" / "לא" / "מבטל"), never into a new lead.
+    {
+      const supplierId = await supplierForInboundPhone(pool, normalizePhone(senderPhone));
+      if (supplierId) {
+        await pool.query(
+          `INSERT INTO supplier_interactions (supplier_id, type, direction, body, created_by) VALUES ($1, 'whatsapp', 'inbound', $2, NULL)`,
+          [supplierId, previewText]);
+        if (['textMessage','extendedTextMessage'].includes(msg.typeMessage)) {
+          await require('../services/shiftService').handleSupplierText(supplierId, previewText).catch(e => console.error('[Shifts] text reply error:', e.message));
+        }
+        console.log(`[WhatsApp] Message from ${senderPhone} → supplier ${supplierId}`);
+        return res.sendStatus(200);
+      }
+    }
 
     const leadId = await findOrCreateLead(senderPhone, senderName, previewText, chatId);
     if (!leadId) return res.sendStatus(200);

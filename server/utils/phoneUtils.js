@@ -41,4 +41,22 @@ async function findLeadByPhone(pool, normalizedPhone) {
   return byContact.length ? byContact[0].lead_id : null;
 }
 
-module.exports = { normalizePhone, findLeadByPhone };
+// Phase 144 (Oran, 29.11.2026): a supplier who writes to the venue's WhatsApp (e.g. a waiter answering
+// a shift offer) must stay a supplier and never be opened as a new lead. Returns the supplier id when
+// the message belongs to a supplier, or null when it should go the usual lead way. A phone that also
+// belongs to a lead that is really being worked on (not new / no-answer / lost) keeps going to the lead.
+async function supplierForInboundPhone(pool, normalizedPhone) {
+  if (!normalizedPhone) return null;
+  const supSQL = NORMALIZE_SQL.replace(/{col}/g, 's.phone');
+  const { rows } = await pool.query(
+    `SELECT s.id FROM suppliers s WHERE s.phone IS NOT NULL AND ${supSQL} = $1 ORDER BY s.id LIMIT 1`, [normalizedPhone]);
+  if (!rows.length) return null;
+  const leadId = await findLeadByPhone(pool, normalizedPhone);
+  if (leadId) {
+    const { rows: l } = await pool.query('SELECT stage FROM leads WHERE id = $1', [leadId]);
+    if (l[0] && !['new', 'new_no_answer', 'lost'].includes(l[0].stage)) return null;
+  }
+  return rows[0].id;
+}
+
+module.exports = { normalizePhone, findLeadByPhone, supplierForInboundPhone };
