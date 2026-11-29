@@ -6,6 +6,10 @@ updated: 2026-11-29
 
 # Now
 
+## 2026-11-29 — Phase 140 (1.42.0): contract — continue with the assistant after an import
+
+- New "הפרטים יובאו. איך להמשיך?" step; seeded builder (`seedFromImported`, `OfferBuilder` `seed`, `fromImport` + `keepImported` in `contractBuilder.js`). Price-offer window's import not covered yet. Real-model behaviour to be confirmed by Oran.
+
 ## 2026-11-29 — Phase 139 (1.41.0): supplier deal per event (approved by Oran, on main)
 
 - Amount / terms / paid per supplier per event on `lead_suppliers`; deal window from the lead card's ספקים block and from the brief; supplier card אירועים tab shows it per event. Managers only. Brief suppliers are now linked to the event (+ one-time backfill). Details: PRD Phase 139.

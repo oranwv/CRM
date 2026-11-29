@@ -1836,6 +1836,30 @@ a "שולם לספק" mark is included.
 - Not done: amounts are not in the AI assistant's context, not in finance/costs screens, no
   payment date field beyond the automatic `paid_at`.
 
+### Phase 140 — Contract: continue with the assistant after an import ✅ Built 2026-11-29 (1.42.0)
+Oran: "גם כשלוקחים מחוזה ישן או מהצעת מחיר פרטים עדיין יהיה אפשר לעשות את זה עם העוזר — היום אין
+את האופציה הזו" (an import went straight into the manual wizard).
+- `ContractModal`: after "ייבא מחוזה אחרון" / "ייבא מהצעת מחיר" a new step "הפרטים יובאו. איך
+  להמשיך?" — "עם העוזר" or "ידנית" (the wizard from its first field, as before; `step` stays 0
+  until then and the footer is hidden).
+- With the assistant: `seedFromImported()` turns the imported state into a builder spec
+  (`imported: true`, template confirmed, `historyCheck: 'no'`, prices on the document's own VAT
+  basis, a decision for every imported cost row) and `OfferBuilder` (`seed`) opens the
+  conversation by itself with `fromImport`. Server (`contractBuilder.js`): the first turn keeps
+  the seed as the spec and the model only summarises what was taken and asks "מה לשנות או
+  להוסיף?"; on later turns `keepImported` restores any imported value the model left out, so
+  only what the user changes changes. The template lists sent to the builder are the imported
+  document's own lists, so a clause that was added to it can be dropped through
+  `standardRemove`. `pricesInclVat` is never flipped in such a conversation (new prices are
+  converted). An imported custom agreement that already has consideration clauses is not asked
+  for one (`template.hasConsideration`). "הכן את החוזה עם מה שיש" treats the imported base as
+  settled (`IMPORTED BASE` in `finalizeSpec`).
+- Applying the final spec onto the imported state is idempotent for an untouched seed (tested).
+Verified with a stubbed model (seed kept, omitted values restored, changes applied, finalize) and
+in the real modal in headless Chromium with a stubbed API (import from an offer → assistant →
+preview with the changed guest number; manual path after import). Not run against the real model.
+Not included: the price-offer window's own import still goes straight to its wizard.
+
 ### Phase 138 — Business profile (server texts) ✅ Built 2026-11-28 (1.40.3) — boots checked in both modes; texts not exercised end to end
 Stage 1 of the multi-business plan, server side only (no screen changed).
 - `services/businessProfile.js` → `biz()` = `{ name, kind, city, address, location, venueAddress, mapsUrl,

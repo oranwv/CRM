@@ -2210,11 +2210,37 @@ function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLab
   // Import is the first screen (before type selection) — the caller sets the
   // adopted type; this adopts language, closes the import screen, and enters the
   // wizard at the first field step.
-  function beginImported(srcLang) {
-    setModeChosen(true); // an import continues in the wizard
+  // Phase 140: after an import the user still chooses — with the assistant (it starts from the
+  // imported details and only asks what to change) or manually (the wizard, as before).
+  const [importAsk, setImportAsk]       = useState(false);
+  const [importSource, setImportSource] = useState(''); // 'contract' | 'offer'
+  const [builderSeed, setBuilderSeed]   = useState(null); // { spec, label } handed to the builder after an import
+  function beginImported(srcLang, source) {
+    setModeChosen(true);
     if (srcLang === 'en' || srcLang === 'he') { setLanguage(srcLang); setLanguageSelected(true); }
     setImportDone(true);
-    setStep(1);
+    setImportSource(source || '');
+    setImportAsk(true); // the wizard's first field (step 1) opens only after "ידנית"
+    setStep(0);
+  }
+  // The imported document as a builder spec, so that applying the final spec onto the imported
+  // state changes only what the conversation changed. Cost rows are stored before VAT.
+  function seedFromImported() {
+    const reg = contractType === 'regular', pkg = contractType === 'package';
+    const row1 = rows.find(r => r.id === 1);
+    const n = (v) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
+    return {
+      imported: true, contractType, typeReason: '', typeConfirmed: true, historyCheck: 'no', historyDone: false,
+      pricesInclVat: reg ? false : pkg ? fields.packageTotalIncl !== false : null,
+      guests: n(reg ? fields.guests : fields.packageGuests) || null,
+      perGuestPrice: reg ? (n(row1?.price) || null) : null,
+      packagePrice: pkg ? (n(fields.packageTotal) || null) : null,
+      extraGuestPrice: reg ? (n(fields.extraGuestPrice) || 0) : pkg ? (n(fields.packageExtraGuestPrice) || 0) : null,
+      depositPercent: contractType === 'custom' ? null : n(fields.depositPercent),
+      clientName: null, eventDate: null, startTime: null, endTime: null, chefMenu: fields.chefMenu || '', barMenu: fields.barMenu || '',
+      serviceRows: reg ? rows.filter(r => r.id !== 1).map(r => (r.isPct ? { id: r.id, include: true } : { id: r.id, include: true, qty: r.qty, price: r.price })) : [],
+      extraRows: [], includesAdd: [], includesRemove: [], eventAdd: [], costAdd: [], paymentAdd: [], cancellationAdd: [], obligationsAdd: [], standardRemove: [], includesHeader: null,
+    };
   }
 
   function handleImportFromOffer() {
@@ -2256,7 +2282,7 @@ function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLab
       if (data.rows?.length) setRows(srcEn ? rowsWithHebrewLabels(data.rows) : data.rows);
     }
     if (data.includes?.length && !srcEn) setContractTexts(t => ({ ...t, includes: data.includes }));
-    beginImported(srcEn ? 'en' : 'he');
+    beginImported(srcEn ? 'en' : 'he', 'offer');
   }
 
   function handleImportFromContract() {
@@ -2268,7 +2294,7 @@ function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLab
     if (data.fields) setFields(prev => ({ ...prev, ...data.fields }));
     if (!srcPackage && data.rows?.length) setRows(srcEn ? rowsWithHebrewLabels(data.rows) : data.rows);
     if (data.texts && !srcEn) setContractTexts(data.texts);
-    beginImported(srcEn ? 'en' : 'he');
+    beginImported(srcEn ? 'en' : 'he', 'contract');
   }
 
   // Download the contract PDF without sending — the contract is still saved
@@ -2413,11 +2439,30 @@ function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLab
             </div>
           )}
 
-          {/* Phase 114: build the contract in a conversation */}
-          {builderOn && contractType === null && (
-            <OfferBuilder lead={lead} language={language} endpoint="contracts/build" copy={CONTRACT_COPY} cardStart
-              template={{ rows, includes: contractTexts.includes, cancellation: contractTexts.cancellationItems, obligations: contractTexts.obligations, eventDate: fields.eventDate }}
-              onDone={applyBuilderSpec} onManual={() => setBuilderOn(false)} />
+          {/* Phase 140: after an import — continue with the assistant or manually */}
+          {importAsk && !builderOn && (
+            <div className="flex flex-col items-center gap-4 py-8">
+              <p className="font-bold text-slate-700 text-base">הפרטים יובאו. איך להמשיך?</p>
+              <button onClick={() => { setBuilderSeed({ spec: seedFromImported(), label: importSource === 'offer' ? 'הצעת המחיר' : 'החוזה הקודם' }); setImportAsk(false); setBuilderOn(true); }}
+                className="w-full max-w-xs py-4 rounded-2xl font-black text-sm text-white"
+                style={{ background: 'linear-gradient(135deg, #7c3aed, #4f46e5)' }}>
+                ✦ עם העוזר
+                <span className="block text-xs font-semibold opacity-90 mt-0.5">העוזר מתחיל ממה שיובא, ואומרים לו רק מה לשנות או להוסיף</span>
+              </button>
+              <button onClick={() => { setImportAsk(false); setStep(1); }}
+                className="w-full max-w-xs py-4 rounded-2xl font-black text-sm border-2 border-violet-400 text-violet-700 bg-white">
+                ידנית
+                <span className="block text-xs font-semibold text-slate-500 mt-0.5">שלב אחרי שלב, כמו עד עכשיו</span>
+              </button>
+            </div>
+          )}
+
+          {/* Phase 114: build the contract in a conversation (Phase 140: also on top of an import) */}
+          {builderOn && (contractType === null || builderSeed) && (
+            <OfferBuilder lead={lead} language={language} endpoint="contracts/build" copy={CONTRACT_COPY} cardStart={!builderSeed} seed={builderSeed}
+              template={{ rows, includes: contractTexts.includes, cancellation: contractTexts.cancellationItems, obligations: contractTexts.obligations, eventDate: fields.eventDate,
+                hasConsideration: (contractTexts.costExtraLines || []).length + (contractTexts.paymentExtras || []).length > 0 }}
+              onDone={applyBuilderSpec} onManual={() => { setBuilderOn(false); if (builderSeed) setStep(1); }} />
           )}
 
           {/* Type selection */}
@@ -2967,7 +3012,7 @@ function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLab
         </div>
 
         {/* Footer */}
-        {contractType !== null && !isImportStep && <div className="border-t border-slate-100 p-4 shrink-0">
+        {contractType !== null && !isImportStep && !importAsk && !builderOn && <div className="border-t border-slate-100 p-4 shrink-0">
           {/* Phase 89: contract assistant — proposes a change in chat, applies it only after approval */}
           <ContractAssistant
             leadId={lead.id}

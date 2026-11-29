@@ -39,13 +39,13 @@ The rule: the final spec contains ONLY what was settled in this conversation.
 - Keep the exact wording of every clause and text you keep. Keep the same JSON shape and field names as SPEC SO FAR.
 
 Answer with ONE JSON object and nothing else: {"spec": { ... }}`;
-async function finalizeSpec({ feature, messages, prevSpec, model }) {
+async function finalizeSpec({ feature, messages, prevSpec, model, base = null }) {
   const conv = (Array.isArray(messages) ? messages : [])
     .filter(m => m && (m.role === 'user' || m.role === 'assistant') && isStr(m.content) && m.content.trim())
     .slice(-30).map(m => ({ role: m.role, content: m.content.slice(0, 8000) }));
   const res = await openai(feature).chat.completions.create({
     model, temperature: 0, response_format: { type: 'json_object' },
-    messages: [{ role: 'system', content: FINALIZE_SYSTEM }, ...conv, { role: 'system', content: `SPEC SO FAR: ${JSON.stringify(prevSpec || {})}\n\nReturn the final spec now.` }],
+    messages: [{ role: 'system', content: FINALIZE_SYSTEM }, ...conv, { role: 'system', content: `${base ? `IMPORTED BASE — this conversation started from an imported document. Every value below was taken from that document and counts as settled, unless the user changed it in the conversation: ${JSON.stringify(base)}\n\n` : ''}SPEC SO FAR: ${JSON.stringify(prevSpec || {})}\n\nReturn the final spec now.` }],
   });
   let out = {};
   try { out = JSON.parse(res.choices?.[0]?.message?.content || '{}'); } catch { out = {}; }

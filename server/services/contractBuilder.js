@@ -97,7 +97,7 @@ Answer with ONE JSON object and nothing else:
 {"reply": "<Hebrew, short and plain>", "spec": { ... }, "open_questions": true | false}
 "open_questions" is true while you are waiting for an answer to anything you asked (including "להמשיך כך?"). When everything needed is known and nothing is open, reply with one short line saying the contract is ready and set it to false.`;
 
-function normalizeSpec(raw, template, { mayConfirm, historyCheck = null, historyDone = false }) {
+function normalizeSpec(raw, template, { mayConfirm, historyCheck = null, historyDone = false, imported = false }) {
   const s = raw && typeof raw === 'object' ? raw : {};
   const tplRows = Array.isArray(template?.rows) ? template.rows : [];
   const tplIncludes = Array.isArray(template?.includes) ? template.includes.filter(isStr) : [];
@@ -111,6 +111,7 @@ function normalizeSpec(raw, template, { mayConfirm, historyCheck = null, history
     // the server only accepts a confirmation when the user had a chance to answer (see runContractBuilder)
     typeConfirmed: !!contractType && s.typeConfirmed === true && mayConfirm,
     historyCheck, historyDone, // decided by the server (see runContractBuilder)
+    imported: !!imported,     // the conversation started from an imported document (Phase 140)
     pricesInclVat: s.pricesInclVat === true ? true : s.pricesInclVat === false ? false : null,
     guests: num(s.guests) ? Math.round(num(s.guests)) : null,
     perGuestPrice: contractType === 'regular' ? (num(s.perGuestPrice) || null) : null,
@@ -146,13 +147,13 @@ function normalizeSpec(raw, template, { mayConfirm, historyCheck = null, history
   return spec;
 }
 
-function missingOf(spec, tplRows = [], hasEventDate = true) {
+function missingOf(spec, tplRows = [], hasEventDate = true, hasConsideration = false) {
   const m = [];
   if (!spec.contractType) m.push('חוזה רגיל, חוזה חבילה או הסכם מותאם');
   else if (!spec.typeConfirmed) m.push(`אישור שלך לתבנית (${TYPE_HE[spec.contractType]})`);
   else if (spec.historyCheck == null) m.push('האם לבדוק גם בוואטסאפ ובשיחות');
   if (spec.contractType === 'custom') {
-    if (!spec.costAdd.length && !spec.paymentAdd.length) m.push('מה התמורה בעסקה (מי משלם או מקבל מה)');
+    if (!hasConsideration && !spec.costAdd.length && !spec.paymentAdd.length) m.push('מה התמורה בעסקה (מי משלם או מקבל מה)');
     if (!hasEventDate && !spec.eventDate) m.push('תאריך האירוע');
     return m;
   }
@@ -169,9 +170,27 @@ function missingOf(spec, tplRows = [], hasEventDate = true) {
   return m;
 }
 
+// Phase 140 — a conversation that started from an imported document: a value the model left out
+// (null / a missing service-row decision) falls back to what the spec already held, so imported
+// details are never lost by omission. Changing or zeroing a value still works.
+function keepImported(spec, prev) {
+  if (!prev || typeof prev !== 'object') return spec;
+  const out = { ...spec };
+  for (const k of ['pricesInclVat', 'guests', 'perGuestPrice', 'packagePrice', 'extraGuestPrice', 'depositPercent']) {
+    if (out[k] == null && prev[k] != null && !(k === 'perGuestPrice' && out.contractType !== 'regular') && !(k === 'packagePrice' && out.contractType !== 'package') && !(out.contractType === 'custom' && k !== 'guests')) out[k] = prev[k];
+  }
+  if (out.contractType === 'regular' && Array.isArray(prev.serviceRows)) {
+    for (const e of prev.serviceRows) if (e && !out.serviceRows.some(x => x.id === e.id)) out.serviceRows.push(e);
+  }
+  for (const k of ['chefMenu', 'barMenu']) if (!out[k] && prev[k]) out[k] = prev[k];
+  return out;
+}
+
 // messages: [{ role, content }], prevSpec: last normalized spec, template: { rows, includes, eventDate }
 // fromCard: true on the first turn = "start from what the lead card already holds" (Phase 115)
-async function runContractBuilder({ leadId, messages, prevSpec, template, language, fromCard, finalize }) {
+async function runContractBuilder({ leadId, messages, prevSpec, template, language, fromCard, finalize, fromImport, importLabel, base }) {
+  const imported = !!(prevSpec && prevSpec.imported === true);
+  const hasConsideration = template?.hasConsideration === true;
   if (finalize === true) {
     // "הכן את החוזה עם מה שיש" (Phase 131): only what was settled in the conversation — the model
     // gets the conversation and the spec, no lead history, and removes what the user never approved.
@@ -182,11 +201,12 @@ async function runContractBuilder({ leadId, messages, prevSpec, template, langua
       obligations: (Array.isArray(template?.obligations) ? template.obligations : []).filter(isStr).slice(0, 40),
     };
     const p = prevSpec || {};
-    const raw = await finalizeSpec({ feature: 'contract-builder', messages, prevSpec, model: MODEL });
+    const raw = await finalizeSpec({ feature: 'contract-builder', messages, prevSpec, model: MODEL, base: imported ? (base || prevSpec) : null });
     // the user chose to go on: the proposed template stands even if "להמשיך כך?" was never answered
     const spec = normalizeSpec({ ...(raw || p), contractType: (raw && raw.contractType) || p.contractType, typeConfirmed: true }, tplF,
-      { mayConfirm: true, historyCheck: p.historyCheck === 'yes' || p.historyCheck === 'no' ? p.historyCheck : 'no', historyDone: !!p.historyDone });
-    return { reply: '', spec, missing: missingOf(spec, tplF.rows, true), ready: true, quickReplies: [] };
+      { mayConfirm: true, historyCheck: p.historyCheck === 'yes' || p.historyCheck === 'no' ? p.historyCheck : 'no', historyDone: !!p.historyDone, imported });
+    const specF = imported ? keepImported(spec, base && typeof base === 'object' ? base : p) : spec;
+    return { reply: '', spec: specF, missing: missingOf(specF, tplF.rows, true, hasConsideration), ready: true, quickReplies: [] };
   }
   const history = (Array.isArray(messages) ? messages : [])
     .filter(m => m && (m.role === 'user' || m.role === 'assistant') && isStr(m.content) && m.content.trim())
@@ -231,6 +251,8 @@ async function runContractBuilder({ leadId, messages, prevSpec, template, langua
   // the card and the whole history (WhatsApp, call transcripts and summaries, notes) and proposes
   // the deal itself, the latest statement winning. Nothing enters the spec before the user approves.
   const cardStart = fromCard === true && !prevSpec && history.length === 1;
+  // Phase 140: the conversation opens on top of an imported contract / price offer
+  const importStart = fromImport === true && imported && history.length === 1;
   let out, cardNote = '';
   if (cardStart) {
     let found = null;
@@ -247,6 +269,16 @@ Now, in one reply:
 3. Then STEP 1: recommend the template with the reason, and end with "זה נכון, ולהמשיך כך?" Set spec.contractType and spec.typeReason, typeConfirmed false.
 4. Do NOT put the deal details into the spec in this reply. When the user approves in the next message ("כן"), that approves both the template and the listed details: put them into the spec then (corrected by whatever the user changed), and go straight to STEP 2 — step 1b is already done.
 "open_questions" is true.`);
+  } else if (importStart) {
+    out = await ask(
+      `The user imported the details of a previous document (${String(importLabel || 'מסמך קודם').slice(0, 40)}) and chose to continue with you. SPEC SO FAR holds what was imported; the TEMPLATE rows, includes, cancellation and obligations above are that document's own rows and clauses (clauses that were added to it are already inside those lists). The template is already chosen and step 1b is done.
+Reply in Hebrew, short:
+1. "לקחתי מ<the document>:" and one or two lines with the main details — the template, number of guests, the price and its VAT basis, the extra-guest price, the deposit percent, and which service rows are in.
+2. If something required is missing in what was imported, ask about it.
+3. End with: "מה לשנות או להוסיף? אם הכול נשאר כמו שהוא, אפשר לכתוב: להמשיך."
+Do not change anything in the spec in this reply. "open_questions" is true.
+The prices in SPEC SO FAR are on the VAT basis that pricesInclVat states (a regular contract: before VAT). Never change pricesInclVat in this conversation: when the user gives a new price on the other basis, convert it (before VAT = including VAT / 1.18, rounded) and say in your reply what you wrote.
+In the following messages apply only what the user asks to change or add, always return the FULL spec with everything else exactly as it is, and when the user says to go on ("להמשיך", "זהו", "אין שינויים") reply that the contract is ready with "open_questions": false.`);
   } else {
     out = await ask(null);
   }
@@ -299,12 +331,13 @@ Set spec.historyCheck to "yes". "open_questions" is true if you listed findings 
     }
   }
 
-  const spec = normalizeSpec(out.spec, tpl, { mayConfirm, historyCheck, historyDone });
+  let spec = normalizeSpec(importStart ? prevSpec : out.spec, tpl, { mayConfirm, historyCheck, historyDone, imported });
+  if (imported && !importStart) spec = keepImported(spec, prevSpec);
 
-  const missing = missingOf(spec, tpl.rows, hasEventDate);
+  const missing = missingOf(spec, tpl.rows, hasEventDate, hasConsideration);
   const awaitingType = !!spec.contractType && !spec.typeConfirmed;
   const awaitingHistory = spec.typeConfirmed && spec.historyCheck == null;
-  const ready = missing.length === 0 && out.open_questions !== true;
+  const ready = !importStart && missing.length === 0 && out.open_questions !== true; // an import start always waits for the user
   let reply = isStr(out.reply) ? out.reply.trim() : '';
   if (historyNote || cardNote) reply = `${historyNote || cardNote}${reply ? '\n' + reply : ''}`;
   if (awaitingType && !/להמשיך/.test(reply)) reply = `${reply ? reply + '\n' : ''}זה מתאים יותר לתבנית של ${TYPE_HE[spec.contractType]}${spec.typeReason ? ` (${spec.typeReason})` : ''}. להמשיך כך?`;

@@ -27,10 +27,12 @@ export const CONTRACT_COPY = {
 // `cardStart` (contracts Phase 115, price offers Phase 117): before anything else the assistant asks whether to start from
 // what the lead card already holds (general details, calls, transcripts, WhatsApp). "כן" sends
 // `fromCard: true` and the server reads the card itself; "לא" shows the usual record / write screen.
-export default function OfferBuilder({ lead, template, language = 'he', onDone, onManual, endpoint = 'price-offer/build', copy = OFFER_COPY, cardStart = false }) {
-  const [askCard, setAskCard] = useState(cardStart);
+export default function OfferBuilder({ lead, template, language = 'he', onDone, onManual, endpoint = 'price-offer/build', copy = OFFER_COPY, cardStart = false, seed = null }) {
+  const [askCard, setAskCard] = useState(cardStart && !seed);
   const [messages, setMessages] = useState([]); // { role: 'user'|'assistant'|'system', content, voice? }
-  const [spec, setSpec]         = useState(null);
+  // `seed` (Phase 140) = { spec, label }: the details of an imported document. The conversation opens
+  // from them — the assistant says what it took and asks only what to change.
+  const [spec, setSpec]         = useState(seed ? seed.spec : null);
   const [input, setInput]       = useState('');
   const [busy, setBusy]         = useState(false);
   const [viaVoice, setViaVoice] = useState(false); // the text in the input came from a recording
@@ -49,7 +51,10 @@ export default function OfferBuilder({ lead, template, language = 'he', onDone, 
 
   useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight; }, [messages, busy]);
 
-  async function send(preset, fromCard = false) {
+  const seeded = useRef(false);
+  useEffect(() => { if (seed && !seeded.current) { seeded.current = true; send(`להמשיך מהפרטים שיובאו מ${seed.label}`, false, true); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function send(preset, fromCard = false, fromImport = false) {
     const text = (typeof preset === 'string' ? preset : input).trim();
     if (!text || busy) return;
     const history = [...messages, { role: 'user', content: text, voice: typeof preset === 'string' ? false : viaVoice }];
@@ -57,7 +62,7 @@ export default function OfferBuilder({ lead, template, language = 'he', onDone, 
     try {
       const { data } = await api.post(`/leads/${lead.id}/${endpoint}`, {
         messages: history.filter(m => m.role !== 'system').map(({ role, content }) => ({ role, content })),
-        spec, template, language, ...(fromCard ? { fromCard: true } : {}),
+        spec, template, language, ...(fromCard ? { fromCard: true } : {}), ...(fromImport ? { fromImport: true, importLabel: seed.label } : {}),
       });
       setSpec(data.spec);
       setQuick(Array.isArray(data.quickReplies) ? data.quickReplies : []);
@@ -77,7 +82,7 @@ export default function OfferBuilder({ lead, template, language = 'he', onDone, 
     try {
       const { data } = await api.post(`/leads/${lead.id}/${endpoint}`, {
         messages: messages.filter(m => m.role !== 'system').map(({ role, content }) => ({ role, content })),
-        spec, template, language, finalize: true,
+        spec, template, language, finalize: true, ...(seed ? { base: seed.spec } : {}),
       });
       setSpec(data.spec);
       onDone(data.spec);
@@ -95,6 +100,7 @@ export default function OfferBuilder({ lead, template, language = 'he', onDone, 
   const recording = voice.state === 'recording', transcribing = voice.state === 'transcribing';
 
   /* ── Start screen: say what you want ── */
+  if (!started && seed) return <p className="text-sm text-slate-400 text-center py-8" dir="rtl">העוזר קורא את הפרטים שיובאו…</p>;
   if (!started && askCard) {
     return (
       <div className="flex flex-col items-center gap-4 py-6" dir="rtl">
