@@ -18,10 +18,11 @@ export function AppModeProvider({ children }) {
       'כספים':       isAM || roles.includes('finance'),
       'רווחים':      isAM || roles.includes('sales') || roles.includes('sales_manager'),
       'מועמדים':     isAM, // candidate tracker — managers/admins only
-      'נוכחות':      isAM, // Phase 145: attendance (managers/admins) as its own dropdown entry
+      'נוכחות':      roles.length > 0, // Phase 145/146: attendance — every user (managers: the team, employees: their own hours)
     };
     if (stored && permitted[stored]) return stored;
-    return Object.keys(permitted).find(k => permitted[k]) || 'מכירות';
+    // נוכחות is open to everyone, so it is never the automatic first mode (the fallback stays as it was)
+    return Object.keys(permitted).find(k => k !== 'נוכחות' && permitted[k]) || 'מכירות';
   });
   const [openLeadId, setOpenLeadId] = useState(null);
 

@@ -1920,6 +1920,17 @@ Verified with a stubbed model (proposal validated, applied, restored, stale guar
 server PDF HTML. Not run against the real model; the signing page and the preview note were
 only built, not opened.
 
+### Phase 146 — נוכחות in the dropdown for every user ✅ Built 2026-11-29 (1.45.2)
+Oran, right after Phase 145: "זה אמור להיות מוצג לעולם גם לעובדים".
+- The `נוכחות` dropdown entry is shown to every user. Admin / manager → `/attendance` (team screen)
+  as before; anyone else → `/my-hours` (own shifts, balances, vacation / sick report). The mode's
+  bottom bar is "נוכחות" for managers and "שעות" for employees.
+- `AttendanceGate` on the `/attendance` route sends a non-manager to `/my-hours` (the API was
+  already manager-only). An employee who is not marked "מחתים נוכחות" sees the existing notice
+  "לא מוגדר להחתמת נוכחות" on his screen — the switch in נוכחות → הגדרות still decides who clocks.
+- נוכחות is never picked as a user's automatic first mode; the old fallback is unchanged.
+- Verified: client build only.
+
 ### Phase 145 — נוכחות as an entry in the top dropdown ✅ Built 2026-11-29 (1.45.1)
 Oran (three times): "אני לא רואה בדרופ דאון עמוד של נוכחות". He looks for it in the mode dropdown,
 not in the bottom bar of ניהול where Phase 84 put it.

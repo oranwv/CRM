@@ -327,7 +327,7 @@ function GlobalHeader() {
               ...(isManager || userRoles.includes('finance') ? ['כספים'] : []),
               ...(isManager || userRoles.includes('sales') || userRoles.includes('sales_manager') ? ['רווחים'] : []),
               ...(isManager                        ? ['מועמדים']      : []),
-              ...(isManager                        ? ['נוכחות']       : []), // Phase 145
+              'נוכחות', // Phase 145/146: everyone — a manager gets the team screen, an employee his own hours
             ]).map(m => (
               <button
                 key={m}
@@ -461,7 +461,9 @@ function AppShellNav() {
   const isAttendance   = mode === 'נוכחות'; // Phase 145: נוכחות is also an entry in the top dropdown
 
   const tabs = isAttendance
-    ? [{ path: '/attendance', icon: '🕒', label: 'נוכחות', badge: att.pending }]
+    ? (isAdmin || userRolesNav.includes('manager')
+        ? [{ path: '/attendance', icon: '🕒', label: 'נוכחות', badge: att.pending }]
+        : [{ path: '/my-hours', icon: '⏱️', label: 'שעות' }]) // Phase 146: an employee sees his own attendance
     : isCandidates
     ? [
         { path: '/candidates',     icon: '💼', label: 'משרות',       prefix: '/candidates/jobs' },
@@ -509,7 +511,7 @@ function AppShellNav() {
   const navTabs = [
     ...tabs,
     ...(isManagement && att.manager ? [{ path: '/attendance', icon: '🕒', label: 'נוכחות', badge: att.pending }] : []),
-    ...(att.enabled ? [{ path: '/my-hours', icon: '⏱️', label: 'שעות' }] : []),
+    ...(att.enabled && !tabs.some(t => t.path === '/my-hours') ? [{ path: '/my-hours', icon: '⏱️', label: 'שעות' }] : []),
   ];
 
   // `compact` (Phase 88): seven or more tabs in the row — smaller labels on a phone, and a long one ("הפעילות שלי") may wrap to two lines.
@@ -599,6 +601,14 @@ function RootRedirect() {
     else if (mode === 'נוכחות')      navigate('/attendance', { replace: true });
   }, []);
   return <LeadsPage />;
+}
+
+// Phase 146 — /attendance is the managers' team screen; anyone else who lands on it (the "נוכחות"
+// entry in the dropdown is shown to every user) is taken to his own hours.
+function AttendanceGate({ children }) {
+  let roles = [];
+  try { const u = JSON.parse(localStorage.getItem('crm_user') || '{}'); roles = u.roles?.length ? u.roles : [u.role]; } catch {}
+  return roles.includes('admin') || roles.includes('manager') ? children : <Navigate to="/my-hours" replace />;
 }
 
 // Phase 84 — clock-only users: logged in with the single permission "נוכחות בלבד".
@@ -887,7 +897,7 @@ function AppRoutes() {
           <PrivateRoute>
             <>
               <div className="crm-header-spacer pt-11" />
-              <AttendancePage />
+              <AttendanceGate><AttendancePage /></AttendanceGate>
               <AppShellNav />
               <div className="pb-28" />
             </>

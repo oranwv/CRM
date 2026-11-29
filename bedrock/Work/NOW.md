@@ -6,6 +6,10 @@ updated: 2026-11-29
 
 # Now
 
+## 2026-11-29 — Phase 146 (1.45.2): נוכחות dropdown entry for every user (pushed, deploying)
+
+- Managers → `/attendance`, employees → `/my-hours` (AttendanceGate). Build-verified only; Oran to confirm on his phone.
+
 ## 2026-11-29 — Phase 145 (1.45.1): נוכחות in the top dropdown (pushed, deploying)
 
 - New dropdown mode `נוכחות` for admin/manager → `/attendance`; ניהול's own נוכחות tab unchanged. Build-verified only.
