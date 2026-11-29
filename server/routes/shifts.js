@@ -128,8 +128,9 @@ pub.get('/o/:token', async (req, res) => {
     if (o.status === 'cancelled') return res.send(page('המשמרת בוטלה', 'תודה שעדכנת.'));
     const { rows: slots } = await pool.query(
       `SELECT s.* FROM shift_slots s WHERE s.lead_id = $1 AND s.role = $2
-         AND s.needed > (SELECT COUNT(*) FROM shift_offers x WHERE x.slot_id = s.id AND x.status = 'accepted')
-       ORDER BY s.start_time`, [o.lead_id, o.role]);
+         AND s.needed > (SELECT COUNT(*) FROM shift_offers x WHERE (x.slot_id = s.id AND x.status = 'accepted')
+                            OR (x.reserved_slot_id = s.id AND x.status = 'sent' AND x.id <> $3))
+       ORDER BY s.start_time`, [o.lead_id, o.role, o.id]);
     if (!slots.length) return res.send(page('המשמרת התמלאה 🙏', 'תודה! נעדכן אותך בפעם הבאה.'));
     res.send(page('בחר/י משמרת', `${o.role}`,
       slots.map(s => `<a class="b" href="${base}/take/${s.id}">✅ ${esc(svc.range(s))}</a>`).join('') +

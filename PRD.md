@@ -1920,6 +1920,28 @@ Verified with a stubbed model (proposal validated, applied, restored, stale guar
 server PDF HTML. Not run against the real model; the signing page and the preview note were
 only built, not opened.
 
+### Phase 149 — סידור עבודה: named workers ("one of them is Alef", "security: close Stav") 🔨 Built 2026-11-29 (1.48.0) — on branch `phase-149-named-workers`, waiting for Oran's OK
+Oran (29.11): wants to name specific people in the free-text request — "I need three waiters, one of them
+is Alef; security guard: close Stav" — and if the assistant is not sure who they are, it should ask from
+the suppliers and verify.
+- `parseRequest`: the model returns `people` (names as written) per slot; `resolveName` matches them
+  against the suppliers in code: one match in the role → attached (full name shown in the plan, so it is
+  verified before sending); several → `picks` (kind `ambiguous`), the manager chooses; found only in
+  another category → `picks` (kind `other`, category shown); not found → warning. A slot with a role/name
+  but no hours is kept with empty hours + a warning (approve refuses until filled).
+- Editor: name chips under every slot row (× removes), "+ עובד מסוים" picks from the suppliers by hand,
+  pick cards for unsure names. The plan's first line lists who gets a personal message; per role it says
+  how many places stay open for the waves (or that all places are held).
+- `approve`: slot rows carry `people` (supplier ids). Each named worker gets a personal offer at once,
+  whatever his rank ("רוצים אותך… שמרנו לך את המקום", buttons מאשר / לא מתאים) and one place in the slot
+  is held for him: `shift_offers.reserved_slot_id` (+ wave 'P'). `getSlots` returns `held`; the waves,
+  the first-come lock (`take`), "role is full" and the public link page all count held places as taken
+  for everyone else. Removing a name from a row releases the hold.
+- Named worker says no → `alertManagers` ("<name> לא יכול/ה": red popup + WhatsApp to the managers and the
+  production manager), the place opens and goes to the ranks the round already reached.
+- No time-out on a held place: it waits until the worker answers or the manager removes the name.
+Tested on a local Postgres with a stubbed model (resolve: single / ambiguous / other category / unknown;
+held place vs. first-come; text "כן"; decline → alert + reopen) and the screens in headless Chromium.
 ### Phase 150 — סידור עבודה: day-before reminder wording ✅ Built 2026-11-30 (1.47.1)
 Oran (30.11): the reminder buttons should read "מאשר/ת שאני מגיע/ה" / "לא מגיע/ה" (was "מגיע/ה" / "לא אוכל
 להגיע"), with a line under the message that not showing up after confirming lowers the worker's credibility.

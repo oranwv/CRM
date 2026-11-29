@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import api from '../api';
 import { canSeeSupplierDeals, fmtDealAmount } from '../utils/supplierDeals';
 
-// סידור עבודה (Phase 144) — inside the event's production card.
+// סידור עבודה (Phase 144; named workers — Phase 149) — inside the event's production card.
 // The manager writes what he needs in free text → the assistant proposes the shifts (role, hours,
 // how many) and flags what doesn't add up → the plan is shown (who gets a message in which wave +
 // the message text) → only "אשר ושלח" sends. Then the board shows who took which shift.
@@ -39,6 +39,9 @@ export default function ShiftSchedule({ leadId, onSuppliersChanged }) {
   const [assignFor, setAssignFor] = useState(null); // slot id
   const [cancelFor, setCancelFor] = useState(null); // offer id
   const [cats, setCats]         = useState([]);
+  const [picks, setPicks]       = useState([]);   // Phase 149: names the assistant is not sure about
+  const [allSup, setAllSup]     = useState([]);   // suppliers, for adding a name to a row by hand
+  const [addNameFor, setAddNameFor] = useState(null); // draft row index
   const [, setTick]             = useState(0);
   const planTimer = useRef(null);
 
@@ -51,9 +54,11 @@ export default function ShiftSchedule({ leadId, onSuppliersChanged }) {
   const active = round?.status === 'active';
 
   function startEdit() {
-    setEditing(true); setErr(''); setDone(''); setText('');
-    setDraft(hasSlots ? { slots: board.slots.map(s => ({ id: s.id, role: s.role, start_time: s.start_time, end_time: s.end_time, needed: s.needed, filled: s.filled })), warnings: [], questions: [] } : null);
+    setEditing(true); setErr(''); setDone(''); setText(''); setPicks([]); setAddNameFor(null);
+    const held = id => (board.offers || []).filter(o => o.reserved_slot_id === id && o.status === 'sent').map(o => ({ id: o.supplier_id, name: o.name }));
+    setDraft(hasSlots ? { slots: board.slots.map(s => ({ id: s.id, role: s.role, start_time: s.start_time, end_time: s.end_time, needed: s.needed, filled: s.filled, people: held(s.id) })), warnings: [], questions: [] } : null);
     setPlan(null);
+    api.get('/suppliers').then(r => setAllSup((r.data || []).filter(x => x.phone))).catch(() => {});
   }
 
   async function understand() {
@@ -67,6 +72,7 @@ export default function ShiftSchedule({ leadId, onSuppliersChanged }) {
         const ex = existing.find(e => e.role === s.role && e.start_time === s.start_time && e.end_time === s.end_time);
         return ex ? { ...s, id: ex.id, filled: ex.filled } : s;
       });
+      setPicks(r.data.picks || []);
       setDraft({ slots, warnings: r.data.warnings || [], questions: r.data.questions || [], summary: r.data.summary });
       setPlan(r.data.plan);
       setText('');
@@ -84,7 +90,22 @@ export default function ShiftSchedule({ leadId, onSuppliersChanged }) {
     setDraft(d => { const slots = d.slots.map((s, j) => (j === i ? { ...s, ...patch } : s)); refreshPlan(slots); return { ...d, slots }; });
   }
   function removeSlot(i) {
+    setPicks(ps => ps.filter(p => p.slot !== i).map(p => (p.slot > i ? { ...p, slot: p.slot - 1 } : p)));
     setDraft(d => { const slots = d.slots.filter((_, j) => j !== i); refreshPlan(slots); return { ...d, slots }; });
+  }
+  // Phase 149: named workers on a row
+  function addPerson(i, person) {
+    setDraft(d => {
+      const slots = d.slots.map((s, j) => {
+        if (j !== i || (s.people || []).some(p => p.id === person.id)) return s;
+        const people = [...(s.people || []), { id: person.id, name: person.name }];
+        return { ...s, people, needed: Math.max(Number(s.needed) || 0, people.length) };
+      });
+      refreshPlan(slots); return { ...d, slots };
+    });
+  }
+  function removePerson(i, id) {
+    setDraft(d => { const slots = d.slots.map((s, j) => (j === i ? { ...s, people: (s.people || []).filter(p => p.id !== id) } : s)); refreshPlan(slots); return { ...d, slots }; });
   }
   function addSlot() {
     setDraft(d => { const slots = [...(d?.slots || []), { role: cats.includes('מלצרים') ? 'מלצרים' : cats[0] || '', start_time: '17:00', end_time: '00:00', needed: 1 }]; refreshPlan(slots); return { ...(d || { warnings: [], questions: [] }), slots }; });
@@ -94,7 +115,7 @@ export default function ShiftSchedule({ leadId, onSuppliersChanged }) {
     setBusy(true); setErr('');
     try {
       const r = await api.post(`/shifts/lead/${leadId}/approve`, { slots: draft.slots });
-      setEditing(false); setDraft(null); setPlan(null);
+      setEditing(false); setDraft(null); setPlan(null); setPicks([]);
       setDone(r.data.sent ? `נשלח ל-${r.data.sent} עובדים` : 'נשמר. אין כרגע למי לשלוח בדרגה הזו');
       await load();
     } catch (e) { setErr(errText(e, 'השמירה נכשלה')); }
@@ -135,7 +156,7 @@ export default function ShiftSchedule({ leadId, onSuppliersChanged }) {
 
   const offers = board.offers || [];
   const accepted = slotId => offers.filter(o => o.slot_id === slotId && o.status === 'accepted');
-  const waiting = role => offers.filter(o => o.role === role && o.status === 'sent').length;
+  const waiting = role => offers.filter(o => o.role === role && o.status === 'sent' && !o.reserved_slot_id).length;
   const roles = [...new Set((board.slots || []).map(s => s.role))];
 
   return (
@@ -168,16 +189,20 @@ export default function ShiftSchedule({ leadId, onSuppliersChanged }) {
                     <span className="text-sm font-black text-slate-700 w-16 shrink-0">{s.role}</span>
                     <span className="text-sm text-slate-500 shrink-0" dir="ltr">{s.start_time}–{s.end_time}</span>
                     <span className={`text-sm font-black shrink-0 ${full ? 'text-emerald-600' : s.filled ? 'text-amber-600' : 'text-rose-600'}`}>{s.filled}/{s.needed}</span>
-                    <div className="flex flex-wrap gap-1 flex-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-1 w-full order-last empty:hidden">
                       {acc.map(o => (
                         <button key={o.id} onClick={() => setCancelFor(cancelFor === o.id ? null : o.id)}
                           className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                           {o.name}{o.confirmed_at ? ' ✓' : ''}{o.manual ? ' ·ידני' : ''}
                         </button>
                       ))}
+                      {offers.filter(o => o.reserved_slot_id === s.id && o.status === 'sent').map(o => (
+                        <span key={o.id} title="הודעה אישית נשלחה, המקום שמור עד שיענה"
+                          className="text-xs font-bold px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200 whitespace-nowrap">{o.name} ⏳</span>
+                      ))}
                       {!full && waiting(s.role) > 0 && <span className="text-xs text-slate-400">נשלח ל-{waiting(s.role)}, מחכה</span>}
                     </div>
-                    {!full && <button onClick={() => setAssignFor(assignFor === s.id ? null : s.id)} className="text-xs font-bold text-violet-600 hover:text-violet-800 shrink-0">+ שבץ ידנית</button>}
+                    {!full && <button onClick={() => setAssignFor(assignFor === s.id ? null : s.id)} className="text-xs font-bold text-violet-600 hover:text-violet-800 shrink-0 mr-auto">+ שבץ ידנית</button>}
                   </div>
                   {acc.some(o => o.id === cancelFor) && (
                     <div className="mt-2 flex items-center gap-2 bg-rose-50 rounded-lg px-2 py-1.5">
@@ -258,13 +283,34 @@ export default function ShiftSchedule({ leadId, onSuppliersChanged }) {
               <div key={`q${i}`} className="text-sm text-violet-800 bg-violet-50 border border-violet-200 rounded-lg px-3 py-2">❓ {q}</div>
             ))}
 
+            {picks.map((pk, i) => (
+              <div key={`p${i}`} className="text-sm bg-violet-50 border border-violet-200 rounded-lg px-3 py-2 space-y-1.5">
+                <div className="text-violet-800 font-bold">
+                  {pk.kind === 'ambiguous'
+                    ? `יש כמה "${pk.name}" ב${pk.role}. למי התכוונת?`
+                    : `לא מצאתי "${pk.name}" ב${pk.role}, אבל מצאתי בספקים. זה מי שהתכוונת?`}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {pk.options.map(o => (
+                    <button key={o.id} disabled={o.noPhone} title={o.noPhone ? 'אין טלפון בכרטיס הספק' : ''}
+                      onClick={() => { addPerson(pk.slot, o); setPicks(ps => ps.filter((_, j) => j !== i)); }}
+                      className="text-sm font-bold bg-white border border-violet-300 text-violet-700 rounded-lg px-2.5 py-1 disabled:opacity-40">
+                      {o.name}{pk.kind === 'other' || o.category !== pk.role ? ` · ${o.category}` : ''}{o.rank ? ` (${o.rank === 'X' ? 'לא רלוונטי' : o.rank})` : ''}
+                    </button>
+                  ))}
+                  <button onClick={() => setPicks(ps => ps.filter((_, j) => j !== i))} className="text-sm font-bold text-slate-500 px-2 py-1">אף אחד מהם</button>
+                </div>
+              </div>
+            ))}
+
             {draft && (
               <div className="space-y-1.5">
-                <div className="text-xs font-bold text-slate-500">המשמרות (אפשר לתקן ידנית):</div>
+                <div className="text-xs font-bold text-slate-500">המשמרות: תפקיד, שעות, כמה אנשים (אפשר לתקן ידנית)</div>
                 {draft.slots.map((s, i) => (
-                  <div key={i} className="flex items-center gap-1.5 flex-wrap">
+                  <div key={i}>
+                  <div className="flex items-center gap-1">
                     <select value={s.role} disabled={s.filled > 0} onChange={e => editSlot(i, { role: e.target.value })}
-                      className="w-24 text-sm border border-slate-200 rounded-lg px-1 py-1 bg-white">
+                      className="flex-1 min-w-0 text-sm border border-slate-200 rounded-lg px-1 py-1 bg-white">
                       {[...new Set([s.role, ...cats])].filter(Boolean).map(c => <option key={c} value={c}>{c}</option>)}
                     </select>
                     <input value={s.start_time} disabled={s.filled > 0} onChange={e => editSlot(i, { start_time: e.target.value })} dir="ltr"
@@ -274,8 +320,28 @@ export default function ShiftSchedule({ leadId, onSuppliersChanged }) {
                       className="w-14 text-sm text-center border border-slate-200 rounded-lg px-0.5 py-1" />
                     <input type="number" min={Math.max(1, s.filled || 0)} value={s.needed} onChange={e => editSlot(i, { needed: e.target.value })}
                       className="w-11 text-sm text-center border border-slate-200 rounded-lg px-0.5 py-1" />
-                    <span className="text-xs text-slate-400">אנשים{s.filled ? ` (${s.filled} שובצו)` : ''}</span>
+                    {s.filled > 0 && <span className="text-xs text-slate-400">({s.filled} שובצו)</span>}
                     {!s.filled && <button onClick={() => removeSlot(i)} className="text-slate-300 hover:text-rose-500 font-black px-1">×</button>}
+                  </div>
+                  <div className="flex items-center gap-1 flex-wrap mt-1 mb-1.5 pr-1">
+                    {(s.people || []).map(p => (
+                      <span key={p.id} className="text-xs font-bold px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 border border-violet-200">
+                        {p.name} <button onClick={() => removePerson(i, p.id)} className="opacity-60 hover:opacity-100 font-black">×</button>
+                      </span>
+                    ))}
+                    {addNameFor === i ? (
+                      <select autoFocus defaultValue="" onBlur={() => setAddNameFor(null)}
+                        onChange={e => { const su = allSup.find(x => x.id === Number(e.target.value)); if (su) addPerson(i, su); setAddNameFor(null); }}
+                        className="text-xs border border-slate-200 rounded-lg px-1.5 py-1 bg-white max-w-[200px]">
+                        <option value="">בחר מהספקים…</option>
+                        {allSup.filter(x => x.category === s.role).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+                        {allSup.some(x => x.category !== s.role) && <option disabled>── קטגוריות אחרות ──</option>}
+                        {allSup.filter(x => x.category !== s.role).map(x => <option key={x.id} value={x.id}>{x.name} · {x.category}</option>)}
+                      </select>
+                    ) : (
+                      <button onClick={() => setAddNameFor(i)} className="text-[11px] font-bold text-violet-600">+ עובד מסוים</button>
+                    )}
+                  </div>
                   </div>
                 ))}
                 <button onClick={addSlot} className="text-xs font-bold text-violet-600">+ שורה</button>
@@ -287,19 +353,30 @@ export default function ShiftSchedule({ leadId, onSuppliersChanged }) {
               <div className="bg-slate-50 rounded-xl p-3 space-y-2">
                 <div className="text-sm font-black text-slate-700">מה אני הולך לעשות:</div>
                 <ol className="text-sm text-slate-600 space-y-1 list-decimal pr-4">
+                  {(plan.personal || []).some(p => !p.already) && (
+                    <li>
+                      <b>הודעה אישית מיד, והמקום נשמר להם:</b>{' '}
+                      {plan.personal.filter(p => !p.already).map(p => `${p.name} (${p.role}${p.category !== p.role ? `, רשום ב${p.category}` : ''}, ${p.start_time}–${p.end_time})`).join(' · ')}.
+                      {' '}אם מישהו מהם עונה "לא", תקבל התראה והמקום נפתח לשאר לפי הדירוג.
+                    </li>
+                  )}
                   {plan.roundActive ? (
                     <li>השליחה כבר פעילה (שלב {plan.currentWave}). משמרות חדשות יישלחו מיד לכל מי שכבר הגיע תורו.</li>
                   ) : (
                     <>
                       {plan.perRole.map(r => (
+                        r.named >= r.needed ? (
+                        <li key={r.role}>{r.role}: כל המקומות שמורים לעובדים שביקשת. לא נשלח לאחרים, אלא אם אחד מהם יענה "לא".</li>
+                        ) : (
                         <li key={r.role}>
-                          {r.role} (צריך {r.needed}): עכשיו ל-{r.A} בדרגה A
+                          {r.role} ({r.named ? `${r.needed - r.named} מקומות פתוחים מתוך ${r.needed}` : `צריך ${r.needed}`}): עכשיו ל-{r.A} בדרגה A
                           {', '}אחרי {plan.waveGaps.A} שעות ל-{r.B} בדרגה B
                           {', '}אחרי עוד {plan.waveGaps.B} שעות ל-{r.C} בדרגה C
                           {r.unranked ? ` (מתוכם ${r.unranked} בלי דרגה)` : ''}
                           {r.X ? `. ${r.X} מסומנים "לא רלוונטי" ולא יקבלו` : ''}
                           {r.A + r.B + r.C === 0 ? ' ⚠️ אין אף ספק בקטגוריה הזו' : ''}
                         </li>
+                        )
                       ))}
                       <li>גל עובר הלאה רק אם עוד יש מקום, ולא בלילה (22:00–08:00 מחכה לבוקר).</li>
                     </>
