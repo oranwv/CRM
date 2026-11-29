@@ -1,10 +1,19 @@
 ---
 note_type: work-now
 project: CRM
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 # Now
+
+## 2026-11-30 — Phase 149 (1.48.0): event brief v2 (sections, meeting notes, assistant fill, server PDF)
+
+- Brief regrouped into 11 collapsible sections, no data migration (old keys kept). New: תיעוד פגישת הפקה at the
+  top with recording, "מלא את הבריף מהתיעוד" (propose → approve → חזור), schedule rows, tasks checklist,
+  balance from the lead card, server-built PDF "כלי הפקה". Details: PRD Phase 149.
+- Verified with a mocked API + headless Chromium only. Open: Oran's first real use of the assistant and of
+  the PDF on his phone; payment status in the brief is read-only by choice (marked in the lead card).
+- Still parked from 29.9: the "open items" list in the lead card / brief (waiting for Oran's answers).
 
 ## 2026-11-29 — Phase 148 (1.47.0): supplier rating + new supplier from the brief
 

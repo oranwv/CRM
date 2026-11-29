@@ -870,6 +870,8 @@ bot asks how many) → `confirmed`, or → `declined`.
 | Method | Path | Description |
 |---|---|---|
 | GET/PUT | `/api/leads/:id/event-brief` | The event brief (`event_briefs.data` JSONB). Auto-fills from the signed contract; supplier rows are stored as snapshots in `data.categorySuppliers` |
+| GET | `/api/leads/:id/event-brief/pdf` | The brief as a PDF file, "כלי הפקה" (Phase 149) |
+| POST | `/api/leads/:id/event-brief/ai-fill` | `{ notes, data }` → proposed brief changes from the production-meeting notes; saves nothing (Phase 149) |
 | GET | `/api/leads/:id/production-checklist` | Checklist state |
 | POST | `/api/leads/:id/production-checklist/:item` | Toggle one item (who + when) |
 
@@ -1919,6 +1921,46 @@ the assistant may only reword, never delete — so there was no valid operation 
 Verified with a stubbed model (proposal validated, applied, restored, stale guard) and the
 server PDF HTML. Not run against the real model; the signing page and the preview note were
 only built, not opened.
+
+### Phase 149 — Event brief v2: sections, production-meeting notes, assistant fill, server PDF ✅ Built 2026-11-30 (1.48.0)
+Oran (20.10, approved 30.11 after two mock-ups): the brief's PDF "doesn't look good and is cut" (it was the
+form's own HTML printed by the phone browser), and he sent a PDF he wants it to look like ("כלי הפקה").
+He asked: keep לו"ז הקמות and לו"ז אירוע apart; a place at the top to write during the production meeting;
+keep every existing technical field; delete nothing that is written in existing briefs; and (30.11) record
+in the production screen and have the assistant fill the brief, like the contract assistant.
+- **No data migration.** `event_briefs.data` keeps every pre-149 key with its content; the screen only
+  groups the fields into 11 collapsible sections (`Section` in `EventBriefModal.jsx`) and adds new keys:
+  `meeting_notes`, `payment_note`, `setup_rows` / `event_rows` (`[{id,time,text}]`), `team_notes`,
+  `space_inner` / `space_outer` / `space_buffet`, `kitchen_notes`, `bar_notes`, `lighting`, `music`,
+  `tasks` (`[{id,text,done}]`). The old free-text `setup_schedule` / `event_schedule` stay as a text box
+  under the rows; `cocktails` became a text area (same key).
+- Sections: 1 פרטי האירוע · 2 גביית תשלום · 3 לו"ז הקמות · 4 לו"ז אירוע · 5 צוות האירוע (the existing
+  supplier blocks, unchanged, + `team_notes`) · 6 סקיצה והעמדת החלל · 7 תפריט אוכל · 8 תפריט בר ·
+  9 תאורה ומוזיקה · 10 משימות למנהל האירוע (+ הערות על האירוע) · 11 לוגיסטיקה וציוד (+ wedding fields).
+- `GET /api/leads/:id/event-brief` `auto` additions: `event_name`, `event_manager` (the אחראי הפקה),
+  `balance` (same rule as the lead card's "יתרה לתשלום": `remaining_balance_override`, else contract total −
+  deposit) and `full_payment_confirmed`. `auto.event_date` is now `dd/mm/yyyy` (it used to be a cut
+  `String(Date)` when the lead had no `event_date_text`). The payment status is read-only in the brief —
+  the payment is still marked in the lead card.
+- **תיעוד פגישת הפקה** (`meeting_notes`): fixed-height box that scrolls inside, autosaved, never printed.
+  "הקלט" (`useVoiceToText`, same transcription as the offer builder) appends the transcript to it.
+- **Assistant** — `POST /api/leads/:id/event-brief/ai-fill { notes, data }` →
+  `{ changes[], summary, missing[] }` (`services/eventBriefDoc.js` `proposeFill`, model
+  `BRIEF_ASSISTANT_MODEL` → `CONTRACT_ASSISTANT_MODEL` → gpt-4.1, usage feature `brief-assistant`).
+  Nothing is saved by the server: the screen lists the proposed changes with a checkbox each and applies
+  them on "אשר ומלא". `mode`: `set` (empty field), `append` (free text / rows / tasks that already have
+  content — only new lines are added, duplicates dropped), `replace` (a one-line field holding a different
+  value — unticked by default, shows what is written today). Customer / date / contract fields and the
+  supplier pickers are never touched by the assistant (staff mentions go to `team_notes`). "חזור" restores
+  the brief as it was before the last fill.
+- **PDF** — `GET /api/leads/:id/event-brief/pdf`: `buildBriefHtml` + puppeteer (Alef fonts, A4, 16mm
+  margins, page numbers), file "כלי הפקה - <event name>.pdf". Only sections with content are printed and
+  numbered; red balance line + "אישור קבלת מלוא התשלום" box while a balance is open; tasks as tick boxes.
+  Supplier amounts / deals and the meeting notes are never in it. The button saves the brief first, then
+  downloads the file (blob), so the phone no longer opens an `about:blank` print page.
+Checked: client build; PDF rendered in headless Chromium from an old-style brief and a full one; the
+screen in headless Chromium with a mocked API (propose → approve → saved payload keeps old keys → חזור).
+Not checked against the live DB / OpenAI — the assistant's answers need a first real try by Oran.
 
 ### Phase 150 — סידור עבודה: day-before reminder wording ✅ Built 2026-11-30 (1.47.1)
 Oran (30.11): the reminder buttons should read "מאשר/ת שאני מגיע/ה" / "לא מגיע/ה" (was "מגיע/ה" / "לא אוכל

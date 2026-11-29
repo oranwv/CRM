@@ -149,3 +149,4 @@
 {"ts": "2026-11-29T19:35:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.46.0 (Phase 147): single universal NFC link /nfc replaces per-sticker tag links in the attendance setup"}
 {"ts": "2026-11-29T20:45:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.47.0: supplier rating (A/B/C/not relevant) for every supplier from the suppliers list + filter; new supplier from the event-brief picker (Phase 148)"}
 {"ts": "2026-11-30T14:10:00Z", "type": "fix", "tool": "cowork", "slug": "CRM", "summary": "1.47.1: shift reminder buttons reworded (מאשר/ת שאני מגיע/ה / לא מגיע/ה) + credibility line (Phase 150)"}
+{"ts": "2026-11-30T09:00:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.48.0 (Phase 149): event brief v2 - 11 sections, production-meeting notes with recording, assistant fill with approve/undo, server-built PDF 'כלי הפקה'; no data migration"}
