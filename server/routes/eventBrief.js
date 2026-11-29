@@ -69,6 +69,22 @@ router.put('/', async (req, res) => {
        DO UPDATE SET data = $2, updated_at = NOW(), updated_by = $3`,
       [req.params.id, JSON.stringify(data), req.user?.id || null]
     );
+    // Phase 139: every supplier picked in the brief (from the suppliers list) is linked to the
+    // event, so he shows in the event's ספקים block and in his own card's אירועים tab.
+    // Removing him from the brief does not unlink him (a deal may already be written on the link).
+    try {
+      const ids = [...new Set(Object.values(data?.categorySuppliers || {})
+        .flatMap(list => Array.isArray(list) ? list : [])
+        .map(x => Number(x?.id)).filter(n => Number.isInteger(n) && n > 0 && n < 1e9))];
+      if (ids.length) {
+        await pool.query(
+          `INSERT INTO lead_suppliers (lead_id, supplier_id)
+           SELECT $1, s.id FROM suppliers s WHERE s.id = ANY($2::int[])
+           ON CONFLICT DO NOTHING`,
+          [req.params.id, ids]
+        );
+      }
+    } catch (e) { console.error('[Brief] supplier link error:', e.message); }
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: err.message });

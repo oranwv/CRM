@@ -1148,6 +1148,34 @@ app.use('/api/calls', callsApiRouter);                                // browser
 app.use('/api/costs',              requireAuth, require('./routes/costs')); // costs panel (managers)
 // Phase 84: נוכחות — NFC clock-in/out, vacation and sick days (tables created here, on the migration chain)
 const attendanceRoutes = require('./routes/attendance');
+// Phase 139: the deal closed with a supplier for ONE event (amount, free-text terms, paid mark)
+// lives on the lead↔supplier link. Suppliers picked in an event brief are linked to the event too
+// (one-time backfill for briefs saved before this phase, guarded by a settings flag).
+migrate(`
+  ALTER TABLE lead_suppliers ADD COLUMN IF NOT EXISTS amount NUMERIC(12,2);
+  ALTER TABLE lead_suppliers ADD COLUMN IF NOT EXISTS deal_notes TEXT;
+  ALTER TABLE lead_suppliers ADD COLUMN IF NOT EXISTS paid BOOLEAN NOT NULL DEFAULT false;
+  ALTER TABLE lead_suppliers ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ;
+  ALTER TABLE lead_suppliers ADD COLUMN IF NOT EXISTS deal_updated_at TIMESTAMPTZ;
+  ALTER TABLE lead_suppliers ADD COLUMN IF NOT EXISTS deal_updated_by INT REFERENCES users(id) ON DELETE SET NULL;
+  DO $$
+  BEGIN
+    IF NOT EXISTS (SELECT 1 FROM settings WHERE key = 'brief_suppliers_linked') THEN
+      INSERT INTO lead_suppliers (lead_id, supplier_id)
+      SELECT DISTINCT b.lead_id, (e->>'id')::int
+        FROM event_briefs b
+        CROSS JOIN LATERAL jsonb_each(CASE WHEN jsonb_typeof(b.data->'categorySuppliers') = 'object'
+                                           THEN b.data->'categorySuppliers' ELSE '{}'::jsonb END) c
+        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.value) = 'array'
+                                                     THEN c.value ELSE '[]'::jsonb END) e
+       WHERE (e->>'id') ~ '^[0-9]{1,9}$'
+         AND EXISTS (SELECT 1 FROM suppliers s WHERE s.id = (e->>'id')::int)
+      ON CONFLICT DO NOTHING;
+      INSERT INTO settings (key, value) VALUES ('brief_suppliers_linked', '1') ON CONFLICT (key) DO NOTHING;
+    END IF;
+  END $$
+`).catch(err => console.error('[DB] supplier deals migration error:', err.message));
+
 migrate(attendanceRoutes.SCHEMA_SQL).catch(err => console.error('[Attendance] migration error:', err.message));
 app.use('/api/attendance',         requireAuth, attendanceRoutes);
 app.use('/api/callbacks',          requireAuth, require('./routes/callbacks')); // Phase 101: שיחה חוזרת

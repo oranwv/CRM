@@ -124,8 +124,13 @@ router.delete('/:id', async (req, res) => {
 // GET /api/suppliers/:id/events — linked leads
 router.get('/:id/events', async (req, res) => {
   try {
+    // Phase 139: the deal per event (amount, terms, paid) — managers only.
+    const roles = req.user?.roles?.length ? req.user.roles : [req.user?.role];
+    const deal = roles.includes('admin') || roles.includes('manager')
+      ? ', ls.amount AS deal_amount, ls.deal_notes, ls.paid AS deal_paid'
+      : '';
     const { rows } = await pool.query(
-      `SELECT l.id, l.name, l.event_date, l.event_type, l.stage
+      `SELECT l.id, l.name, l.event_date, l.event_type, l.stage${deal}
        FROM lead_suppliers ls JOIN leads l ON l.id = ls.lead_id
        WHERE ls.supplier_id = $1 ORDER BY l.event_date DESC NULLS LAST`,
       [req.params.id]

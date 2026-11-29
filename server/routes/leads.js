@@ -743,11 +743,21 @@ router.put('/:id/seating', async (req, res) => {
   }
 });
 
+// Phase 139: what was closed with the supplier for THIS event (amount, terms, paid) is for
+// managers only (admin / manager) — everyone else gets the plain supplier rows, as before.
+function canSeeSupplierDeals(req) {
+  const roles = req.user?.roles?.length ? req.user.roles : [req.user?.role];
+  return roles.includes('admin') || roles.includes('manager');
+}
+
 // GET /api/leads/:id/suppliers
 router.get('/:id/suppliers', async (req, res) => {
   try {
+    const deal = canSeeSupplierDeals(req)
+      ? ', ls.amount AS deal_amount, ls.deal_notes, ls.paid AS deal_paid, ls.paid_at AS deal_paid_at'
+      : '';
     const { rows } = await pool.query(
-      `SELECT s.* FROM lead_suppliers ls JOIN suppliers s ON s.id = ls.supplier_id WHERE ls.lead_id = $1 ORDER BY s.name`,
+      `SELECT s.*${deal} FROM lead_suppliers ls JOIN suppliers s ON s.id = ls.supplier_id WHERE ls.lead_id = $1 ORDER BY s.name`,
       [req.params.id]
     );
     res.json(rows);
@@ -765,6 +775,36 @@ router.post('/:id/suppliers', async (req, res) => {
       [req.params.id, supplierId]
     );
     res.status(201).json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// PUT /api/leads/:id/suppliers/:supplierId/deal — managers only. Saves the deal for this event
+// and links the supplier to the event if he was not linked yet (e.g. picked only in the brief).
+router.put('/:id/suppliers/:supplierId/deal', async (req, res) => {
+  try {
+    if (!canSeeSupplierDeals(req)) return res.status(403).json({ error: 'אין הרשאה' });
+    const raw = req.body?.amount;
+    let amount = null;
+    if (raw !== null && raw !== undefined && String(raw).trim() !== '') {
+      amount = Number(String(raw).replace(/[,\s₪]/g, ''));
+      if (!Number.isFinite(amount) || amount < 0 || amount >= 1e10) return res.status(400).json({ error: 'סכום לא תקין' });
+    }
+    const notes = String(req.body?.notes ?? '').trim().slice(0, 5000) || null;
+    const paid  = !!req.body?.paid;
+    const { rows } = await pool.query(
+      `INSERT INTO lead_suppliers (lead_id, supplier_id, amount, deal_notes, paid, paid_at, deal_updated_at, deal_updated_by)
+       VALUES ($1, $2, $3, $4, $5, CASE WHEN $5 THEN NOW() END, NOW(), $6)
+       ON CONFLICT (lead_id, supplier_id) DO UPDATE SET
+         amount = EXCLUDED.amount, deal_notes = EXCLUDED.deal_notes, paid = EXCLUDED.paid,
+         paid_at = CASE WHEN NOT EXCLUDED.paid THEN NULL
+                        WHEN lead_suppliers.paid THEN lead_suppliers.paid_at ELSE NOW() END,
+         deal_updated_at = NOW(), deal_updated_by = EXCLUDED.deal_updated_by
+       RETURNING amount AS deal_amount, deal_notes, paid AS deal_paid, paid_at AS deal_paid_at`,
+      [req.params.id, req.params.supplierId, amount, notes, paid, req.user?.id || null]
+    );
+    res.json(rows[0]);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

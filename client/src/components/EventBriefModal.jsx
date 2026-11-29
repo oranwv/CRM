@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import api from '../api';
 import SupplierCard from './SupplierCard';
+import SupplierDealModal from './SupplierDealModal';
+import { canSeeSupplierDeals, fmtDealAmount } from '../utils/supplierDeals';
 
 const SUPPLIER_TYPES = ['עיצוב', 'DJ', 'צלם מגנטים', 'צלם סטילס', 'רב', 'אחר'];
 
@@ -211,6 +213,29 @@ export default function EventBriefModal({ leadId, onClose }) {
   // supplier whose full card is open on top of the brief (closing returns here)
   const [openSupplierId, setOpenSupplierId] = useState(null);
   const catSuppliers = data.categorySuppliers || {};
+
+  // Phase 139: managers — a click on a supplier picked from the suppliers list opens the deal for
+  // this event (same record as in the lead card). Amounts are never part of the exported brief.
+  const seeDeals = canSeeSupplierDeals();
+  const [deals, setDeals] = useState({});          // supplier id → { deal_amount, deal_notes, deal_paid }
+  const [dealSupplier, setDealSupplier] = useState(null);
+  useEffect(() => {
+    if (!seeDeals) return;
+    api.get(`/leads/${leadId}/suppliers`).then(r => {
+      const map = {};
+      for (const s of (r.data || [])) map[s.id] = s;
+      setDeals(map);
+    }).catch(() => {});
+  }, [leadId, seeDeals]);
+  function openSupplier(s) {
+    if (seeDeals) setDealSupplier({ ...s, ...(deals[s.id] ? { deal_amount: deals[s.id].deal_amount, deal_notes: deals[s.id].deal_notes, deal_paid: deals[s.id].deal_paid } : {}) });
+    else setOpenSupplierId(s.id);
+  }
+  function dealTag(s) {
+    const d = deals[s.id];
+    if (!seeDeals || !d || d.deal_amount === null || d.deal_amount === undefined) return null;
+    return <span data-html2canvas-ignore="true" className="font-bold text-slate-700">{fmtDealAmount(d.deal_amount)}{d.deal_paid ? ' ✓' : ''}</span>;
+  }
 
   function setRowSuppliers(rowKey, list) {
     set('categorySuppliers', { ...catSuppliers, [rowKey]: list });
@@ -461,8 +486,9 @@ export default function EventBriefModal({ leadId, onClose }) {
                     <div className="flex flex-wrap gap-1.5 mt-2">
                       {(catSuppliers[row.key] || []).map(s => (
                         <span key={s.id} className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-full px-2.5 py-1 text-xs">
-                          <button onClick={() => setOpenSupplierId(s.id)}
+                          <button onClick={() => openSupplier(s)}
                             className="font-semibold text-violet-700 underline underline-offset-2 hover:text-violet-900">{s.name}</button>
+                          {dealTag(s)}
                           {s.phone && (
                             <a href={`tel:${s.phone.replace(/\D/g, '')}`} className="text-sky-600 underline underline-offset-2 hover:text-sky-800" dir="ltr">📞 {s.phone}</a>
                           )}
@@ -491,8 +517,9 @@ export default function EventBriefModal({ leadId, onClose }) {
                   <div className="flex flex-wrap gap-1.5 mt-2">
                     {(catSuppliers.other || []).map(s => (
                       <span key={s.id} className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-full px-2.5 py-1 text-xs">
-                        <button onClick={() => setOpenSupplierId(s.id)}
+                        <button onClick={() => openSupplier(s)}
                           className="font-semibold text-violet-700 underline underline-offset-2 hover:text-violet-900">{s.name}</button>
+                        {dealTag(s)}
                         {s.category && <span className="text-slate-400">{s.category}</span>}
                         {s.phone && (
                           <a href={`tel:${s.phone.replace(/\D/g, '')}`} className="text-sky-600 underline underline-offset-2 hover:text-sky-800" dir="ltr">📞 {s.phone}</a>
@@ -553,6 +580,16 @@ export default function EventBriefModal({ leadId, onClose }) {
 
         </div>
       </div>
+
+      {dealSupplier && (
+        <SupplierDealModal
+          leadId={leadId} supplier={dealSupplier}
+          eventLabel={[val('client_name'), val('event_date')].filter(Boolean).join(' · ')}
+          onClose={() => setDealSupplier(null)}
+          onSaved={(u) => { setDeals(prev => ({ ...prev, [u.id]: u })); setDealSupplier(null); }}
+          onOpenSupplier={(id) => { setDealSupplier(null); setOpenSupplierId(id); }}
+        />
+      )}
 
       {/* Full supplier card on top of the brief — closing it returns here */}
       {openSupplierId && (

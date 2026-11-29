@@ -13,6 +13,8 @@ import InvoiceModal from './InvoiceModal';
 import PendingDocDetail from './PendingDocDetail';
 import AddSupplierModal from './AddSupplierModal';
 import SupplierCard from './SupplierCard';
+import SupplierDealModal from './SupplierDealModal';
+import { canSeeSupplierDeals, fmtDealAmount } from '../utils/supplierDeals';
 import FileActions from './FileActions';
 import ContractAssistant from './ContractAssistant';
 import OfferBuilder, { CONTRACT_COPY } from './OfferBuilder';
@@ -228,6 +230,10 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
   const [showSupplierPicker, setShowSupplierPicker] = useState(false);
   const [supplierSearch,     setSupplierSearch]     = useState('');
   const [openSupplierCardId, setOpenSupplierCardId] = useState(null);
+  // Phase 139: managers see what was closed with each supplier for this event; a click on a
+  // supplier opens the deal window (everyone else keeps the plain chips → supplier card).
+  const seeDeals = canSeeSupplierDeals();
+  const [dealSupplier,       setDealSupplier]       = useState(null);
   const [showPlusMenu,       setShowPlusMenu]       = useState(false);
   const [showAddSupplier,    setShowAddSupplier]    = useState(false);
   const [supplierCategories, setSupplierCategories] = useState([]);
@@ -337,6 +343,9 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
   }
 
   async function unlinkSupplier(supplierId) {
+    // Phase 139: removing the supplier also deletes what was written about his deal for this event
+    const cur = leadSuppliers.find(x => x.id === supplierId);
+    if (cur && (cur.deal_amount != null || cur.deal_notes) && !window.confirm('להסיר את הספק מהאירוע? הסכום ופרטי הדיל שנכתבו לאירוע הזה יימחקו.')) return;
     await api.delete(`/leads/${leadId}/suppliers/${supplierId}`).catch(() => {});
     setLeadSuppliers(prev => prev.filter(s => s.id !== supplierId));
   }
@@ -815,14 +824,40 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
             {(lead.stage === 'deposit' || lead.stage === 'production' || lead.stage === 'completed') && (
               <Section title={`ספקים${leadSuppliers.length ? ` (${leadSuppliers.length})` : ''}`}>
                 <div className="space-y-2">
-                  <div className="flex flex-wrap gap-2">
-                    {leadSuppliers.map(s => (
-                      <span key={s.id} className="flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-violet-100 text-violet-700 border border-violet-200">
-                        <button onClick={() => setOpenSupplierCardId(s.id)} className="underline underline-offset-2 hover:text-violet-900">{s.name}</button>
-                        <button onClick={() => unlinkSupplier(s.id)} className="opacity-50 hover:opacity-100 font-black leading-none">×</button>
-                      </span>
-                    ))}
-                  </div>
+                  {seeDeals ? (
+                    <div className="space-y-1.5">
+                      {leadSuppliers.map(s => {
+                        const hasAmount = s.deal_amount !== null && s.deal_amount !== undefined;
+                        return (
+                          <div key={s.id} onClick={() => setDealSupplier(s)}
+                            className="flex items-center gap-2 bg-white border border-violet-200 rounded-xl px-3 py-2 cursor-pointer hover:border-violet-400 transition">
+                            <div className="min-w-0 flex-1">
+                              <div className="text-sm font-bold text-violet-700 truncate">{s.name}</div>
+                              {s.category && <div className="text-[10px] text-slate-400">{s.category}</div>}
+                              {s.deal_notes && <div className="text-xs text-slate-500 mt-0.5 line-clamp-2 whitespace-pre-line">{s.deal_notes}</div>}
+                            </div>
+                            <div className="shrink-0 text-left">
+                              {hasAmount
+                                ? <div className="text-sm font-black text-slate-800">{fmtDealAmount(s.deal_amount)}</div>
+                                : <div className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">לא הוזן סכום</div>}
+                              {s.deal_paid && <div className="text-[10px] font-bold text-emerald-600 mt-0.5">✓ שולם</div>}
+                            </div>
+                            <button onClick={e => { e.stopPropagation(); unlinkSupplier(s.id); }}
+                              className="shrink-0 text-slate-300 hover:text-rose-500 font-black leading-none px-1">×</button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {leadSuppliers.map(s => (
+                        <span key={s.id} className="flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-violet-100 text-violet-700 border border-violet-200">
+                          <button onClick={() => setOpenSupplierCardId(s.id)} className="underline underline-offset-2 hover:text-violet-900">{s.name}</button>
+                          <button onClick={() => unlinkSupplier(s.id)} className="opacity-50 hover:opacity-100 font-black leading-none">×</button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                   <button onClick={() => setShowSupplierPicker(p => !p)}
                     className="text-xs text-violet-600 font-bold hover:text-violet-800 transition">
                     + הוסף ספק
@@ -844,6 +879,17 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
                       }
                     </div>
                   )}
+                  {seeDeals && leadSuppliers.some(s => s.deal_amount !== null && s.deal_amount !== undefined) && (() => {
+                    const total = leadSuppliers.reduce((sum, s) => sum + (Number(s.deal_amount) || 0), 0);
+                    const paid  = leadSuppliers.reduce((sum, s) => sum + (s.deal_paid ? (Number(s.deal_amount) || 0) : 0), 0);
+                    return (
+                      <div className="border-t border-dashed border-violet-200 pt-2 space-y-0.5 text-xs font-bold text-slate-700">
+                        <div className="flex justify-between"><span>סה"כ לספקים</span><span>{fmtDealAmount(total)}</span></div>
+                        {paid > 0 && <div className="flex justify-between text-emerald-600"><span>שולם</span><span>{fmtDealAmount(paid)}</span></div>}
+                        {paid > 0 && <div className="flex justify-between"><span>נותר לשלם</span><span>{fmtDealAmount(total - paid)}</span></div>}
+                      </div>
+                    );
+                  })()}
                 </div>
               </Section>
             )}
@@ -1067,13 +1113,23 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
         </div>
       )}
 
+      {dealSupplier && (
+        <SupplierDealModal
+          leadId={leadId} supplier={dealSupplier}
+          eventLabel={[lead?.name, lead?.event_date ? new Date(lead.event_date).toLocaleDateString('he-IL') : ''].filter(Boolean).join(' · ')}
+          onClose={() => setDealSupplier(null)}
+          onSaved={(u) => { setLeadSuppliers(prev => prev.map(x => x.id === u.id ? u : x)); setDealSupplier(null); }}
+          onOpenSupplier={(id) => { setDealSupplier(null); setOpenSupplierCardId(id); }}
+        />
+      )}
+
       {/* Full supplier card on top of the lead card — closing it returns here */}
       {openSupplierCardId && (
         <SupplierCard supplierId={openSupplierCardId} onClose={() => setOpenSupplierCardId(null)} />
       )}
 
       {showBrief && (
-        <EventBriefModal leadId={leadId} onClose={() => setShowBrief(false)} />
+        <EventBriefModal leadId={leadId} onClose={() => { setShowBrief(false); api.get(`/leads/${leadId}/suppliers`).then(r => setLeadSuppliers(r.data)).catch(() => {}); }} />
       )}
 
       {showSeating && (

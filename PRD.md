@@ -1804,6 +1804,38 @@ ALTER TABLE messages ADD COLUMN IF NOT EXISTS sent_by INT REFERENCES users(id) O
 
 ## Build Phases — Status
 
+### Phase 139 — Supplier deal per event: amount, terms, paid ✅ Built 2026-11-29 (1.41.0) — DB queries tested on a local Postgres, screens rendered with sample data; not tried on production data
+Oran (29.11): for suppliers closed inside an event's production he wants to write how much to pay
+them and the details of the deal for that specific event, by clicking the supplier inside the
+event; the same details must show in the supplier's own card for every event he worked.
+Decisions (asked 29.11, mock-up shown first): click on a supplier inside the event opens the deal
+window (with a link to the full supplier card); works in the lead card's ספקים block AND in the
+event brief, on one shared record; **managers only** (admin / manager) see amounts and terms;
+a "שולם לספק" mark is included.
+- **Data**: on the existing `lead_suppliers` link — `amount NUMERIC(12,2)`, `deal_notes`, `paid`,
+  `paid_at`, `deal_updated_at`, `deal_updated_by`. No new table.
+- **Server**: `GET /leads/:id/suppliers` and `GET /suppliers/:id/events` add `deal_amount`,
+  `deal_notes`, `deal_paid` only for admin/manager. New `PUT /leads/:id/suppliers/:supplierId/deal`
+  (403 for others) upserts the link, so a supplier picked only in the brief can get a deal.
+- **Brief ↔ event link**: `PUT /leads/:id/event-brief` links every supplier in
+  `categorySuppliers` to the event (`lead_suppliers`). One-time backfill at boot for briefs saved
+  earlier, guarded by `settings.brief_suppliers_linked`. Removing a supplier from the brief does
+  NOT unlink him (a deal may be written). Free-text "ספקים חיצוניים" rows of the brief are not
+  touched — they are not suppliers from the list.
+- **Client**: new `SupplierDealModal.jsx` + `utils/supplierDeals.js`.
+  - Lead card ספקים block, managers: one row per supplier (name, category, terms, amount or
+    "לא הוזן סכום", ✓ שולם), click → deal window; footer: סה"כ לספקים / שולם / נותר לשלם.
+    Removing a supplier that has a deal asks for confirmation. Non-managers: the chips exactly as
+    before (click → supplier card).
+  - Event brief, managers: click on a supplier chip → deal window; amount shown on the chip with
+    `data-html2canvas-ignore`, so it is not in the exported PDF. Non-managers: unchanged.
+  - Supplier card → אירועים tab, managers: amount, ✓ שולם and terms under each event, and a
+    summary box (total / paid / left) on top.
+- Side effect to know: after the deploy, suppliers that were picked in old briefs appear in those
+  events' ספקים block and in the suppliers' אירועים tab (the backfill).
+- Not done: amounts are not in the AI assistant's context, not in finance/costs screens, no
+  payment date field beyond the automatic `paid_at`.
+
 ### Phase 138 — Business profile (server texts) ✅ Built 2026-11-28 (1.40.3) — boots checked in both modes; texts not exercised end to end
 Stage 1 of the multi-business plan, server side only (no screen changed).
 - `services/businessProfile.js` → `biz()` = `{ name, kind, city, address, location, venueAddress, mapsUrl,

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import FileActions from './FileActions';
 import { openFileViewer, supplierFileRef } from '../files/fileBox';
 import api from '../api';
+import { fmtDealAmount } from '../utils/supplierDeals';
 
 const CATEGORY_COLORS = {
   'קייטרינג/שף': { bg: '#fed7aa', text: '#9a3412', border: '#fdba74' },
@@ -426,6 +427,18 @@ export default function SupplierCard({ supplierId, onClose, categories: categori
             {events.length === 0 && (
               <p className="text-center text-slate-400 text-xs mt-6">הספק לא קושר לאירועים עדיין</p>
             )}
+            {/* Phase 139: managers get the deal per event (the server sends it only to them) */}
+            {events.some(ev => ev.deal_amount !== null && ev.deal_amount !== undefined) && (() => {
+              const total = events.reduce((sum, ev) => sum + (Number(ev.deal_amount) || 0), 0);
+              const paid  = events.reduce((sum, ev) => sum + (ev.deal_paid ? (Number(ev.deal_amount) || 0) : 0), 0);
+              return (
+                <div className="bg-violet-50 border border-violet-200 rounded-xl px-4 py-2.5 text-xs font-bold text-violet-900 space-y-0.5">
+                  <div className="flex justify-between"><span>סה"כ ב-{events.length} אירועים</span><span>{fmtDealAmount(total)}</span></div>
+                  {paid > 0 && <div className="flex justify-between text-emerald-700"><span>שולם</span><span>{fmtDealAmount(paid)}</span></div>}
+                  {paid > 0 && <div className="flex justify-between"><span>נותר לשלם</span><span>{fmtDealAmount(total - paid)}</span></div>}
+                </div>
+              );
+            })()}
             {events.map(ev => (
               <div key={ev.id} className="bg-white border border-slate-200 rounded-xl px-4 py-3">
                 <div className="flex items-center justify-between">
@@ -438,6 +451,17 @@ export default function SupplierCard({ supplierId, onClose, categories: categori
                     {STAGE_LABELS[ev.stage] || ev.stage}
                   </span>
                 </div>
+                {((ev.deal_amount !== null && ev.deal_amount !== undefined) || ev.deal_notes) && (
+                  <div className="bg-slate-50 rounded-lg px-3 py-2 mt-2">
+                    {ev.deal_amount !== null && ev.deal_amount !== undefined && (
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-black text-slate-800">{fmtDealAmount(ev.deal_amount)}</span>
+                        {ev.deal_paid && <span className="text-[10px] font-bold text-emerald-600">✓ שולם</span>}
+                      </div>
+                    )}
+                    {ev.deal_notes && <p className="text-xs text-slate-500 leading-relaxed whitespace-pre-line">{ev.deal_notes}</p>}
+                  </div>
+                )}
               </div>
             ))}
           </div>
