@@ -6,11 +6,12 @@ updated: 2026-11-29
 
 # Now
 
-## 2026-11-29 — Phase 139 (1.41.0): supplier deal per event — on branch `phase-139-supplier-deals`, NOT on main yet
+## 2026-11-29 — Phase 139 (1.41.0): supplier deal per event (approved by Oran, on main)
 
 - Amount / terms / paid per supplier per event on `lead_suppliers`; deal window from the lead card's ספקים block and from the brief; supplier card אירועים tab shows it per event. Managers only. Brief suppliers are now linked to the event (+ one-time backfill). Details: PRD Phase 139.
-- Waiting for Oran's OK on the real screenshots (sent 29.11) → then merge the branch to main (deploys). Version and CHANGELOG are already bumped on the branch.
-- After deploy check with Oran: the backfill made old-brief suppliers show in events; a non-manager user sees no amounts.
+- Oran approved the real screenshots on 29.11; merged to main the same day.
+- After deploy check with Oran: the backfill made old-brief suppliers show in events; a non-manager user sees no amounts. Not tried on production data.
+- Built in the cloud — the Mac folder needs `git pull`.
 
 ## 2026-11-28 — Phase 138 (1.40.3): business profile for server texts
 
