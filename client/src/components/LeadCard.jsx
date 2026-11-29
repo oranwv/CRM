@@ -19,6 +19,7 @@ import FileActions from './FileActions';
 import ContractAssistant from './ContractAssistant';
 import OfferBuilder, { CONTRACT_COPY } from './OfferBuilder';
 import { applyContractSpec } from '../utils/contractSpec';
+import { ReviewActions, ReviewNote, LeadReviewBanners, closeReviewOnSend } from './ShareForReview';
 import { applyOfferSpec } from '../utils/offerSpec';
 import { openFileViewer, leadFileRef } from '../files/fileBox';
 import ContractTrackIcons, { ContractFileEye } from './ContractTrackIcons';
@@ -219,6 +220,11 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
   const [showMeetingModal, setShowMeetingModal] = useState(false);
   const [showPriceOffer, setShowPriceOffer]     = useState(false);
   const [showContract, setShowContract]         = useState(false);
+  // Phase 142 — "שתף לפני שליחה": drafts of this lead that wait for a review / were returned
+  const [docReviews, setDocReviews]   = useState([]);
+  const [reviewDraft, setReviewDraft] = useState(null); // the shared draft the open document window was opened from
+  const reviewLinkDone = useRef(false);
+  function openReviewDraft(r) { setReviewDraft(r); if (r.kind === 'contract') setShowContract(true); else setShowPriceOffer(true); }
   const [showBrief,    setShowBrief]    = useState(false);
   const [showSeating,  setShowSeating]  = useState(false);
   const [hasSketch,    setHasSketch]    = useState(false);
@@ -288,6 +294,14 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
       setTasks(taskRes.data);
       setUsers(userRes.data);
       setContacts(contactsRes.data);
+      // shared drafts (own request: a failure here must never break the card)
+      api.get(`/leads/${leadId}/doc-reviews`, { signal }).then(({ data }) => {
+        const list = Array.isArray(data) ? data : [];
+        setDocReviews(list);
+        // a link from the WhatsApp message (/leads/:id?review=ID) opens that draft once
+        const want = Number(new URLSearchParams(window.location.search).get('review'));
+        if (want && !reviewLinkDone.current) { reviewLinkDone.current = true; const r = list.find(x => x.id === want); if (r) openReviewDraft(r); }
+      }).catch(() => {});
     } catch (err) {
       if (err?.code === 'ERR_CANCELED') return; // ignore aborts on unmount
     }
@@ -670,6 +684,7 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
                   {lead.event_name && (
                     <p className="text-sm font-bold text-slate-700 mb-2">🎉 {lead.event_name}</p>
                   )}
+                  <LeadReviewBanners reviews={docReviews} onOpen={openReviewDraft} />
                   <div className="flex gap-2 flex-wrap">
                     {mode !== 'הפקה' && <button onClick={() => setShowMeetingModal(true)} className="text-sm font-bold px-2.5 py-1 rounded-xl bg-violet-600 text-white hover:bg-violet-700 transition">📅 קבע פגישה</button>}
                     {lead.meeting_event_id && <SendReminderButton eventId={lead.meeting_event_id} />}
@@ -1038,8 +1053,9 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
           allPhones={allPhones}
           allPhoneLabels={allPhoneLabels}
           allEmailLabels={allEmailLabels}
-          onClose={() => setShowPriceOffer(false)}
-          onSaved={() => { setShowPriceOffer(false); load(); }}
+          review={reviewDraft && reviewDraft.kind === 'offer' ? reviewDraft : null}
+          onClose={() => { setShowPriceOffer(false); setReviewDraft(null); }}
+          onSaved={() => { setShowPriceOffer(false); setReviewDraft(null); load(); }}
         />
       )}
 
@@ -1050,8 +1066,9 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
           allPhones={allPhones}
           allPhoneLabels={allPhoneLabels}
           allEmailLabels={allEmailLabels}
-          onClose={() => setShowContract(false)}
-          onSaved={() => { setShowContract(false); load(); }}
+          review={reviewDraft && reviewDraft.kind === 'contract' ? reviewDraft : null}
+          onClose={() => { setShowContract(false); setReviewDraft(null); }}
+          onSaved={() => { setShowContract(false); setReviewDraft(null); load(); }}
         />
       )}
 
@@ -1825,7 +1842,7 @@ const CONTRACT_ROWS_EN = [
   { id: 5, label: 'Lighting & sound + operation throughout the event', desc: '', qty: 1, price: 0 },
 ];
 
-function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLabels = {}, onClose, onSaved }) {
+function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLabels = {}, onClose, onSaved, review = null }) {
   const fmtNum = n => Number(n || 0).toLocaleString('he-IL');
 
   const FIELD_DEFS = [
@@ -2210,6 +2227,27 @@ function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLab
   // Import is the first screen (before type selection) — the caller sets the
   // adopted type; this adopts language, closes the import screen, and enters the
   // wizard at the first field step.
+  // Phase 142 — opened from a shared draft ("שתף לפני שליחה"): load it and go straight to the preview.
+  useEffect(() => {
+    const d = review && review.state;
+    if (!d || !d.fields) return;
+    const type = d.contractType === 'package' || d.contractType === 'custom' ? d.contractType : 'regular';
+    const dRows = Array.isArray(d.rows) ? d.rows : [];
+    setFields(f => ({ ...f, ...d.fields }));
+    if (dRows.length || type === 'regular') setRows(dRows);
+    if (d.texts) setContractTexts(d.texts);
+    setContractType(type);
+    if (d.language === 'en') { setLanguage('en'); translatedRef.current = true; } // its texts are already in English
+    setLanguageSelected(true); setModeChosen(true); setImportDone(true);
+    setStep(type === 'custom' ? 6 + 2 : type === 'package' ? PKG_FIELD_DEFS.length + 2 : ROW_START + dRows.length + 2);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const draftState = () => ({ fields, rows, texts: contractTexts, contractType, language });
+  // Edits made on a shared draft are kept: whenever this window closes while the draft is still on
+  // the preview and was not sent, the current state is saved back (a closed review answers 404 — ignored).
+  const draftRef = useRef(null);
+  draftRef.current = review && contractType !== null && isPreviewStep && !sent ? draftState() : null;
+  useEffect(() => () => { if (review && draftRef.current) api.patch(`/leads/${lead.id}/doc-reviews/${review.id}`, { state: draftRef.current }).catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Phase 140: after an import the user still chooses — with the assistant (it starts from the
   // imported details and only asks what to change) or manually (the wizard, as before).
   const [importAsk, setImportAsk]       = useState(false);
@@ -2378,6 +2416,7 @@ function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLab
       }
       setSentChannel(channel);
       setSent(true);
+      closeReviewOnSend(lead.id, 'contract'); // Phase 142: an open "review before sending" of this contract is done
     } catch (err) {
       alert('שגיאה בשליחה: ' + (err.response?.data?.error || err.message));
     } finally {
@@ -2704,6 +2743,7 @@ function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLab
           {/* Preview step — full editable contract document */}
           {isPreviewStep && !sent && (
             <div>
+              <ReviewNote review={review} />
               {builderSummary && (
                 <div className="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-slate-700 flex items-start gap-2">
                   <div className="flex-1 min-w-0"><p className="font-black text-amber-700 text-xs">בדוק לפני שליחה — כך מילא העוזר</p><p className="wrap-anywhere">{builderSummary}</p></div>
@@ -3028,6 +3068,10 @@ function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLab
             }}
             reviewable
           />
+          {/* Phase 142: hand the draft to another user before sending (or, for the reviewer, back to the author) */}
+          {isPreviewStep && !sent && !contractSendStep && !translating && (
+            <div className="mb-2"><ReviewActions leadId={lead.id} kind="contract" getState={draftState} review={review} onDone={onSaved} /></div>
+          )}
           {sent ? (
             <button onClick={() => { onSaved(); onClose(); }}
               className="w-full py-2.5 rounded-xl font-black text-sm text-white"
@@ -3186,7 +3230,7 @@ const OFFER_LABELS = {
   },
 };
 
-function PriceOfferModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLabels = {}, onClose, onSaved }) {
+function PriceOfferModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLabels = {}, onClose, onSaved, review = null }) {
   const FIELD_STEPS = 10;
   const FIELD_DEFS = [
     { key: 'name',      label: 'לכבוד',                type: 'text' },
@@ -3396,6 +3440,29 @@ function PriceOfferModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailL
 
   // Import is the first screen (before language/VAT/type) — each import ADOPTS
   // the source's type, language and VAT, then enters the wizard at the first field.
+  // Phase 142 — opened from a shared draft ("שתף לפני שליחה"): load it and go straight to the preview.
+  useEffect(() => {
+    const d = review && review.state;
+    if (!d || !d.fields) return;
+    const type = d.offerType === 'package' ? 'package' : 'regular';
+    const dRows = Array.isArray(d.rows) ? d.rows : [];
+    setFields(f => ({ ...f, ...d.fields }));
+    setRows(dRows);
+    if (d.texts) setTexts(d.texts);
+    if (d.language === 'en') { setLanguage('en'); translatedRef.current = true; } // its texts are already in English
+    setLanguageSelected(true); setModeChosen(true);
+    setWithVat(d.withVat !== false); setVatAnswered(true);
+    setImportDone(true); setEditMode(false);
+    setOfferType(type);
+    setStep(type === 'package' ? PACKAGE_FIELD_STEPS + 6 : FIELD_STEPS + 2 + dRows.length + 1);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const draftState = () => ({ fields, rows, texts, offerType, language, withVat });
+  // Edits made on a shared draft are kept: whenever this window closes on the preview, the current
+  // state is saved back (a review that was closed by a send answers 404 — ignored).
+  const draftRef = useRef(null);
+  draftRef.current = review && offerType !== '' && isPreviewStep ? draftState() : null;
+  useEffect(() => () => { if (review && draftRef.current) api.patch(`/leads/${lead.id}/doc-reviews/${review.id}`, { state: draftRef.current }).catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Phase 141: after an import the user still chooses — with the assistant (it starts from the
   // imported details and only asks what to change) or manually. The type is held in
   // `pendingType` until then, so the wizard's first field does not open under the question.
@@ -3647,6 +3714,7 @@ function PriceOfferModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailL
       if (stageOrder.indexOf(lead.stage) < stageOrder.indexOf('offer_sent')) {
         await api.patch(`/leads/${lead.id}`, { stage: 'offer_sent' });
       }
+      await closeReviewOnSend(lead.id, 'offer'); // Phase 142
       onSaved(); onClose();
     } catch { alert('שגיאה בשליחה'); setSending(false); }
   }
@@ -3671,6 +3739,7 @@ function PriceOfferModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailL
       if (stageOrder.indexOf(lead.stage) < stageOrder.indexOf('offer_sent')) {
         await api.patch(`/leads/${lead.id}`, { stage: 'offer_sent' });
       }
+      await closeReviewOnSend(lead.id, 'offer'); // Phase 142
       onSaved(); onClose();
     } catch { alert('שגיאה בשליחת אימייל'); setSending(false); }
   }
@@ -4156,6 +4225,7 @@ function PriceOfferModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailL
           {/* ── Preview step ── */}
           {isPreviewStep && (
             <div>
+              <ReviewNote review={review} />
               {builderSummary && (
                 <div className="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-slate-700 flex items-start gap-2">
                   <div className="flex-1 min-w-0"><p className="font-black text-amber-700 text-xs">בדוק לפני שליחה — כך מילא העוזר</p><p className="wrap-anywhere">{builderSummary}</p></div>
@@ -4433,6 +4503,10 @@ function PriceOfferModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailL
                 setFields(next.fields); setRows(next.rows); setTexts(next.texts);
               }}
             />
+            {/* Phase 142: hand the draft to another user before sending (or, for the reviewer, back to the author) */}
+            {!showWaExtraFiles && !showEmailForm && !translating && (
+              <ReviewActions leadId={lead.id} kind="offer" getState={draftState} review={review} onDone={onSaved} />
+            )}
             {showWaExtraFiles ? (
               <div className="space-y-2">
                 {allPhones?.length > 1 && (

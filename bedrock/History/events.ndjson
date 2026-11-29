@@ -141,3 +141,4 @@
 {"ts": "2026-11-29T11:20:00Z", "type": "deploy", "tool": "cowork", "slug": "CRM", "summary": "1.41.0 approved by Oran and merged to main: supplier deal per event (Phase 139)"}
 {"ts": "2026-11-29T12:00:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.42.0: contract window — after importing from a previous contract or price offer the user can continue with the AI assistant, which starts from the imported details (Phase 140)"}
 {"ts": "2026-11-29T14:00:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.43.0: price-offer window — after an import the user can continue with the AI assistant, which starts from the imported details (Phase 141)"}
+{"ts": "2026-11-29T21:30:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.44.0: share before sending — a contract / price-offer draft is handed to another user (task + WhatsApp), who can edit, send to the customer or return it with a note (Phase 142)"}

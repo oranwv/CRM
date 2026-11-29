@@ -1870,6 +1870,39 @@ the question. `seedFromImported()` → `OfferBuilder` `seed`; `offerBuilder.js` 
 Chromium (import from an offer → assistant → preview with the changed price; manual path).
 Not run against the real model.
 
+### Phase 142 — "שתף לפני שליחה": a contract / offer draft reviewed by another user before sending ✅ Built 2026-11-29 (1.44.0)
+Oran: a "share before sending" button on the price offer and the contract — e.g. Emili prepares a
+contract and wants Oran to go over it first; he can change it and then send it. His answers
+(asked before building): the reviewer gets a task in the system + a WhatsApp message; the reviewer
+chooses to send to the customer or return it to the author; any user can be picked; it is only a
+request — the author is not blocked from sending. Mock-up approved 29.11.
+- DB `doc_reviews` (`routes/docReviews.js` `MIGRATION`): lead, kind (contract / offer), `state`
+  JSONB = the window's own state as is (fields, rows, texts, type, language, withVat), note,
+  author, `reviewers INT[]`, status (pending / returned / sent / replaced), return note,
+  `task_ids`. One open review per kind per lead — a new share replaces the previous one.
+- API `/api/leads/:id/doc-reviews`: `GET` open reviews; `POST` share (a task of kind
+  `doc_review` per reviewer, due in 3 hours; WhatsApp to `users.phone` with a link
+  `/leads/:id?review=ID`; a note in the lead history; answers `noPhone` for reviewers without a
+  number); `PATCH /:rid` save edits; `POST /:rid/return` (reviewer tasks completed, a task +
+  WhatsApp for the author); `POST /sent` (open review of that kind closed, tasks completed, the
+  other side told on WhatsApp).
+- Client `components/ShareForReview.jsx`: `ReviewActions` in both preview footers — "שתף לפני
+  שליחה" (user checklist + note), or for a reviewer of a waiting draft "החזר ל… עם הערה";
+  `ReviewNote` above the document; `LeadReviewBanners` in the lead card above the action buttons
+  ("חוזה מחכה לבדיקה שלך" / "… החזיר/ה את החוזה" / "מחכה לבדיקה של …") with a button that opens
+  the draft; `closeReviewOnSend` after a successful send from either window.
+- `ContractModal` / `PriceOfferModal` take `review`: the draft is loaded on mount and the window
+  opens on the preview (all editing, the assistant and "בדוק סתירות" work as usual). Edits on a
+  shared draft are saved back whenever the window closes on the preview. `LeadCard` loads the
+  open reviews with the card and opens `?review=ID` once.
+Verified: the routes against a local PostgreSQL 16 with WhatsApp stubbed (share, validation, tasks,
+return, replace, sent, notifications); both real windows in headless Chromium with a stubbed API
+(share sheet, opening from a draft as reviewer and as author, return, save-on-close, the card
+banners). NOT verified: the banners and the `?review=` link inside the full lead card, a real
+WhatsApp send, and production data.
+Deviation from the mock-up: the task opens the lead card (where the banner opens the draft) —
+only the WhatsApp link opens the draft directly.
+
 ### Phase 138 — Business profile (server texts) ✅ Built 2026-11-28 (1.40.3) — boots checked in both modes; texts not exercised end to end
 Stage 1 of the multi-business plan, server side only (no screen changed).
 - `services/businessProfile.js` → `biz()` = `{ name, kind, city, address, location, venueAddress, mapsUrl,

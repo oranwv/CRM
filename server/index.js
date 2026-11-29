@@ -1043,6 +1043,9 @@ migrate(`
 // Phase 119 (2026-11-23): הערות מנהל — code-locked private notes per event (encrypted; see services/managerNotes.js)
 migrate(require('./services/managerNotes').MIGRATION).catch(err => console.error('[DB] manager_notes migration error:', err.message));
 
+// Phase 142 (2026-11-29): "שתף לפני שליחה" — a contract / offer draft handed to another user before sending
+migrate(require('./routes/docReviews').MIGRATION).catch(err => console.error('[DB] doc_reviews migration error:', err.message));
+
 // Phase 101 (2026-11-18): "שיחה חוזרת" — a lead task of kind 'callback' (customer asked to be called at a set time)
 migrate(`
   ALTER TABLE tasks ADD COLUMN IF NOT EXISTS kind TEXT;
@@ -1112,6 +1115,7 @@ app.use('/api/files',               requireAuth, fileDownloadRoutes);
 app.use('/api/filebox',             requireAuth, require('./routes/filebox')); // Phase 62: download / view / send any file
 app.use('/api/leads/:id/price-offer', requireAuth, priceOfferRoutes);
 app.use('/api/leads/:id/contracts',   requireAuth, contractLeadRouter);
+app.use('/api/leads/:id/doc-reviews', requireAuth, require('./routes/docReviews').router); // Phase 142: "שתף לפני שליחה"
 app.use('/api/contracts',             contractPublicRouter);
 app.use('/api/leads/:id/production-checklist', requireAuth, productionChecklistRoutes);
 app.use('/api/leads/:id/event-brief',          requireAuth, eventBriefRoutes);
