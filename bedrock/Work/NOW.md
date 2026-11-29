@@ -6,6 +6,10 @@ updated: 2026-11-29
 
 # Now
 
+## 2026-11-29 — Phase 143 (1.44.1): contract assistant can leave only the user's line in the payment terms
+
+- `standard_payment` op + `texts.paymentStandardOff` (assistant, `contractOps.js`, three renderers); deposit/balance not recorded for such a contract.
+
 ## 2026-11-29 — Phase 142 (1.44.0): "שתף לפני שליחה" — review a contract / offer draft before sending
 
 - `doc_reviews` table + `routes/docReviews.js`; `ShareForReview.jsx`; `review` prop on both document windows; banners in the lead card. Task + WhatsApp to the reviewer, return-with-note to the author, closes on send. To confirm on production: WhatsApp actually arrives (needs `users.phone`), the `?review=` link, banners in the real card.

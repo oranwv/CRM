@@ -212,7 +212,8 @@ function buildOutline(contract) {
   list('costExtraLines');
   L.push('-- 3. --'); scalar('includesHeader'); list('includes');
   L.push('-- 4. --'); scalar('paymentHeader');
-  if (!isCustom) {
+  if (!isCustom && texts.paymentStandardOff === true) L.push('(the standard payment lines — deposit, final settlement, security and reserve cheques, the "חשוב לציין" note — are HIDDEN in this contract; only the paymentExtras clauses below are shown. {"op":"standard_payment","show":true} brings them back)');
+  if (!isCustom && texts.paymentStandardOff !== true) {
   scalar('depositLine');
   L.push(`   {deposit amount: ${texts.depositAmtLabel ?? money(calculated.depositAmount)} ${texts.depositPctLabel ?? `(${fields.depositPercent}%)`}}`);
   scalar('depositSuffix');
@@ -246,6 +247,7 @@ Operations (JSON objects in proposal.ops):
 - {"op":"add","list":"<list>","index":<number|null>,"text":"..."} — add a line/clause to a list. Lists: eventExtraLines (section 1), costExtraLines (section 2), includes (section 3), paymentExtras (section 4 — "under payment terms" goes here), cancellationItems (section 5), obligations (section 6), legalParagraphs (closing paragraphs). "index" is the position the new line will have (0 = first); null = at the end. Use null unless the user asked for a specific place. In cancellationItems index 0 is not allowed.
 - {"op":"replace","target":"<id>","text":"..."} — new full text for an existing piece, e.g. "texts.cancellationItems[1]" or "texts.paymentNote".
 - {"op":"delete","target":"<id>"} — remove a list item (ids ending with [n]). Fixed pieces without [n] cannot be deleted, only reworded; texts.cancellationItems[0] cannot be deleted.
+- {"op":"standard_payment","show":false} — hide ALL the standard lines of section 4 as one block (the deposit line, the final-settlement paragraph, the security and reserve cheques, the cheque-usage paragraph and the "חשוב לציין" note), so that section 4 shows only the paymentExtras clauses. This is how the user\'s request "leave only one line in the payment terms that says ..." is done: ONE proposal with {"op":"standard_payment","show":false} + an "add" to paymentExtras with the new line + a "delete" for every existing paymentExtras item the user does not want to keep. The standard lines cannot be removed one by one, and you must never answer that this cannot be done. {"op":"standard_payment","show":true} brings the standard lines back. When they are hidden the contract states no deposit, so no deposit amount will be recorded automatically after signing — say this in one short sentence in "reply".
 - {"op":"set_field","field":"<name>","value":"..."} — change a field. Dates are YYYY-MM-DD, times HH:MM, numbers are plain digits.
 - {"op":"set_row","row":<n>,"qty":<number>,"price":<number>,"label":"...","desc":"..."} — change a cost row (regular contract only; include only the properties that change; price is before VAT).
 
@@ -278,6 +280,18 @@ function checkOp(raw, contract) {
     return { error: 'אין שורות חבילה בהצעה רגילה' };
 
   if (isCustom && (op === 'add_row' || op === 'delete_row' || op === 'set_row')) return { error: 'בהסכם מותאם אין טבלת עלויות' };
+  if (op === 'standard_payment') {
+    if (contract.kind === 'offer') return { error: 'פעולה לא מוכרת בהצעת מחיר' };
+    if (isCustom) return { error: 'בהסכם מותאם אין שורות תשלום רגילות' };
+    const show = raw.show === true, off = texts.paymentStandardOff === true;
+    if (show === !off) return { error: 'אין שינוי' };
+    const lines = ['depositLine', 'finalSettlementIntro', 'securityCheckPre', 'reserveCheckPre', 'checksUsageNote', 'paymentNote']
+      .map(k => (isStr(texts[k]) ? texts[k].trim() : '')).filter(Boolean).map(x => (x.length > 70 ? x.slice(0, 70) + '…' : x)).join('\n');
+    const where = 'סעיף 4 (תנאי תשלום) — השורות הרגילות: מקדמה, גמר חשבון, המחאות ביטחון ורזרבה, "חשוב לציין"';
+    return show
+      ? { op: { op: 'standard_payment', show: true, before: true }, display: { kind: 'add', where, before: null, after: lines || 'השורות הרגילות חוזרות לחוזה' } }
+      : { op: { op: 'standard_payment', show: false, before: false }, display: { kind: 'delete', where, before: lines, after: null } };
+  }
   if (op === 'add_row' || op === 'delete_row') {
     if (isPackage) return { error: `ב${noun} חבילה אין טבלת עלויות` };
     if (op === 'delete_row') {
@@ -318,7 +332,7 @@ function checkOp(raw, contract) {
     if (!t) return { error: `יעד לא תקין: ${raw.target}` };
     let before, where;
     if (t.index == null) {
-      if (!SCALAR_LABEL[t.key] || !isStr(texts[t.key]) || !texts[t.key].trim() || (isCustom && CUSTOM_HIDDEN.has(t.key))) return { error: `אי אפשר לשנות את ${raw.target}` };
+      if (!SCALAR_LABEL[t.key] || !isStr(texts[t.key]) || !texts[t.key].trim() || ((isCustom || texts.paymentStandardOff === true) && CUSTOM_HIDDEN.has(t.key) && !/^package/.test(t.key))) return { error: `אי אפשר לשנות את ${raw.target}` };
       if (op === 'delete') return { error: 'אי אפשר למחוק טקסט קבוע, רק לנסח אותו מחדש' };
       before = texts[t.key]; where = SCALAR_LABEL[t.key];
     } else {

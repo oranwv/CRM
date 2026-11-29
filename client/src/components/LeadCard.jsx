@@ -2340,7 +2340,7 @@ function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLab
   async function handleDownload() {
     setSending('download');
     try {
-      const calculated = isCustom
+      const calculated = isCustom || contractTexts.paymentStandardOff === true // no deposit / cheque lines in the document
         ? { subtotal: 0, vat: 0, total: 0, depositAmount: null, depositAmountVat: null, remainingBalance: null, cancellationDate } // no sums: nothing is auto-recorded on the lead after signing
         : { subtotal, vat, total, depositAmount, depositAmountVat, remainingBalance, cancellationDate };
       const res = await api.post(`/leads/${lead.id}/contracts`, {
@@ -2364,7 +2364,7 @@ function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLab
     setSending(channel);
     setContractSendStep(null);
     try {
-      const calculated = isCustom
+      const calculated = isCustom || contractTexts.paymentStandardOff === true // no deposit / cheque lines in the document
         ? { subtotal: 0, vat: 0, total: 0, depositAmount: null, depositAmountVat: null, remainingBalance: null, cancellationDate } // no sums: nothing is auto-recorded on the lead after signing
         : { subtotal, vat, total, depositAmount, depositAmountVat, remainingBalance, cancellationDate };
       // Both channels may target several contact people. For email the first
@@ -2924,7 +2924,14 @@ function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLab
                 <h3 style={{ fontWeight: 'bold', marginTop: 10, marginBottom: 4 }}>
                   4. <EditableCell value={contractTexts.paymentHeader} onChange={v => setTxt('paymentHeader', v)} />
                 </h3>
-                {!isCustom && (<>
+                {!isCustom && contractTexts.paymentStandardOff === true && (
+                  <p data-html2canvas-ignore="true" style={{ fontSize: '8.5pt', color: '#92400e', background: '#fffbeb', border: '1px dashed #fcd34d', borderRadius: 6, padding: '2px 8px', display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <span style={{ flex: 1 }}>שורות התשלום הרגילות (מקדמה, המחאות) הוסרו מהחוזה הזה.</span>
+                    <button type="button" onClick={() => setContractTexts(t => ({ ...t, paymentStandardOff: false }))}
+                      style={{ border: 'none', background: 'none', color: '#6d28d9', fontWeight: 'bold', cursor: 'pointer', textDecoration: 'underline' }}>החזר אותן</button>
+                  </p>
+                )}
+                {!isCustom && contractTexts.paymentStandardOff !== true && (<>
                 <p>
                   <EditableCell value={contractTexts.depositLine} onChange={v => setTxt('depositLine', v)} multiline />{' '}
                   <strong>

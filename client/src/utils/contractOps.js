@@ -51,7 +51,11 @@ export function applyContractOps({ fields, rows, texts }, ops) {
     arr.splice(Math.max(0, Math.min(o.index, arr.length)), 0, o.text);
   }
   for (const o of ops) {
-    if (o.op === 'set_field') {
+    if (o.op === 'standard_payment') {
+      // the standard lines of section 4 (deposit, cheques, note) shown / hidden as one block
+      if ((t.paymentStandardOff === true) !== o.before) return { error: STALE };
+      t.paymentStandardOff = !o.show;
+    } else if (o.op === 'set_field') {
       if (String(f[o.field] ?? '') !== o.before) return { error: STALE };
       f[o.field] = o.value;
       if (o.field === 'depositPercent' || o.field === 'packageTotal') moneyChanged = true;

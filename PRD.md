@@ -1903,6 +1903,23 @@ WhatsApp send, and production data.
 Deviation from the mock-up: the task opens the lead card (where the banner opens the draft) —
 only the WhatsApp link opens the draft directly.
 
+### Phase 143 — Contract assistant: payment terms reduced to the user's own line ✅ Built 2026-11-29 (1.44.1)
+Oran: asked the assistant to leave only one line in the payment-terms section ("כלל התשלום יתבצע
+עד ה-31.12") and it could not. Cause: the standard lines of section 4 (deposit line, final
+settlement, security + reserve cheques, cheque usage, the "חשוב לציין" note) are fixed texts that
+the assistant may only reword, never delete — so there was no valid operation for the request.
+- New op `{"op":"standard_payment","show":false|true}` (`contractAssistant.js` prompt + `checkOp`,
+  `contractOps.js`): hides / restores those lines as one block via `texts.paymentStandardOff`;
+  the wording itself is kept so a restore brings it back. The prompt tells the model to answer
+  "leave only one line" with this op + an `add` to `paymentExtras` (+ deletes of unwanted extras).
+- All three renderers skip the block when the flag is on (modal preview, `SignaturePage`,
+  `buildContractHtml`). The preview shows a non-printing note with "החזר אותן".
+- With the block hidden the contract states no deposit, so `calculated` is saved with null
+  deposit / balance (as for a custom agreement) and nothing is auto-recorded after signing.
+Verified with a stubbed model (proposal validated, applied, restored, stale guard) and the
+server PDF HTML. Not run against the real model; the signing page and the preview note were
+only built, not opened.
+
 ### Phase 138 — Business profile (server texts) ✅ Built 2026-11-28 (1.40.3) — boots checked in both modes; texts not exercised end to end
 Stage 1 of the multi-business plan, server side only (no screen changed).
 - `services/businessProfile.js` → `biz()` = `{ name, kind, city, address, location, venueAddress, mapsUrl,

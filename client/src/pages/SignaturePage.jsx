@@ -179,7 +179,7 @@ function ContractDisplay({ data }) {
 
       <div>
         <p className="font-bold">4. {texts?.paymentHeader || 'תנאי תשלום:'}</p>
-        {!isCustom && (<>
+        {!isCustom && texts?.paymentStandardOff !== true && (<>
         <p>
           {texts?.depositLine || 'במעמד חתימת הסכם זה תינתן מקדמה על-סך'}{' '}
           <strong>{texts?.depositAmtLabel ?? `${fmt(depositAmount)} ${cur}`} {texts?.depositPctLabel ?? `(${depositPercent}%)`}</strong>{' '}

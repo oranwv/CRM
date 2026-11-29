@@ -202,7 +202,7 @@ ${tArr('costExtraLines').map(l => (l && l.trim()) ? `<p>${esc(l)}</p>` : '').joi
 </ul>
 
 <h3>4. ${t('paymentHeader')}</h3>
-${isCustom ? '' : `<p>${t('depositLine')} <strong>${texts.depositAmtLabel != null ? esc(texts.depositAmtLabel) : money(depositAmount)} ${texts.depositPctLabel != null ? esc(texts.depositPctLabel) : `(${esc(String(depositPercent))}%)`}</strong> ${t('depositSuffix')} <strong>${texts.depositAmtVatLabel != null ? esc(texts.depositAmtVatLabel) : money(depositAmountVat)}</strong></p>
+${isCustom || texts.paymentStandardOff === true ? '' : `<p>${t('depositLine')} <strong>${texts.depositAmtLabel != null ? esc(texts.depositAmtLabel) : money(depositAmount)} ${texts.depositPctLabel != null ? esc(texts.depositPctLabel) : `(${esc(String(depositPercent))}%)`}</strong> ${t('depositSuffix')} <strong>${texts.depositAmtVatLabel != null ? esc(texts.depositAmtVatLabel) : money(depositAmountVat)}</strong></p>
 ${texts.finalSettlementIntro ? `
 <p>${t('finalSettlementIntro')}</p>
 <p>${t('securityCheckPre')} <strong>${texts.remainderAmtLabel != null ? esc(texts.remainderAmtLabel) : money(remainingBalance)}</strong> ${t('securityCheckSuf')}</p>
