@@ -6,6 +6,11 @@ updated: 2026-11-29
 
 # Now
 
+## 2026-11-29 — Phase 145 (1.45.1): נוכחות in the top dropdown (pushed, deploying)
+
+- New dropdown mode `נוכחות` for admin/manager → `/attendance`; ניהול's own נוכחות tab unchanged. Build-verified only.
+- Attendance go-live still pending on Oran's side: write the NFC stickers (they arrived), save the venue position on site, mark who clocks.
+
 ## 2026-11-29 — Phase 144 (1.45.0): סידור עבודה (shift scheduling)
 
 - Production card → free text → slots → plan → "אשר ושלח"; WhatsApp offers to suppliers by rank waves (A, +5h B, +8h C), first come first served, day-before reminder, cancel → resend to all + urgent alert to managers. Supplier card: rank per role + hourly wage + משמרות tab. Supplier WhatsApp messages no longer open leads. Details: PRD Phase 144.

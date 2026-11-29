@@ -18,6 +18,7 @@ export function AppModeProvider({ children }) {
       'כספים':       isAM || roles.includes('finance'),
       'רווחים':      isAM || roles.includes('sales') || roles.includes('sales_manager'),
       'מועמדים':     isAM, // candidate tracker — managers/admins only
+      'נוכחות':      isAM, // Phase 145: attendance (managers/admins) as its own dropdown entry
     };
     if (stored && permitted[stored]) return stored;
     return Object.keys(permitted).find(k => permitted[k]) || 'מכירות';

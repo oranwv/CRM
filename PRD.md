@@ -1920,6 +1920,15 @@ Verified with a stubbed model (proposal validated, applied, restored, stale guar
 server PDF HTML. Not run against the real model; the signing page and the preview note were
 only built, not opened.
 
+### Phase 145 — נוכחות as an entry in the top dropdown ✅ Built 2026-11-29 (1.45.1)
+Oran (three times): "אני לא רואה בדרופ דאון עמוד של נוכחות". He looks for it in the mode dropdown,
+not in the bottom bar of ניהול where Phase 84 put it.
+- New mode `נוכחות` (admin / manager) in the dropdown, after מועמדים. Choosing it opens `/attendance`;
+  its bottom bar holds "נוכחות" (with the pending badge) and "שעות" when the user himself clocks.
+- Nothing removed: the "נוכחות" tab in ניהול's bottom bar and every other mode are unchanged.
+- Files: `client/src/App.jsx` (dropdown lists, mode switch, root redirect, tabs), `AppModeContext.jsx` (permitted).
+- Verified: client build only (not opened in a browser).
+
 ### Phase 144 — סידור עבודה: shift scheduling from the production card ✅ Built 2026-11-29 (1.45.0) — tested on a local DB; not yet live with real WhatsApp
 Oran's spec (29.11, in chat; mock-ups approved in the conversation): staff the event in advance from the
 production card, offers go out from the venue's WhatsApp, best workers first, "not relevant" never gets one,

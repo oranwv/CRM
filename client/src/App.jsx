@@ -190,6 +190,7 @@ function GlobalHeader() {
     else if (m === 'כספים') navigate('/finance');
     else if (m === 'רווחים') navigate('/sales-performance');
     else if (m === 'מועמדים') navigate('/candidates');
+    else if (m === 'נוכחות') navigate('/attendance'); // Phase 145
     else navigate('/');
   }
 
@@ -316,7 +317,7 @@ function GlobalHeader() {
             >
               ✅ ניהול משימות
             </button>
-            {(isAdmin ? ['מכירות','הפקה','ספקים','אישורי הגעה','תפעול','ניהול','כספים','רווחים','מועמדים'] : [
+            {(isAdmin ? ['מכירות','הפקה','ספקים','אישורי הגעה','תפעול','ניהול','כספים','רווחים','מועמדים','נוכחות'] : [
               ...(userRoles.includes('sales') || userRoles.includes('sales_manager') ? ['מכירות'] : []),
               ...(userRoles.includes('production') ? ['הפקה']         : []),
               ...(userRoles.includes('suppliers')  ? ['ספקים']        : []),
@@ -326,6 +327,7 @@ function GlobalHeader() {
               ...(isManager || userRoles.includes('finance') ? ['כספים'] : []),
               ...(isManager || userRoles.includes('sales') || userRoles.includes('sales_manager') ? ['רווחים'] : []),
               ...(isManager                        ? ['מועמדים']      : []),
+              ...(isManager                        ? ['נוכחות']       : []), // Phase 145
             ]).map(m => (
               <button
                 key={m}
@@ -456,8 +458,11 @@ function AppShellNav() {
   const isFinance      = mode === 'כספים';
   const isProfit       = mode === 'רווחים';
   const isCandidates   = mode === 'מועמדים';
+  const isAttendance   = mode === 'נוכחות'; // Phase 145: נוכחות is also an entry in the top dropdown
 
-  const tabs = isCandidates
+  const tabs = isAttendance
+    ? [{ path: '/attendance', icon: '🕒', label: 'נוכחות', badge: att.pending }]
+    : isCandidates
     ? [
         { path: '/candidates',     icon: '💼', label: 'משרות',       prefix: '/candidates/jobs' },
         { path: '/candidates/all', icon: '👥', label: 'כל המועמדים' },
@@ -591,6 +596,7 @@ function RootRedirect() {
     else if (mode === 'כספים')       navigate('/finance',    { replace: true });
     else if (mode === 'רווחים')      navigate('/sales-performance', { replace: true });
     else if (mode === 'מועמדים')     navigate('/candidates', { replace: true });
+    else if (mode === 'נוכחות')      navigate('/attendance', { replace: true });
   }, []);
   return <LeadsPage />;
 }
