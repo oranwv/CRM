@@ -185,14 +185,12 @@ function UserMonth({ userId, month, onClose, onChanged }) {
 // ---- setup: employees, tags, venue ------------------------------------------------------------
 function Setup({ onChanged }) {
   const [emps, setEmps] = useState([]);
-  const [tags, setTags] = useState([]);
   const [settings, setSettings] = useState(null);
   const [editEmp, setEditEmp] = useState(null);
-  const [newTag, setNewTag] = useState('');
+  const nfcUrl = `${window.location.origin}/nfc`;
   const [msg, setMsg] = useState('');
   const load = () => {
     api.get('/attendance/employees').then(r => setEmps(r.data)).catch(() => {});
-    api.get('/attendance/tags').then(r => setTags(r.data)).catch(() => {});
     api.get('/attendance/settings').then(r => setSettings(r.data)).catch(() => {});
   };
   useEffect(load, []);
@@ -200,11 +198,6 @@ function Setup({ onChanged }) {
   async function saveEmp() {
     try { await api.put(`/attendance/employees/${editEmp.id}`, editEmp); setEditEmp(null); load(); onChanged(); }
     catch (err) { setMsg(err.response?.data?.error || 'השמירה נכשלה'); }
-  }
-  async function addTag() {
-    if (!newTag.trim()) return;
-    try { await api.post('/attendance/tags', { label: newTag.trim() }); setNewTag(''); load(); }
-    catch (err) { setMsg(err.response?.data?.error || 'ההוספה נכשלה'); }
   }
   async function copy(url) {
     try { await navigator.clipboard.writeText(url); setMsg('הקישור הועתק'); } catch { setMsg(url); }
@@ -238,23 +231,14 @@ function Setup({ onChanged }) {
         <p className="text-sm text-slate-600">עובד קבוע שאין לו משתמש: פותחים לו משתמש בהגדרות עם ההרשאה "נוכחות בלבד", ואז מסמנים אותו כאן.</p>
       </section>
 
+      {/* Phase 147: one link for every sticker (Oran: "אחד כזה לכל המקומות") — no per-sticker setup */}
       <section className="flex flex-col gap-2">
-        <h3 className="font-black text-slate-900">נקודות החתמה (מדבקות NFC)</h3>
-        {tags.map(t => (
-          <div key={t.id} className="bg-white rounded-2xl p-3.5 flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-slate-900">{t.label}</span>
-              <button onClick={async () => { await api.put(`/attendance/tags/${t.id}`, { active: !t.active }); load(); }} className={`text-sm font-black px-2.5 py-1 rounded-full ${t.active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'}`}>{t.active ? 'פעילה' : 'מושבתת'}</button>
-            </div>
-            <span dir="ltr" className="text-xs text-slate-700 break-all text-left">{t.url}</span>
-            <button onClick={() => copy(t.url)} className="text-sm font-bold text-violet-700 underline self-start">העתקת הקישור לכתיבה על המדבקה</button>
-          </div>
-        ))}
-        <div className="flex gap-2">
-          <input className={inputCls} placeholder="שם הנקודה, למשל: הבר" value={newTag} onChange={e => setNewTag(e.target.value)} />
-          <button onClick={addTag} className="min-h-11 px-4 rounded-xl bg-violet-600 text-white font-black shrink-0">הוספה</button>
+        <h3 className="font-black text-slate-900">הקישור למדבקות NFC</h3>
+        <div className="bg-white rounded-2xl p-3.5 flex flex-col gap-2">
+          <span dir="ltr" className="text-base font-bold text-slate-900 break-all text-left">{nfcUrl}</span>
+          <button onClick={() => copy(nfcUrl)} className="min-h-11 rounded-xl bg-violet-600 text-white font-black">העתקת הקישור</button>
         </div>
-        <p className="text-sm text-slate-600">את הקישור כותבים על המדבקה באפליקציית NFC Tools (Write → Add a record → URL) ונועלים אותה.</p>
+        <p className="text-sm text-slate-600">אותו קישור לכל המדבקות ולכל המקומות. כותבים אותו על המדבקה באפליקציית NFC (Add record → URL / URI → Write tag). מי שמחובר למערכת ומוגדר כמחתים – מוחתם; מי שלא – לא.</p>
       </section>
 
       {settings && (

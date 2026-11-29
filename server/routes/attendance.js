@@ -216,8 +216,15 @@ router.post('/punch', async (req, res) => {
     const lat = num(req.body?.lat), lng = num(req.body?.lng), accuracy = num(req.body?.accuracy);
     const me = await userRow(req.user.id);
     if (!me?.attendance_enabled) return res.status(403).json({ error: 'המשתמש שלך לא מוגדר להחתמת נוכחות. פנה למנהל.', code: 'not_enabled' });
-    const { rows: [tag] } = await pool.query(`SELECT id, label FROM attendance_tags WHERE token = $1 AND active`, [String(token || '')]);
-    if (!tag) return res.status(404).json({ error: 'נקודת ההחתמה לא מוכרת. פנה למנהל.', code: 'bad_tag' });
+    // Phase 147: one link for every sticker — `/nfc` (token 'nfc'). Who is punching is decided by the
+    // logged-in user alone, so the same sticker text works at any place and for any business. Links
+    // of named tags created earlier (`/clock?t=<token>`) keep working.
+    let tag = { id: null, label: null };
+    if (token !== 'nfc') {
+      const { rows: [t] } = await pool.query(`SELECT id, label FROM attendance_tags WHERE token = $1 AND active`, [String(token || '')]);
+      if (!t) return res.status(404).json({ error: 'נקודת ההחתמה לא מוכרת. פנה למנהל.', code: 'bad_tag' });
+      tag = t;
+    }
 
     const open = await openShift(me.id);
     const settings = await getSettings();

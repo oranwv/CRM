@@ -1920,6 +1920,21 @@ Verified with a stubbed model (proposal validated, applied, restored, stale guar
 server PDF HTML. Not run against the real model; the signing page and the preview note were
 only built, not opened.
 
+### Phase 147 — נוכחות: one link for every NFC sticker ✅ Built 2026-11-29 (1.46.0)
+Oran, while writing his first sticker: "לא הבנתי למה זה שם בכלל? אני רוצה שיהיה אחד כזה לכל המקומות
+שאעשה — אם המשתמש קיים אז זה יכנס לו לאפליקציה ואם לא אז לא."
+- Every sticker carries the same text: `https://www.proevent.co.il/nfc`. The page punches for the
+  logged-in user (not logged in → login, then back to the punch). No per-sticker setup, and the
+  same sticker works in any place and for any business, because the user decides everything.
+- Server: `POST /attendance/punch` accepts token `nfc` (no tag row; `in_tag_id` / `out_tag_id`
+  stay NULL). Links of named tags (`/clock?t=<token>`) and the tags API still work; the
+  "נקודות החתמה" block in נוכחות → הגדרות was replaced by the single link with a copy button.
+- Consequence: the link is not a secret, so the checks that stop a punch from home are the venue
+  radius and the registered phone only. Until the venue position is saved, an enabled user can
+  punch from anywhere (the setup screen already says so). "מחתים נוכחות" is still required.
+- After the punch the address becomes `/clock`, so a reloaded tab does not punch again (as before).
+- Verified: server syntax + client build only. Not run against a database or a real sticker.
+
 ### Phase 146 — נוכחות in the dropdown for every user ✅ Built 2026-11-29 (1.45.2)
 Oran, right after Phase 145: "זה אמור להיות מוצג לעולם גם לעובדים".
 - The `נוכחות` dropdown entry is shown to every user. Admin / manager → `/attendance` (team screen)

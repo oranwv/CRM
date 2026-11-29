@@ -6,6 +6,11 @@ updated: 2026-11-29
 
 # Now
 
+## 2026-11-29 — Phase 147 (1.46.0): one NFC link for every sticker — `/nfc` (pushed, deploying)
+
+- Oran's decision: no per-sticker tags; one link everywhere, the logged-in user decides. Old `/clock?t=` links still work. Build-verified only.
+- Oran is writing his first sticker now; still to do on site: save the venue position (the link is not secret, so radius + registered phone are the only guards).
+
 ## 2026-11-29 — Phase 146 (1.45.2): נוכחות dropdown entry for every user (pushed, deploying)
 
 - Managers → `/attendance`, employees → `/my-hours` (AttendanceGate). Build-verified only; Oran to confirm on his phone.

@@ -629,6 +629,7 @@ function ClockOnlyRoutes() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/clock" element={<PrivateRoute><ClockPage /></PrivateRoute>} />
+        <Route path="/nfc" element={<PrivateRoute><ClockPage /></PrivateRoute>} />
       <Route path="/my-hours" element={
         <PrivateRoute>
           <>
@@ -652,7 +653,7 @@ function AppRoutes() {
   // nothing else; and the NFC page (/clock) is shown bare for everyone, without header / call bar / AI.
   const location = useLocation();
   if (isClockOnlyUser()) return <ClockOnlyRoutes />;
-  const bare = location.pathname.startsWith('/clock');
+  const bare = location.pathname.startsWith('/clock') || location.pathname === '/nfc';
 
   return (
     <>
@@ -883,6 +884,7 @@ function AppRoutes() {
           </PrivateRoute>
         } />
         <Route path="/clock" element={<PrivateRoute><ClockPage /></PrivateRoute>} />
+        <Route path="/nfc" element={<PrivateRoute><ClockPage /></PrivateRoute>} />
         <Route path="/my-hours" element={
           <PrivateRoute>
             <>

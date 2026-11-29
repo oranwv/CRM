@@ -12,7 +12,8 @@ const UNDO_SECONDS = 10;
 export default function ClockPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const tokenRef = useRef(params.get('t'));
+  // Phase 147: `/nfc` is the one link written on every sticker; `/clock?t=…` (a named tag) still works.
+  const tokenRef = useRef(params.get('t') || (window.location.pathname === '/nfc' ? 'nfc' : null));
   const started = useRef(false);
   const [state, setState] = useState(tokenRef.current ? 'working' : 'idle'); // working | done | undone | error | idle
   const [result, setResult] = useState(null);
@@ -91,7 +92,7 @@ export default function ClockPage() {
                 <p className="text-slate-700 font-bold">משך המשמרת: {Math.floor(result.shift.minutes / 60)}:{String(result.shift.minutes % 60).padStart(2, '0')} שעות</p>
               )}
               <div className="flex flex-wrap gap-2 justify-center">
-                <span className="bg-violet-100 text-violet-900 text-sm font-bold px-3 py-1.5 rounded-full">נקודת החתמה: {result.tag}</span>
+                {result.tag && <span className="bg-violet-100 text-violet-900 text-sm font-bold px-3 py-1.5 rounded-full">נקודת החתמה: {result.tag}</span>}
                 {result.location_checked && <span className="bg-emerald-100 text-emerald-800 text-sm font-bold px-3 py-1.5 rounded-full">המיקום אומת</span>}
                 {result.flag && <span className="bg-amber-100 text-amber-900 text-sm font-bold px-3 py-1.5 rounded-full">{FLAG_LABEL[result.flag]} – ממתין לאישור מנהל</span>}
               </div>
