@@ -1950,6 +1950,24 @@ Checked: 17 checks on a scratch Postgres with stubbed Drive / storage (newest pe
 name, relabel, none, another lead's file, Drive pick with and without a brief row, PDF) + the 37 of
 Phase 154; client build. Not run against the real Drive, and the new block was not looked at in a browser.
 
+### Phase 156 — משרות: job brief (text + files) above the candidates ✅ Built 2026-11-30 (1.54.0)
+Owner: a place above the candidates to write things and add files that open inside the app —
+summaries of the job and material to talk through with candidates. Mock-up approved 30.11
+(upload from the device only, box open by default).
+- DB: `jobs.brief`, `jobs.brief_updated_at`; table `job_files` (job_id → jobs ON DELETE CASCADE,
+  filename, stored_name, file_type, uploaded_by).
+- API (`routes/candidates.js`, managers only): `GET/PUT /candidates/jobs/:id/brief`,
+  `POST /candidates/jobs/:id/files` (multipart `file`, 15MB), `DELETE …/files/:fileId` (also
+  removes the stored object).
+- File box: new ref kind `job:<fileId>` (`services/fileBox.js`); `routes/filebox.js` answers 403 on
+  a job file to non-managers.
+- Client: `components/candidates/JobBrief.jsx`, rendered in `CandidateListPage` for scope `job`.
+  Auto-growing text box with an explicit שמור, file list (click → in-app viewer, 🗑 with confirm),
+  several files per pick; fold state remembered in `localStorage.crm_job_brief_open`.
+Verified: real routes on a local Postgres (incl. Hebrew file name, per-job separation, 403/404);
+screen in headless Chromium, phone + desktop. Not run against production (real Supabase upload
+not exercised).
+
 ### Phase 154 — Production screen + event brief as a document + wider assistant ✅ Built 2026-11-30 (1.52.0)
 Oran (30.11): "כל עניין כרטיס ההפקה לא מופיע טוב וגם עניין הבריף" — once a card moves to production it
 should open on a production screen with: the uploaded files, an AI summary of all the conversations with

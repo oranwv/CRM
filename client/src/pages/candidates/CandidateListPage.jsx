@@ -8,6 +8,7 @@ import api from '../../api';
 import CandidateDetail from '../../components/candidates/CandidateDetail';
 import AddCandidateModal from '../../components/candidates/AddCandidateModal';
 import StatusBadge from '../../components/candidates/StatusBadge';
+import JobBrief from '../../components/candidates/JobBrief';
 
 const STATUS_SORT_ORDER = { 'ראיון נקבע': 1, 'בתהליך': 2, 'חדש': 3 };
 
@@ -94,6 +95,9 @@ export default function CandidateListPage({ scope = 'job' }) {
           </button>
         )}
       </div>
+
+      {/* Notes + files about the job, above its candidates */}
+      {scope === 'job' && <JobBrief key={jobId} jobId={jobId} />}
 
       {/* Tabs + search + sort */}
       <div className="mx-4 sm:mx-6 bg-white border border-slate-200 rounded-t-2xl px-2 flex items-center justify-between gap-2 flex-wrap">

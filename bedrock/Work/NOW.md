@@ -6,6 +6,10 @@ updated: 2026-11-30
 
 # Now
 
+## 2026-11-30 — Phase 156 (1.54.0): job brief (text + files) above a job's candidates
+
+- `jobs.brief` + `job_files`; routes under `/candidates/jobs/:id/brief|files`; file-box ref `job:<id>` (managers only); `JobBrief.jsx` in `CandidateListPage`.
+
 ## 2026-11-30 — Phase 155 (1.53.0): menu files in the brief + production screen, Drive picker
 
 - Newest food / bar menu from the card's files shown and clickable in the brief and the production screen, kind by file name with a user override (`menu_kinds`), pick from the Drive menus. Details: PRD Phase 155.

@@ -355,6 +355,22 @@ migrate(`
   END $$;
 `).catch(err => console.error('[DB] contract_signed backfill error:', err.message));
 
+// Phase 156: per-job brief (free text) and files, shown above the job's candidates.
+migrate(`
+  ALTER TABLE jobs ADD COLUMN IF NOT EXISTS brief TEXT;
+  ALTER TABLE jobs ADD COLUMN IF NOT EXISTS brief_updated_at TIMESTAMPTZ;
+  CREATE TABLE IF NOT EXISTS job_files (
+    id SERIAL PRIMARY KEY,
+    job_id INT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    filename TEXT NOT NULL,
+    stored_name TEXT NOT NULL,
+    file_type TEXT,
+    uploaded_by INT,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+  );
+  CREATE INDEX IF NOT EXISTS job_files_job_idx ON job_files (job_id);
+`).catch(err => console.error('[DB] job brief migration error:', err.message));
+
 // Allow the 'cold' priority (snowflake) alongside hot/urgent.
 migrate(`
   ALTER TABLE leads DROP CONSTRAINT IF EXISTS leads_priority_check;

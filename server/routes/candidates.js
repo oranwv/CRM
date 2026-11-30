@@ -8,7 +8,7 @@ const router = require('express').Router();
 const { biz } = require('../services/businessProfile');
 const multer = require('multer');
 const pool   = require('../db/pool');
-const { uploadBuffer, getSignedUrl, storedNameFromUrl } = require('../services/storageService');
+const { uploadBuffer, getSignedUrl, storedNameFromUrl, deleteStored } = require('../services/storageService');
 const { createCandidateMeeting, sendMeetingInvite, getMeetingRsvpStatus } = require('../services/calendarService');
 const { sendWhatsApp } = require('../services/reminderService');
 
@@ -51,6 +51,57 @@ router.get('/jobs', async (req, res) => {
       ORDER BY (j.archived_at IS NOT NULL), j.created_at DESC`, [REJECTED_STATUSES]);
     res.json(rows);
   } catch (err) { fail(res, err); }
+});
+
+// ── Job brief: free text + files above the job's candidates (Phase 156) ─────────────────────
+
+// GET /api/candidates/jobs/:id/brief → { brief, brief_updated_at, files: [{ id, filename, file_type, created_at }] }
+router.get('/jobs/:id/brief', async (req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT brief, brief_updated_at FROM jobs WHERE id = $1', [req.params.id]);
+    if (!rows[0]) return res.status(404).json({ error: 'Not found' });
+    const { rows: files } = await pool.query(
+      'SELECT id, filename, file_type, created_at FROM job_files WHERE job_id = $1 ORDER BY created_at, id', [req.params.id]);
+    res.json({ brief: rows[0].brief || '', brief_updated_at: rows[0].brief_updated_at, files });
+  } catch (err) { fail(res, err); }
+});
+
+// PUT /api/candidates/jobs/:id/brief { brief }
+router.put('/jobs/:id/brief', async (req, res) => {
+  try {
+    const brief = String(req.body?.brief ?? '').slice(0, 20000);
+    const { rows } = await pool.query(
+      'UPDATE jobs SET brief = $1, brief_updated_at = NOW() WHERE id = $2 RETURNING brief, brief_updated_at', [brief, req.params.id]);
+    if (!rows[0]) return res.status(404).json({ error: 'Not found' });
+    res.json(rows[0]);
+  } catch (err) { fail(res, err, 'שגיאה בשמירת התקציר'); }
+});
+
+// POST /api/candidates/jobs/:id/files (multipart `file`)
+router.post('/jobs/:id/files', upload.single('file'), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'לא נבחר קובץ' });
+    const { rows: jr } = await pool.query('SELECT id FROM jobs WHERE id = $1', [req.params.id]);
+    if (!jr[0]) return res.status(404).json({ error: 'Not found' });
+    const originalName = Buffer.from(req.file.originalname, 'latin1').toString('utf8');
+    const { storedName } = await uploadBuffer(req.file.buffer, `job-${originalName}`, req.file.mimetype);
+    const { rows } = await pool.query(
+      `INSERT INTO job_files (job_id, filename, stored_name, file_type, uploaded_by) VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, filename, file_type, created_at`,
+      [req.params.id, originalName, storedName, req.file.mimetype || null, req.user.id]);
+    res.status(201).json(rows[0]);
+  } catch (err) { fail(res, err, 'העלאת הקובץ נכשלה'); }
+});
+
+// DELETE /api/candidates/jobs/:id/files/:fileId
+router.delete('/jobs/:id/files/:fileId', async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'DELETE FROM job_files WHERE id = $1 AND job_id = $2 RETURNING stored_name', [req.params.fileId, req.params.id]);
+    if (!rows[0]) return res.status(404).json({ error: 'Not found' });
+    deleteStored(rows[0].stored_name).catch(e => console.error('[Candidates] job file storage delete:', e.message));
+    res.json({ success: true });
+  } catch (err) { fail(res, err, 'מחיקת הקובץ נכשלה'); }
 });
 
 // GET /api/candidates/jobs/unassigned-count — active candidates with no job (shows a "ללא משרה" card)

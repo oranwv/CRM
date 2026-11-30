@@ -11,6 +11,11 @@ const { normalizePhone } = require('../utils/phoneUtils');
 async function loadOr404(req, res) {
   const file = await resolveRef(req.query.ref || req.body?.ref);
   if (!file) { res.status(404).json({ error: 'הקובץ לא נמצא' }); return null; }
+  // A job's files belong to the candidates module, which is for managers only.
+  if (file.kind === 'job') {
+    const roles = req.user?.roles?.length ? req.user.roles : [req.user?.role];
+    if (!['admin', 'manager'].some(r => roles.includes(r))) { res.status(403).json({ error: 'אין הרשאה לקובץ הזה' }); return null; }
+  }
   return file;
 }
 

@@ -8,6 +8,7 @@
 //   lead:<fileId>                  → files table (lead files, contracts, offers)
 //   supplier:<supplierId>:<fileId> → supplier_files
 //   ops:<activityLogId>            → op_activity_log row of type 'file'
+//   job:<fileId>                   → job_files (a job's brief files — managers only, see routes/filebox.js)
 const axios = require('axios');
 const path  = require('path');
 const pool  = require('../db/pool');
@@ -41,6 +42,7 @@ function parseRef(ref) {
   const parts = String(ref || '').split(':');
   if (parts[0] === 'lead' && parts.length === 2 && /^\d+$/.test(parts[1])) return { kind: 'lead', fileId: Number(parts[1]) };
   if (parts[0] === 'supplier' && parts.length === 3 && /^\d+$/.test(parts[1]) && /^\d+$/.test(parts[2])) return { kind: 'supplier', supplierId: Number(parts[1]), fileId: Number(parts[2]) };
+  if (parts[0] === 'job' && parts.length === 2 && /^\d+$/.test(parts[1])) return { kind: 'job', fileId: Number(parts[1]) };
   if (parts[0] === 'ops' && parts.length === 2 && /^\d+$/.test(parts[1])) return { kind: 'ops', logId: Number(parts[1]) };
   return null;
 }
@@ -64,6 +66,13 @@ async function resolveRef(ref) {
     if (!f || !f.stored_name) return null;
     const mime = normalizeMime(f.file_type, f.filename);
     return { kind: 'supplier', ref, fileId: f.id, supplierId: f.supplier_id, filename: f.filename, mime, storedName: f.stored_name, isHtml: isHtmlFile(f.filename, mime) };
+  }
+  if (p.kind === 'job') {
+    const { rows } = await pool.query('SELECT id, job_id, filename, stored_name, file_type FROM job_files WHERE id = $1', [p.fileId]);
+    const f = rows[0];
+    if (!f || !f.stored_name) return null;
+    const mime = normalizeMime(f.file_type, f.filename);
+    return { kind: 'job', ref, fileId: f.id, jobId: f.job_id, filename: f.filename, mime, storedName: f.stored_name, isHtml: isHtmlFile(f.filename, mime) };
   }
   if (p.kind === 'ops') {
     const { rows } = await pool.query("SELECT id, entity_type, entity_id, body FROM op_activity_log WHERE id = $1 AND type = 'file'", [p.logId]);
