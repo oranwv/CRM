@@ -40,6 +40,11 @@ const WAVE_GAP_HOURS = { A: 5, B: 8 };   // A → B after 5h, B → C after 8h
 const QUIET_FROM = 22, QUIET_TO = 8;     // no waves at night (Israel time)
 const REMINDER_HOUR = 12;                // day-before reminder to the workers
 const TIERS = ['A', 'B', 'C'];
+// Named worker who doesn't answer (Oran, 30.11): his place stays held and the managers are nagged —
+// first after 5h, again after 5h more, then every 3h, 2h, and from there every hour — until he answers
+// or a manager releases the place.
+const NAG_GAPS_HOURS = [5, 5, 3, 2, 1];
+const nagGap = n => NAG_GAPS_HOURS[Math.min(n, NAG_GAPS_HOURS.length - 1)];
 const AI_MODEL = process.env.SHIFT_AI_MODEL || 'gpt-4o-mini';
 
 const MIGRATION = `
@@ -95,6 +100,9 @@ const MIGRATION = `
     created_at TIMESTAMPTZ DEFAULT NOW()
   );
   ALTER TABLE shift_offers ADD COLUMN IF NOT EXISTS reserved_slot_id INT REFERENCES shift_slots(id) ON DELETE SET NULL;
+  ALTER TABLE shift_offers ADD COLUMN IF NOT EXISTS nag_count INT NOT NULL DEFAULT 0;
+  ALTER TABLE shift_offers ADD COLUMN IF NOT EXISTS nag_at TIMESTAMPTZ;
+  ALTER TABLE shift_alerts ADD COLUMN IF NOT EXISTS kind VARCHAR(20);
   CREATE TABLE IF NOT EXISTS shift_alert_seen (
     alert_id INT REFERENCES shift_alerts(id) ON DELETE CASCADE,
     user_id INT REFERENCES users(id) ON DELETE CASCADE,
@@ -323,11 +331,12 @@ async function sendWave(leadId, tiers, roles = null, waveLabel = null) {
 async function sendPersonal(lead, slot, supplier) {
   const token = newToken();
   const { rows } = await pool.query(
-    `INSERT INTO shift_offers (lead_id, supplier_id, role, wave, token, status, sent_at, reserved_slot_id)
-     VALUES ($1, $2, $3, 'P', $4, 'sent', NOW(), $5)
+    `INSERT INTO shift_offers (lead_id, supplier_id, role, wave, token, status, sent_at, reserved_slot_id, nag_count, nag_at)
+     VALUES ($1, $2, $3, 'P', $4, 'sent', NOW(), $5, 0, NOW() + INTERVAL '${nagGap(0)} hours')
      ON CONFLICT (lead_id, supplier_id, role) DO UPDATE
        SET status = 'sent', wave = 'P', token = EXCLUDED.token, sent_at = NOW(), responded_at = NULL,
-           slot_id = NULL, last_reply = NULL, reserved_slot_id = EXCLUDED.reserved_slot_id
+           slot_id = NULL, last_reply = NULL, reserved_slot_id = EXCLUDED.reserved_slot_id,
+           nag_count = 0, nag_at = EXCLUDED.nag_at
        WHERE shift_offers.status <> 'accepted'
      RETURNING id`, [lead.id, supplier.id, slot.role, token, slot.id]);
   if (!rows.length) return false;
@@ -349,8 +358,8 @@ async function sendPersonal(lead, slot, supplier) {
 }
 
 // Alert for the event's managers: red popup in the CRM + WhatsApp.
-async function alertManagers(lead, offerId, title, body) {
-  await pool.query('INSERT INTO shift_alerts (lead_id, offer_id, title, body) VALUES ($1, $2, $3, $4)', [lead.id, offerId, title, body]);
+async function alertManagers(lead, offerId, title, body, kind = null) {
+  await pool.query('INSERT INTO shift_alerts (lead_id, offer_id, title, body, kind) VALUES ($1, $2, $3, $4, $5)', [lead.id, offerId, title, body, kind]);
   const { rows: managers } = await pool.query(
     `SELECT DISTINCT phone FROM users
       WHERE NOT COALESCE(blocked, false) AND phone IS NOT NULL AND phone <> ''
@@ -510,7 +519,7 @@ async function approve({ leadId, slots, userId }) {
           [s.needed, ex.filled ? ex.start_time : s.start, ex.filled ? ex.end_time : s.end, s.id, leadId]);
         // a name removed from the row: his place is no longer held (his offer stays, as a regular one)
         await client.query(
-          `UPDATE shift_offers SET reserved_slot_id = NULL WHERE reserved_slot_id = $1 AND status = 'sent' AND NOT (supplier_id = ANY($2::int[]))`,
+          `UPDATE shift_offers SET reserved_slot_id = NULL, nag_at = NULL WHERE reserved_slot_id = $1 AND status = 'sent' AND NOT (supplier_id = ANY($2::int[]))`,
           [s.id, s.people]);
       } else {
         const { rows: [ins] } = await client.query('INSERT INTO shift_slots (lead_id, role, start_time, end_time, needed, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
@@ -637,6 +646,7 @@ async function take(offerId, slotId, source = 'button') {
       } else {
         await client.query(
           `UPDATE shift_offers SET status = 'accepted', slot_id = $2, responded_at = NOW(), cancelled_at = NULL, reserved_slot_id = NULL WHERE id = $1`, [offer.id, slot.id]);
+        await client.query(`DELETE FROM shift_alerts WHERE offer_id = $1 AND kind = 'waiting'`, [offer.id]);
         result = { ok: true };
         const { rows: openLeft } = await client.query(
           `SELECT 1 FROM shift_slots s WHERE s.lead_id = $1 AND s.role = $2
@@ -689,6 +699,7 @@ async function decline(offerId, source = 'button') {
   const offer = await getOffer('o.id = $1', offerId);
   if (!offer || !['sent', 'closed'].includes(offer.status)) return { ok: false, message: 'תודה!' };
   await pool.query(`UPDATE shift_offers SET status = 'declined', responded_at = NOW(), reserved_slot_id = NULL WHERE id = $1`, [offer.id]);
+  await pool.query(`DELETE FROM shift_alerts WHERE offer_id = $1 AND kind = 'waiting'`, [offer.id]);
   const msg = 'תודה על העדכון 🙏 נעדכן אותך בפעם הבאה.';
   if (source !== 'link') { await sendText(offer.supplier_phone, msg).catch(() => {}); await logToSupplier(offer.supplier_id, msg); }
   // A named worker said no: tell the managers, and open his place to the others (ranks already reached).
@@ -771,6 +782,19 @@ async function cancel(offerId, { by = 'worker', userId = null, source = 'button'
     for (const m of managers) await notifyStaff(m.phone, wa);
   }
   return { ok: true, message: toWorker };
+}
+
+// Manager gives up waiting for a named worker: the place is no longer held (his offer stays open as a
+// regular one) and goes to the ranks the round already reached.
+async function releaseHold(offerId) {
+  const offer = await getOffer('o.id = $1', offerId);
+  if (!offer || offer.status !== 'sent' || !offer.reserved_slot_id) return { ok: false, message: 'אין מקום שמור לשחרר' };
+  await pool.query('UPDATE shift_offers SET reserved_slot_id = NULL, nag_at = NULL WHERE id = $1', [offer.id]);
+  await pool.query(`DELETE FROM shift_alerts WHERE offer_id = $1 AND kind = 'waiting'`, [offer.id]);
+  const { rows: [round] } = await pool.query('SELECT wave, status FROM shift_rounds WHERE lead_id = $1', [offer.lead_id]);
+  const tiers = round && TIERS.includes(round.wave) ? TIERS.slice(0, TIERS.indexOf(round.wave) + 1) : ['A'];
+  const sent = round?.status === 'active' ? await sendWave(offer.lead_id, tiers, [offer.role]) : 0;
+  return { ok: true, sent };
 }
 
 // Manager puts someone on a slot by hand (he called them, they agreed).
@@ -860,6 +884,31 @@ async function runShiftTick() {
       console.log(`[Shifts] lead ${r.lead_id}: wave ${next} → ${n} workers`);
     }
 
+    // Named workers who still haven't answered → nag the managers (gaps get shorter each time).
+    if (!night) {
+      const { rows: waitingOffers } = await pool.query(
+        `SELECT o.*, s.name AS supplier_name, sl.start_time, sl.end_time
+           FROM shift_offers o JOIN suppliers s ON s.id = o.supplier_id JOIN shift_slots sl ON sl.id = o.reserved_slot_id
+           JOIN leads l ON l.id = o.lead_id
+          WHERE o.status = 'sent' AND o.reserved_slot_id IS NOT NULL AND o.nag_at IS NOT NULL AND o.nag_at <= NOW()
+            AND (l.event_date IS NULL OR l.event_date >= $1::date)`, [today]);
+      for (const o of waitingOffers) {
+        const n = o.nag_count + 1;
+        const claim = await pool.query(
+          `UPDATE shift_offers SET nag_count = $2, nag_at = NOW() + INTERVAL '${nagGap(n)} hours' WHERE id = $1 AND nag_count = $3 RETURNING id`,
+          [o.id, n, o.nag_count]);
+        if (!claim.rows.length) continue;
+        const lead = await getLead(o.lead_id);
+        const hrs = Math.max(1, Math.round((Date.now() - new Date(o.sent_at).getTime()) / 3600000));
+        await pool.query(`DELETE FROM shift_alerts WHERE offer_id = $1 AND kind = 'waiting'`, [o.id]);
+        await alertManagers(lead, o.id, `${o.supplier_name} עדיין לא ענה/תה${n > 1 ? ` (תזכורת ${n})` : ''}`, [
+          `ביקשת את ${o.supplier_name} ל${roleWork(o.role)} ${range(o)} ועברו ${hrs} שעות בלי תשובה.`,
+          `${lead.event_name || lead.name || 'אירוע'} · ${fmtDay(dateStr(lead.event_date))}`,
+          `המקום עדיין שמור. אפשר להתקשר, או לשחרר את המקום לשאר העובדים. תזכורת הבאה בעוד ${nagGap(n)} שע'.`,
+        ].join('\n'), 'waiting');
+      }
+    }
+
     // Day before at 12:00 (or later that day): reminder with "coming" / "can't come".
     if (hour >= REMINDER_HOUR && !night) {
       const tomorrow = addDays(today, 1);
@@ -913,6 +962,7 @@ async function getBoard(leadId, { withMoney = false } = {}) {
 }
 
 module.exports = {
+  releaseHold, NAG_GAPS_HOURS,
   MIGRATION, parseRequest, buildPlan, approve, getBoard, take, decline, cancel, confirmComing,
   assignManually, handleButton, handleSupplierText, runShiftTick, shiftHours, normTime, range,
 };

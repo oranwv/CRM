@@ -19,7 +19,7 @@ api.use((req, res, next) => (canSee(req.user) ? next() : res.status(403).json({ 
 api.get('/alerts', async (req, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT a.id, a.lead_id, a.title, a.body, a.created_at
+      `SELECT a.id, a.lead_id, a.title, a.body, a.created_at, a.kind, a.offer_id
          FROM shift_alerts a JOIN leads l ON l.id = a.lead_id
         WHERE a.created_at > NOW() - INTERVAL '3 days'
           AND NOT EXISTS (SELECT 1 FROM shift_alert_seen s WHERE s.alert_id = a.id AND s.user_id = $1)
@@ -85,6 +85,15 @@ api.post('/lead/:leadId/assign', async (req, res) => {
     const r = await svc.assignManually({ leadId: Number(req.params.leadId), slotId: Number(req.body?.slotId), supplierId: Number(req.body?.supplierId) });
     res.json({ ok: true, ...r });
   } catch (err) { res.status(400).json({ error: err.message }); }
+});
+
+// Stop holding a place for a named worker who doesn't answer — it goes to the other workers.
+api.post('/offers/:id/release', async (req, res) => {
+  try {
+    const r = await svc.releaseHold(Number(req.params.id));
+    if (!r.ok) return res.status(400).json({ error: r.message });
+    res.json(r);
+  } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 // Manager cancels a worker's shift (worker is told, the slot reopens and goes out again).

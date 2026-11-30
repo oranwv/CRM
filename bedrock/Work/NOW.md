@@ -8,7 +8,7 @@ updated: 2026-11-29
 
 ## 2026-11-29 — Phase 149 (1.48.0): named workers in סידור עבודה — WAITING FOR APPROVAL
 
-- Built on branch `phase-149-named-workers`, not merged. Oran saw screenshots; merge to main when he approves. Open question to him: should a held place time out if the named worker doesn't answer?
+- Built on branch `phase-149-named-workers`, not merged. Oran saw screenshots; merge to main when he approves. Decided 30.11: no time-out, escalating nag to the managers (5h, 5h, 3h, 2h, 1h…) + "שחרר את המקום". Still open: after a named worker says no / is released, send at once to ALL ranks of the role?
 
 ## 2026-11-29 — Phase 148 (1.47.0): supplier rating + new supplier from the brief
 

@@ -131,6 +131,12 @@ export default function ShiftSchedule({ leadId, onSuppliersChanged }) {
     try { await api.post(`/shifts/lead/${leadId}/assign`, { slotId, supplierId }); setAssignFor(null); await load(); onSuppliersChanged?.(); }
     catch (e) { setErr(errText(e, 'השיבוץ נכשל')); }
   }
+  async function releaseHold(o) {
+    if (!window.confirm(`${o.name} עוד לא ענה/תה. לשחרר את המקום ששמור לו/ה ולשלוח לשאר העובדים?`)) return;
+    setErr('');
+    try { await api.post(`/shifts/offers/${o.id}/release`); await load(); }
+    catch (e) { setErr(errText(e, 'השחרור נכשל')); }
+  }
   async function cancelOffer(id) {
     setErr('');
     try { await api.post(`/shifts/offers/${id}/cancel`); setCancelFor(null); await load(); onSuppliersChanged?.(); }
@@ -197,8 +203,8 @@ export default function ShiftSchedule({ leadId, onSuppliersChanged }) {
                         </button>
                       ))}
                       {offers.filter(o => o.reserved_slot_id === s.id && o.status === 'sent').map(o => (
-                        <span key={o.id} title="הודעה אישית נשלחה, המקום שמור עד שיענה"
-                          className="text-xs font-bold px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200 whitespace-nowrap">{o.name} ⏳</span>
+                        <button key={o.id} title="הודעה אישית נשלחה, המקום שמור עד שיענה. לחיצה משחררת את המקום" onClick={() => releaseHold(o)}
+                          className="text-xs font-bold px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200 whitespace-nowrap">{o.name} ⏳</button>
                       ))}
                       {!full && waiting(s.role) > 0 && <span className="text-xs text-slate-400">נשלח ל-{waiting(s.role)}, מחכה</span>}
                     </div>
@@ -357,7 +363,7 @@ export default function ShiftSchedule({ leadId, onSuppliersChanged }) {
                     <li>
                       <b>הודעה אישית מיד, והמקום נשמר להם:</b>{' '}
                       {plan.personal.filter(p => !p.already).map(p => `${p.name} (${p.role}${p.category !== p.role ? `, רשום ב${p.category}` : ''}, ${p.start_time}–${p.end_time})`).join(' · ')}.
-                      {' '}אם מישהו מהם עונה "לא", תקבל התראה והמקום נפתח לשאר לפי הדירוג.
+                      {' '}אם מישהו מהם עונה "לא", תקבל התראה והמקום נפתח לשאר לפי הדירוג. אם הוא לא עונה, המקום נשאר שמור ואתה מקבל תזכורת אחרי 5 שעות, ואז שוב בהפרשים שמתקצרים, עד שתשחרר את המקום או שיענה.
                     </li>
                   )}
                   {plan.roundActive ? (

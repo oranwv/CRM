@@ -1939,7 +1939,13 @@ the suppliers and verify.
   for everyone else. Removing a name from a row releases the hold.
 - Named worker says no → `alertManagers` ("<name> לא יכול/ה": red popup + WhatsApp to the managers and the
   production manager), the place opens and goes to the ranks the round already reached.
-- No time-out on a held place: it waits until the worker answers or the manager removes the name.
+- Named worker doesn't answer (Oran, 30.11: "put a nudnik there, more nagging as time passes"): the place
+  STAYS held; the managers are nagged (`alertManagers` kind `waiting`: popup + WhatsApp) after 5h, again
+  after 5h more, then 3h, 2h and every hour (`NAG_GAPS_HOURS`, `shift_offers.nag_count / nag_at`, sent from
+  `runShiftTick`, not at night). A new nag replaces the previous popup; it stops when the worker answers
+  or a manager releases the place: "שחרר את המקום" in the popup, tapping the ⏳ name on the board, or
+  removing the name in the editor (`releaseHold`, `POST /api/shifts/offers/:id/release`) — the place then
+  goes to the ranks the round already reached and the worker's own offer stays open as a regular one.
 Tested on a local Postgres with a stubbed model (resolve: single / ambiguous / other category / unknown;
 held place vs. first-come; text "כן"; decline → alert + reopen) and the screens in headless Chromium.
 ### Phase 150 — סידור עבודה: day-before reminder wording ✅ Built 2026-11-30 (1.47.1)
