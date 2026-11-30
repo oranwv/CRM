@@ -1922,6 +1922,27 @@ Verified with a stubbed model (proposal validated, applied, restored, stale guar
 server PDF HTML. Not run against the real model; the signing page and the preview note were
 only built, not opened.
 
+### Phase 153 — "שיחה חוזרת": header badge + WhatsApp to the other sales users ✅ Built 2026-11-18, merged to main 2026-11-30 (1.51.0)
+Oran, right after Phase 101 (18.11): "אני רוצה שזה גם ישלח לוואצאפ וגם שזה יופיע למעלה לפני החלון של המשימות —
+כלומר מימין לחלון של המשימות". Built on branch `callback-wa-badge` as "Phase 102 / 1.26.0"; merged 30.11
+with only the parts main did not have yet (Oran: "אל תכפיל — תכניס רק את מה שחסר").
+- **Header badge** (`CallbackBadge.jsx`, in `App.jsx` before the overdue-tasks badge, i.e. to its
+  right): teal "📞 2 שיחות חוזרות" (no time — Oran); turns red and blinks from 5 minutes before a callback
+  until it is handled. Click → list of my open callbacks by time (lead name opens the card, התקשר,
+  ✓ דיברנו; rendered on `<body>` like the other header windows). Fed by `GET /api/callbacks/mine`,
+  refreshed every minute and on every create / move / close (`crm-callbacks` window event).
+- **WhatsApp to the assignee — unchanged.** A callback is still created with `remind_via = 'whatsapp'`
+  and gets the generic task reminder at its time (`reminderService`). The branch's separate
+  "5 minutes before" message and its `remind_via = 'app'` / skip-callbacks change were NOT merged, so
+  nothing is sent twice.
+- **WhatsApp to the other sales users — new** (`runCallbackReminders` in `routes/callbacks.js`, every
+  minute, through the task-nudge queue — one message every few seconds, never to a blocked user):
+  10 minutes after the time, if the callback is still open: "📞 X עוד לא חזר/ה ל… מי שפנוי — לחזור
+  ללקוח" + note, customer phone, link to the lead. Sent once per time (`tasks.callback_escalated_at`,
+  new column); a new time (snooze / שעה אחרת) re-arms it.
+- Checked at merge: `node --check` on the server files, client build. The branch's own tests (scratch
+  Postgres, 18.11) covered its full version; the reduced WhatsApp part was not re-run against a DB.
+
 ### Phase 152 — סידור עבודה: named workers ("one of them is Alef", "security: close Stav") ✅ Built 2026-11-29, merged to main 2026-11-30 (1.50.0) — built as "Phase 149 / 1.48.0" on branch `phase-149-named-workers`
 Oran (29.11): wants to name specific people in the free-text request — "I need three waiters, one of them
 is Alef; security guard: close Stav" — and if the assistant is not sure who they are, it should ask from

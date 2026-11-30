@@ -6,6 +6,11 @@ updated: 2026-11-30
 
 # Now
 
+## 2026-11-30 — Phase 153 (1.51.0): callback header badge + WhatsApp to other sales users — merged to main
+
+- From branch `callback-wa-badge` (18.11, built as "Phase 102 / 1.26.0"). Merged: `CallbackBadge.jsx` in the App header, `GET /api/callbacks/mine`, `tasks.callback_escalated_at`, `runCallbackReminders` (other sales users, +10 min, via nudge queue).
+- NOT merged on purpose: the branch's own "5 min before" WhatsApp to the assignee and `remind_via = 'app'` — main already reminds the assignee at the time through the generic task reminder. Open for Oran: keep it at the time, or move it to 5 minutes before?
+
 ## 2026-11-30 — Phase 152 (1.50.0): named workers in סידור עבודה — merged to main
 
 - Built on branch `phase-149-named-workers` (as "Phase 149 / 1.48.0"); Oran asked to merge it 30.11. Decided 30.11: no time-out, escalating nag to the managers (5h, 5h, 3h, 2h, 1h…) + "שחרר את המקום". Still open: after a named worker says no / is released, send at once to ALL ranks of the role?
