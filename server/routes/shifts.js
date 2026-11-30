@@ -19,7 +19,7 @@ api.use((req, res, next) => (canSee(req.user) ? next() : res.status(403).json({ 
 api.get('/alerts', async (req, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT a.id, a.lead_id, a.title, a.body, a.created_at
+      `SELECT a.id, a.lead_id, a.title, a.body, a.created_at, a.kind, a.offer_id
          FROM shift_alerts a JOIN leads l ON l.id = a.lead_id
         WHERE a.created_at > NOW() - INTERVAL '3 days'
           AND NOT EXISTS (SELECT 1 FROM shift_alert_seen s WHERE s.alert_id = a.id AND s.user_id = $1)
@@ -87,6 +87,15 @@ api.post('/lead/:leadId/assign', async (req, res) => {
   } catch (err) { res.status(400).json({ error: err.message }); }
 });
 
+// Stop holding a place for a named worker who doesn't answer — it goes to the other workers.
+api.post('/offers/:id/release', async (req, res) => {
+  try {
+    const r = await svc.releaseHold(Number(req.params.id));
+    if (!r.ok) return res.status(400).json({ error: r.message });
+    res.json(r);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // Manager cancels a worker's shift (worker is told, the slot reopens and goes out again).
 api.post('/offers/:id/cancel', async (req, res) => {
   try {
@@ -128,8 +137,9 @@ pub.get('/o/:token', async (req, res) => {
     if (o.status === 'cancelled') return res.send(page('המשמרת בוטלה', 'תודה שעדכנת.'));
     const { rows: slots } = await pool.query(
       `SELECT s.* FROM shift_slots s WHERE s.lead_id = $1 AND s.role = $2
-         AND s.needed > (SELECT COUNT(*) FROM shift_offers x WHERE x.slot_id = s.id AND x.status = 'accepted')
-       ORDER BY s.start_time`, [o.lead_id, o.role]);
+         AND s.needed > (SELECT COUNT(*) FROM shift_offers x WHERE (x.slot_id = s.id AND x.status = 'accepted')
+                            OR (x.reserved_slot_id = s.id AND x.status = 'sent' AND x.id <> $3))
+       ORDER BY s.start_time`, [o.lead_id, o.role, o.id]);
     if (!slots.length) return res.send(page('המשמרת התמלאה 🙏', 'תודה! נעדכן אותך בפעם הבאה.'));
     res.send(page('בחר/י משמרת', `${o.role}`,
       slots.map(s => `<a class="b" href="${base}/take/${s.id}">✅ ${esc(svc.range(s))}</a>`).join('') +

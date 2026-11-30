@@ -51,9 +51,13 @@ export default function ShiftAlertPopup() {
       <div className="rounded-2xl border-2 border-red-400 bg-red-50 shadow-2xl p-4">
         <div className="text-base font-black text-red-700">🚨 {cur.title}</div>
         <div className="text-sm text-red-800 mt-1 whitespace-pre-line leading-relaxed">{cur.body}</div>
-        <div className="flex gap-2 mt-3">
+        <div className="flex gap-2 mt-3 flex-wrap">
           <button onClick={() => { seen(); openLead(navigate, cur.lead_id); }}
             className="px-3 py-1.5 rounded-lg text-sm font-black text-white bg-red-600 hover:bg-red-700">פתח את הסידור</button>
+          {cur.kind === 'waiting' && cur.offer_id && (
+            <button onClick={async () => { await api.post(`/shifts/offers/${cur.offer_id}/release`).catch(() => {}); setAlerts(a => a.filter(x => x.id !== cur.id)); }}
+              className="px-3 py-1.5 rounded-lg text-sm font-bold text-red-700 border border-red-300 bg-white">שחרר את המקום</button>
+          )}
           <button onClick={seen} className="px-3 py-1.5 rounded-lg text-sm font-bold text-red-700 border border-red-300 bg-white">ראיתי</button>
           {alerts.length > 1 && <span className="text-xs text-red-500 self-center mr-auto">ועוד {alerts.length - 1}</span>}
         </div>
