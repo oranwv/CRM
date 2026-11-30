@@ -653,7 +653,7 @@ async function handleSupplierText(supplierId, text) {
   if (!offer) return false;
   const no = /^(לא|לא יכול|לא יכולה|לא מתאים|לא אוכל|לא מסתדר)(?=$|[\s.,!])/.test(t);
   const yes = /^(כן|מאשר|מאשרת|יכול|יכולה|אני בא|אני באה|סגור|מתאים)(?=$|[\s.,!])/.test(t);
-  const cancelWord = /(מבטל|מבטלת|לא אוכל להגיע|לא אגיע|לא אוכל לבוא|צריך לבטל|צריכה לבטל)/.test(t);
+  const cancelWord = /(מבטל|מבטלת|לא מגיע|לא מגיעה|לא אוכל להגיע|לא אגיע|לא אוכל לבוא|צריך לבטל|צריכה לבטל)/.test(t);
   if (offer.status === 'accepted') {
     if (cancelWord) { await cancel(offer.id, { by: 'worker', source: 'text' }); return true; }
     if (yes && offer.reminder_sent_at) { await confirmComing(offer.id); return true; }
@@ -679,7 +679,7 @@ async function handleButton(buttonId, senderPhone) {
     return true;
   }
   const what = m[2];
-  await logToSupplier(offer.supplier_id, `[לחץ: ${what === 'no' ? 'לא מתאים לי' : what === 'cancel' ? 'צריך לבטל' : what === 'yes' ? 'מגיע/ה' : 'מאשר/ת'}]`, 'inbound');
+  await logToSupplier(offer.supplier_id, `[לחץ: ${what === 'no' ? 'לא מתאים לי' : what === 'cancel' ? 'לא מגיע/ה (ביטול)' : what === 'yes' ? 'מאשר/ת שאני מגיע/ה' : 'מאשר/ת'}]`, 'inbound');
   if (what === 'no') await decline(offer.id, 'button');
   else if (what === 'cancel') await cancel(offer.id, { by: 'worker', source: 'button' });
   else if (what === 'yes') {
@@ -722,13 +722,13 @@ async function runShiftTick() {
       for (const o of rows) {
         const claim = await pool.query('UPDATE shift_offers SET reminder_sent_at = NOW() WHERE id = $1 AND reminder_sent_at IS NULL RETURNING id', [o.id]);
         if (!claim.rows.length) continue;
-        const body = `היי ${firstName(o.supplier_name)} 🙂\nתזכורת: מחר ${roleWork(o.slot_role)} ב${biz().name}, ${range(o)}.${biz().venueAddress ? `\n📍 ${biz().venueAddress}` : ''}\nמאשר/ת הגעה?`;
+        const body = `היי ${firstName(o.supplier_name)} 🙂\nתזכורת: מחר ${roleWork(o.slot_role)} ב${biz().name}, ${range(o)}.${biz().venueAddress ? `\n📍 ${biz().venueAddress}` : ''}\nמאשר/ת הגעה?\n\nחשוב: מי שמאשר ולא מגיע, האמינות שלו אצלנו יורדת וזה משפיע על המשמרות הבאות.`;
         const fb = `${body}\nלאישור או ביטול: ${baseUrl()}/api/shifts/o/${o.token}`;
         await sendButtons(o.supplier_phone, body, [
-          { id: `shf_${o.id}_yes`, text: '✅ מגיע/ה' },
-          { id: `shf_${o.id}_cancel`, text: '❌ לא אוכל להגיע' },
+          { id: `shf_${o.id}_yes`, text: '✅ מאשר/ת שאני מגיע/ה' },
+          { id: `shf_${o.id}_cancel`, text: '❌ לא מגיע/ה' },
         ], fb).catch(() => {});
-        await logToSupplier(o.supplier_id, `${body}\n[✅ מגיע/ה] [❌ לא אוכל להגיע]`);
+        await logToSupplier(o.supplier_id, `${body}\n[✅ מאשר/ת שאני מגיע/ה] [❌ לא מגיע/ה]`);
       }
     }
   } catch (e) { console.error('[Shifts] tick error:', e.message); }

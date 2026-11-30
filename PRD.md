@@ -1920,6 +1920,13 @@ Verified with a stubbed model (proposal validated, applied, restored, stale guar
 server PDF HTML. Not run against the real model; the signing page and the preview note were
 only built, not opened.
 
+### Phase 150 — סידור עבודה: day-before reminder wording ✅ Built 2026-11-30 (1.47.1)
+Oran (30.11): the reminder buttons should read "מאשר/ת שאני מגיע/ה" / "לא מגיע/ה" (was "מגיע/ה" / "לא אוכל
+להגיע"), with a line under the message that not showing up after confirming lowers the worker's credibility.
+Text only (`shiftService.runShiftTick` reminder + the public link page); a typed "לא מגיע" now also counts as a
+cancellation. The system does not lower the rating by itself — the line is a deterrent; cancellations are
+visible in the supplier's "משמרות" tab.
+
 ### Phase 148 — Supplier rating everywhere + new supplier from the event brief ✅ Built 2026-11-29 (1.47.0)
 Oran (29.11): "there is no way to rate waiters and suppliers" (the Phase 144 rank was only inside the card,
 only for shift roles); and in the event brief, when picking suppliers, he wants to add a new one with all

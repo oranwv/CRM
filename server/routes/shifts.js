@@ -123,7 +123,7 @@ pub.get('/o/:token', async (req, res) => {
       const { rows } = await pool.query('SELECT * FROM shift_slots WHERE id = $1', [o.slot_id]);
       const s = rows[0];
       return res.send(page('המשמרת שלך ✅', s ? `${s.role} · ${svc.range(s)}` : '',
-        `<a class="b" href="${base}/yes">✅ מגיע/ה</a><a class="b n" href="${base}/cancel">❌ צריך לבטל</a>`));
+        `<a class="b" href="${base}/yes">✅ מאשר/ת שאני מגיע/ה</a><a class="b n" href="${base}/cancel">❌ לא מגיע/ה</a><p style="font-size:.85rem">מי שמאשר ולא מגיע, האמינות שלו אצלנו יורדת וזה משפיע על המשמרות הבאות.</p>`));
     }
     if (o.status === 'cancelled') return res.send(page('המשמרת בוטלה', 'תודה שעדכנת.'));
     const { rows: slots } = await pool.query(
