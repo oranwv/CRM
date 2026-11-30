@@ -1968,6 +1968,17 @@ Verified: real routes on a local Postgres (incl. Hebrew file name, per-job separ
 screen in headless Chromium, phone + desktop. Not run against production (real Supabase upload
 not exercised).
 
+### Phase 157 — מועמדים: record and transcribe into notes / calls / meetings ✅ Built 2026-11-30 (1.55.0)
+Owner: "שבהערות שיחות וכו' עם המועמדים אני אוכל להקליט וזה יתמלל".
+`components/candidates/VoiceNoteButton.jsx` — a "🎙 הקלט ותמלל" button built on the shared
+`useVoiceToText` hook (`POST /api/ai/transcribe`, context `dictation`), placed under the text box of
+`AddInteractionForm` (note / call / meeting) and of `InteractionCard` in edit mode. The transcript
+is appended on a new line after what is already written; שמור is disabled while recording or
+transcribing. Audio is not stored. Limit is the transcribe route's 25MB upload (~50 minutes at the
+64kbps the recorder uses). No server change.
+Verified in headless Chromium with a simulated microphone and a stubbed transcribe endpoint; the
+real transcription was not run from here.
+
 ### Phase 154 — Production screen + event brief as a document + wider assistant ✅ Built 2026-11-30 (1.52.0)
 Oran (30.11): "כל עניין כרטיס ההפקה לא מופיע טוב וגם עניין הבריף" — once a card moves to production it
 should open on a production screen with: the uploaded files, an AI summary of all the conversations with

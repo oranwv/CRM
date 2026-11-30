@@ -6,6 +6,10 @@ updated: 2026-11-30
 
 # Now
 
+## 2026-11-30 — Phase 157 (1.55.0): candidates — record + transcribe into notes / calls / meetings
+
+- `VoiceNoteButton.jsx` (on `useVoiceToText`) in `AddInteractionForm` and `InteractionCard` edit; text only, audio not kept.
+
 ## 2026-11-30 — Phase 156 (1.54.0): job brief (text + files) above a job's candidates
 
 - `jobs.brief` + `job_files`; routes under `/candidates/jobs/:id/brief|files`; file-box ref `job:<id>` (managers only); `JobBrief.jsx` in `CandidateListPage`.

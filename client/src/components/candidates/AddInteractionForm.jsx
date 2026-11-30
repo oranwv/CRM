@@ -2,12 +2,14 @@ import { useState } from 'react';
 import { format } from 'date-fns';
 import api from '../../api';
 import { israelLocalToISO, isoToIsraelLocal } from '../../utils/israelTime';
+import VoiceNoteButton, { appendTranscript } from './VoiceNoteButton';
 
 export default function AddInteractionForm({ candidateId, type, onSaved, onCancel }) {
   const now = isoToIsraelLocal(new Date().toISOString());
   const [dateTime, setDateTime] = useState(now);
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  const [voiceBusy, setVoiceBusy] = useState(false);
 
   const isNote = type === 'note';
   const labels = { call: 'שיחה', meeting: 'פגישה', note: 'הערה' };
@@ -55,11 +57,14 @@ export default function AddInteractionForm({ candidateId, type, onSaved, onCance
           className="border-2 border-slate-200 rounded-xl px-3 py-2 text-sm w-full focus:outline-none focus:border-violet-400 transition resize-none"
           required={isNote}
         />
+        <div className="mt-1.5">
+          <VoiceNoteButton onText={t => setNotes(n => appendTranscript(n, t))} onBusyChange={setVoiceBusy} />
+        </div>
       </div>
 
       <div className="flex gap-2">
         <button type="button" onClick={onCancel} className="text-xs text-slate-400 hover:text-slate-600 px-3 py-1.5 rounded-xl transition">ביטול</button>
-        <button type="submit" disabled={saving} className="bg-gradient-to-r from-violet-600 to-indigo-500 hover:from-violet-700 hover:to-indigo-600 text-white text-xs font-bold px-4 py-1.5 rounded-xl transition disabled:opacity-60">
+        <button type="submit" disabled={saving || voiceBusy} className="bg-gradient-to-r from-violet-600 to-indigo-500 hover:from-violet-700 hover:to-indigo-600 text-white text-xs font-bold px-4 py-1.5 rounded-xl transition disabled:opacity-60">
           {saving ? 'שומר...' : 'שמור'}
         </button>
       </div>

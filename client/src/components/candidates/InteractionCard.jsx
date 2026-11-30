@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { format } from 'date-fns';
 import api from '../../api';
 import { israelLocalToISO, isoToIsraelLocal } from '../../utils/israelTime';
+import VoiceNoteButton, { appendTranscript } from './VoiceNoteButton';
 
 const TYPE_STYLES = {
   call:    'bg-sky-100 text-sky-700',
@@ -21,6 +22,7 @@ export default function InteractionCard({ interaction, onDelete, onUpdated }) {
   const [editNotes, setEditNotes] = useState(notes || '');
   const [editDateTime, setEditDateTime] = useState(isoToIsraelLocal(date_time));
   const [saving, setSaving] = useState(false);
+  const [voiceBusy, setVoiceBusy] = useState(false);
   const isNote = type === 'note';
 
   async function handleSave(e) {
@@ -59,9 +61,10 @@ export default function InteractionCard({ interaction, onDelete, onUpdated }) {
           rows={3}
           className="border-2 border-slate-200 rounded-xl px-3 py-2 text-sm w-full focus:outline-none focus:border-violet-400 transition resize-none"
         />
+        <VoiceNoteButton onText={t => setEditNotes(n => appendTranscript(n, t))} onBusyChange={setVoiceBusy} />
         <div className="flex gap-2">
           <button type="button" onClick={() => setEditing(false)} className="text-xs text-slate-400 hover:text-slate-600 px-3 py-1.5 rounded-xl transition">ביטול</button>
-          <button type="submit" disabled={saving} className="bg-gradient-to-r from-violet-600 to-indigo-500 text-white text-xs font-bold px-4 py-1.5 rounded-xl transition disabled:opacity-60">
+          <button type="submit" disabled={saving || voiceBusy} className="bg-gradient-to-r from-violet-600 to-indigo-500 text-white text-xs font-bold px-4 py-1.5 rounded-xl transition disabled:opacity-60">
             {saving ? 'שומר...' : 'שמור'}
           </button>
         </div>
