@@ -55,9 +55,13 @@ async function loadBrief(id) {
   if (lead.remaining_balance_override !== null && lead.remaining_balance_override !== undefined) balance = Number(lead.remaining_balance_override);
   else if (total !== null && Number.isFinite(total)) balance = total - (Number(lead.deposit_amount) || 0);
 
+  // Phase 155: the event's menu files — the newest food menu and the newest bar menu in the lead's files
+  const menu_files = await require('../services/eventMenus').menuFiles(id, briefRows[0]?.data || {});
+
   return {
     brief: briefRows[0]?.data || {},
     auto: {
+      menu_files,
       client_name:       lead.name || '',
       event_name:        lead.event_name && lead.event_name !== lead.name ? lead.event_name : '',
       event_date:        lead.event_date_text || dateStr,

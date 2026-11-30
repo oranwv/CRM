@@ -877,6 +877,8 @@ bot asks how many) → `confirmed`, or → `declined`.
 | POST | `/api/leads/:id/production/highlights` | (Re)build the AI highlights from all the conversations (Phase 154) |
 | POST | `/api/leads/:id/production/call-checklist/:item` | Toggle one item of the production-call checklist (Phase 154) |
 | PATCH | `/api/leads/:id/production/menu-notes` | `{ chef_menu_notes?, bar_menu_notes? }` merged into the brief (Phase 154) |
+| POST | `/api/leads/:id/production/menu-file` | `{ drive_file_id, kind }` → copy a Drive menu into the lead's files as the food / bar menu (Phase 155) |
+| POST | `/api/leads/:id/production/menu-file/:fileId/kind` | `{ kind: chef \| bar \| none }` — what a file is (Phase 155) |
 | GET | `/api/leads/:id/production-checklist` | Checklist state |
 | POST | `/api/leads/:id/production-checklist/:item` | Toggle one item (who + when) |
 
@@ -1926,6 +1928,27 @@ the assistant may only reword, never delete — so there was no valid operation 
 Verified with a stubbed model (proposal validated, applied, restored, stale guard) and the
 server PDF HTML. Not run against the real model; the signing page and the preview note were
 only built, not opened.
+
+### Phase 155 — The event's menu files in the brief and in the production screen ✅ Built 2026-11-30 (1.53.0)
+Oran (30.11, after trying 1.52.0 on "רועי חיון"): the menus in the brief should be pickable from the Drive
+menus "like in sending contracts"; a menu that is in the card's files should be put in the brief and be
+clickable there (his card had one and the brief did not show it); with more than one, take the latest;
+and mark whether it is a food menu or a bar menu.
+- `services/eventMenus.js`: a menu is a file of the lead (not `file_type = 'contract'`) whose name has
+  "תפריט" / "menu". Kind by name: bar when it has בר / bar as a word, אלכוהול, קוקטייל, משקאות, שתייה,
+  יינות, drinks, wine… — after "בר מצווה" / "בת מצווה" is taken out of the name; otherwise food.
+  `event_briefs.data.menu_kinds` (`{ "<file id>": "chef" | "bar" | "none" }`) is the user's word and wins.
+  One file per kind is shown: the newest (`created_at`), with `count` of that kind.
+- `GET /event-brief` → `auto.menu_files = { chef, bar }`; the production overview's `menus[].file`.
+- `MenuFile.jsx` (brief sections 7 and 8, and the menu cards of the production screen): kind tag + file
+  name (opens the file viewer), "יש N קבצי תפריט – מוצג האחרון", החלף / בחר מהדרייב (`DriveFilePicker`, the
+  same one as in sending a contract), "זה בעצם תפריט בר / אוכל", "זה לא התפריט של האירוע".
+- Drive pick: `downloadFile` → storage → a `files` row on the lead → `menu_kinds[id] = kind` (jsonb merge,
+  nothing else in the brief is touched). Being the newest it is the one shown; the older files stay.
+- PDF: "קובץ התפריט: <name>" in the food and bar sections.
+Checked: 17 checks on a scratch Postgres with stubbed Drive / storage (newest per kind, the bar-mitzvah
+name, relabel, none, another lead's file, Drive pick with and without a brief row, PDF) + the 37 of
+Phase 154; client build. Not run against the real Drive, and the new block was not looked at in a browser.
 
 ### Phase 154 — Production screen + event brief as a document + wider assistant ✅ Built 2026-11-30 (1.52.0)
 Oran (30.11): "כל עניין כרטיס ההפקה לא מופיע טוב וגם עניין הבריף" — once a card moves to production it

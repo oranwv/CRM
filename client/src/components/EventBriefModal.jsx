@@ -6,6 +6,7 @@ import AddSupplierModal from './AddSupplierModal';
 import { rankOf, RANK_ORDER } from '../utils/supplierRank';
 import { canSeeSupplierDeals, fmtDealAmount } from '../utils/supplierDeals';
 import useVoiceToText from '../hooks/useVoiceToText';
+import MenuFile from './MenuFile';
 
 const SUPPLIER_TYPES = ['עיצוב', 'DJ', 'צלם מגנטים', 'צלם סטילס', 'רב', 'אחר'];
 
@@ -290,6 +291,18 @@ export default function EventBriefModal({ leadId, onClose }) {
       })
       .catch(() => {});
   }, [leadId]);
+
+  // Phase 155: a menu file was picked / re-labelled. The server wrote menu_kinds into the brief, so
+  // take that key (and the menu files) from it and leave everything typed here as it is.
+  async function reloadMenus() {
+    const r = await api.get(`/leads/${leadId}/event-brief`);
+    setAuto(r.data.auto || {});
+    setData(prev => {
+      const next = { ...prev, menu_kinds: r.data.brief?.menu_kinds || prev.menu_kinds };
+      scheduleSave(next);
+      return next;
+    });
+  }
 
   const scheduleSave = useCallback((nextData) => {
     clearTimeout(saveTimer.current);
@@ -826,6 +839,7 @@ export default function EventBriefModal({ leadId, onClose }) {
 
           <Section n={7} title="תפריט אוכל" closed={closed[7]} onToggle={() => toggle(7)}>
             {F('chef_menu', 'תפריט אוכל')}
+            <MenuFile leadId={leadId} kind="chef" file={auto.menu_files?.chef || null} onChanged={reloadMenus} />
             {F('chef_menu_notes', 'הערות לתפריט', { block: true })}
             {F('menu_selection', 'בחירת מנות בתפריט', { block: true })}
             {F('food_service_style', 'צורת הגשת אוכל')}
@@ -835,6 +849,7 @@ export default function EventBriefModal({ leadId, onClose }) {
 
           <Section n={8} title="תפריט בר" closed={closed[8]} onToggle={() => toggle(8)}>
             {F('bar_menu', 'תפריט בר')}
+            <MenuFile leadId={leadId} kind="bar" file={auto.menu_files?.bar || null} onChanged={reloadMenus} />
             {F('bar_menu_notes', 'הערות לתפריט', { block: true })}
             {F('cocktails', 'קוקטיילים', { block: true })}
             {F('bar_notes', 'דגשים לבר', { block: true })}

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import api from '../api';
 import { canUseShifts } from './ShiftSchedule';
+import MenuFile from './MenuFile';
 
 // Production screen (Phase 154) — the first thing the lead card shows once an event is in production.
 // Everything the production manager needs before the event, in one place: highlights from the sales
@@ -45,7 +46,7 @@ function GrowText({ value, onChange, onBlur, placeholder, className = '' }) {
   );
 }
 
-function MenuCard({ leadId, menu }) {
+function MenuCard({ leadId, menu, onChanged }) {
   const [text, setText] = useState(menu.notes || '');
   const [state, setState] = useState('');           // '' | 'saving' | 'saved' | 'error'
   const saved = useRef(menu.notes || '');
@@ -64,6 +65,7 @@ function MenuCard({ leadId, menu }) {
     <div className="rounded-xl border border-slate-200 p-3">
       <p className="text-xs font-bold text-slate-500">{menu.title}{menu.from_contract ? ' · מהחוזה' : ''}</p>
       <p className={`text-[15px] font-black ${menu.name ? 'text-slate-800' : 'text-slate-400'}`}>{menu.name || 'לא נבחר עדיין'}</p>
+      <div className="mt-2"><MenuFile leadId={leadId} kind={menu.key} file={menu.file} onChanged={onChanged} /></div>
       <div className="flex items-center justify-between mt-2 mb-1">
         <label className="text-xs font-bold text-slate-500">הערות ל{menu.title}</label>
         <span className={`text-[11px] font-bold ${state === 'error' ? 'text-rose-600' : 'text-emerald-600'}`}>
@@ -77,7 +79,7 @@ function MenuCard({ leadId, menu }) {
   );
 }
 
-export default function ProductionScreen({ leadId, lead, filesCount = 0, filesSlot, checklistSlot, onOpenBrief, onOpenCard, refreshKey }) {
+export default function ProductionScreen({ leadId, lead, filesCount = 0, filesSlot, checklistSlot, onOpenBrief, onOpenCard, onFilesChanged, refreshKey }) {
   const [ov, setOv]         = useState(null);
   const [error, setError]   = useState('');
   const [hlBusy, setHlBusy] = useState(false);
@@ -241,9 +243,9 @@ export default function ProductionScreen({ leadId, lead, filesCount = 0, filesSl
       {/* Menus + notes */}
       <Card id="prod-menus" title="תפריטי האירוע">
         <div className="space-y-3">
-          {ov.menus.map(m => <MenuCard key={m.key} leadId={leadId} menu={m} />)}
+          {ov.menus.map(m => <MenuCard key={m.key} leadId={leadId} menu={m} onChanged={() => { load(); onFilesChanged?.(); }} />)}
         </div>
-        <p className="text-[11px] text-slate-500 mt-2">ההערות נכנסות גם לבריף האירוע ולדף המודפס.</p>
+        <p className="text-[11px] text-slate-500 mt-2">קובץ התפריט נלקח מהקבצים של הכרטיס (האחרון מכל סוג). ההערות נכנסות גם לבריף האירוע ולדף המודפס.</p>
       </Card>
 
       {/* The two checklists */}

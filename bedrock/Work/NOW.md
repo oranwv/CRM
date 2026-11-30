@@ -6,6 +6,11 @@ updated: 2026-11-30
 
 # Now
 
+## 2026-11-30 — Phase 155 (1.53.0): menu files in the brief + production screen, Drive picker
+
+- Newest food / bar menu from the card's files shown and clickable in the brief and the production screen, kind by file name with a user override (`menu_kinds`), pick from the Drive menus. Details: PRD Phase 155.
+- Open: not tried with the real Drive; Oran also asked why the production screen shows the event name ("רועי ועדי חתונה") and not the lead name — waiting for his answer whether to show the lead name.
+
 ## 2026-11-30 — Phase 154 (1.52.0): production screen + brief as a document + wider assistant
 
 - New first tab "הפקה" in the lead card (highlights from the sales conversations, menus + notes, two checklists, brief status, files); brief modal reads like a document; assistant fills from card + contract + highlights + notes + voice, proposals wait in purple for ✓. Details: PRD Phase 154.

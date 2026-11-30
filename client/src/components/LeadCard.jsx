@@ -686,6 +686,7 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
             filesSlot={<FilesSection leadId={leadId} files={files} onChanged={load} isAdmin={currentUser.role === 'admin'} />}
             checklistSlot={<ProductionChecklist leadId={leadId} />}
             onOpenBrief={() => setShowBrief(true)}
+            onFilesChanged={load}
             onOpenCard={tab => setActiveTab(tab)} />
         )}
 
@@ -1198,7 +1199,7 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
       )}
 
       {showBrief && (
-        <EventBriefModal leadId={leadId} onClose={() => { setShowBrief(false); setProdRefresh(n => n + 1); api.get(`/leads/${leadId}/suppliers`).then(r => setLeadSuppliers(r.data)).catch(() => {}); }} />
+        <EventBriefModal leadId={leadId} onClose={() => { setShowBrief(false); setProdRefresh(n => n + 1); load(); api.get(`/leads/${leadId}/suppliers`).then(r => setLeadSuppliers(r.data)).catch(() => {}); }} />
       )}
 
       {showSeating && (

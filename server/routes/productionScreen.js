@@ -6,6 +6,7 @@ const pool   = require('../db/pool');
 const H      = require('../services/productionHighlights');
 const { briefStatus } = require('../services/eventBriefDoc');
 const { loadBrief } = require('./eventBrief');
+const M      = require('../services/eventMenus');
 
 const has = (v) => (Array.isArray(v) ? v.some(x => x && (String(x.text || '').trim() || String(x.name || '').trim() || String(x.time || '').trim())) : String(v ?? '').trim() !== '');
 
@@ -62,8 +63,8 @@ router.get('/overview', async (req, res) => {
       guests: v('expected_guests') || v('contract_guests') || lead?.guest_count || '',
       event_manager: v('event_manager'),
       menus: [
-        { key: 'chef', title: 'תפריט אוכל', name: v('chef_menu'), from_contract: !has(brief.chef_menu) && has(auto.chef_menu), notes_key: 'chef_menu_notes', notes: brief.chef_menu_notes || '' },
-        { key: 'bar',  title: 'תפריט בר',   name: v('bar_menu'),  from_contract: !has(brief.bar_menu) && has(auto.bar_menu),   notes_key: 'bar_menu_notes',  notes: brief.bar_menu_notes || '' },
+        { key: 'chef', title: 'תפריט אוכל', name: v('chef_menu'), from_contract: !has(brief.chef_menu) && has(auto.chef_menu), notes_key: 'chef_menu_notes', notes: brief.chef_menu_notes || '', file: auto.menu_files?.chef || null },
+        { key: 'bar',  title: 'תפריט בר',   name: v('bar_menu'),  from_contract: !has(brief.bar_menu) && has(auto.bar_menu),   notes_key: 'bar_menu_notes',  notes: brief.bar_menu_notes || '', file: auto.menu_files?.bar || null },
       ],
       brief: { ...briefStatus({ brief, auto }), pending: Array.isArray(brief._ai?.changes) ? brief._ai.changes.length : 0 },
       highlights,
@@ -117,6 +118,45 @@ router.patch('/menu-notes', async (req, res) => {
       `INSERT INTO event_briefs (lead_id, data, updated_at, updated_by) VALUES ($1, $2::jsonb, NOW(), $3)
        ON CONFLICT (lead_id) DO UPDATE SET data = event_briefs.data || $2::jsonb, updated_at = NOW(), updated_by = $3`,
       [req.params.id, JSON.stringify(patch), req.user?.id || null]);
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// POST /api/leads/:id/production/menu-file  { drive_file_id, kind: 'chef' | 'bar' }   (Phase 155)
+// A menu picked from the Drive menus (same picker as in sending a contract): the file is copied into
+// the lead's files and marked as this event's food / bar menu. Being the newest, it is the one shown.
+router.post('/menu-file', async (req, res) => {
+  const kind = req.body?.kind;
+  const driveId = String(req.body?.drive_file_id || '').trim();
+  if (!M.KINDS.includes(kind) || !driveId) return res.status(400).json({ error: 'חסר קובץ או סוג תפריט' });
+  try {
+    const { rows: [lead] } = await pool.query('SELECT id FROM leads WHERE id = $1', [req.params.id]);
+    if (!lead) return res.status(404).json({ error: 'Not found' });
+    const { downloadFile } = require('../services/driveService');
+    const { uploadBuffer } = require('../services/storageService');
+    const { buffer, name, mimeType } = await downloadFile(driveId);
+    const { storedName } = await uploadBuffer(buffer, name, mimeType);
+    const { rows: [f] } = await pool.query(
+      `INSERT INTO files (lead_id, filename, url, stored_name, file_type, uploaded_by)
+       VALUES ($1, $2, '', $3, $4, $5) RETURNING id, filename, file_type, created_at`,
+      [lead.id, name, storedName, mimeType, req.user?.id || null]);
+    await M.setKind(lead.id, f.id, kind, req.user?.id);
+    res.status(201).json({ id: f.id, filename: f.filename, mime: f.file_type, created_at: f.created_at });
+  } catch (err) {
+    console.error('[Production] menu from drive error:', err.message);
+    res.status(500).json({ error: 'לא הצלחתי להביא את הקובץ מהדרייב, נסה שוב' });
+  }
+});
+
+// POST /api/leads/:id/production/menu-file/:fileId/kind  { kind: 'chef' | 'bar' | 'none' }
+// The user says what a file is: a food menu, a bar menu, or not this event's menu at all.
+router.post('/menu-file/:fileId/kind', async (req, res) => {
+  const kind = req.body?.kind;
+  if (![...M.KINDS, 'none'].includes(kind)) return res.status(400).json({ error: 'סוג לא תקין' });
+  try {
+    const { rows: [f] } = await pool.query('SELECT id FROM files WHERE id = $1 AND lead_id = $2', [req.params.fileId, req.params.id]);
+    if (!f) return res.status(404).json({ error: 'הקובץ לא נמצא' });
+    await M.setKind(req.params.id, f.id, kind, req.user?.id);
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

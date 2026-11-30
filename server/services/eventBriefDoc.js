@@ -173,6 +173,7 @@ function sectionsOf({ brief, auto }) {
   // 7. תפריט אוכל
   add('תפריט אוכל', [
     kv('תפריט', v('chef_menu')),
+    kv('קובץ התפריט', auto.menu_files?.chef?.filename),
     textBlock(d.menu_selection),
     sub('הערות לתפריט', d.chef_menu_notes),
     kv('צורת הגשה', d.food_service_style),
@@ -183,6 +184,7 @@ function sectionsOf({ brief, auto }) {
   // 8. תפריט בר
   add('תפריט בר', [
     kv('תפריט', v('bar_menu')),
+    kv('קובץ התפריט', auto.menu_files?.bar?.filename),
     sub('הערות לתפריט', d.bar_menu_notes),
     sub('קוקטיילים', d.cocktails),
     sub('דגשים לבר', d.bar_notes),
