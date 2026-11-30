@@ -1063,6 +1063,28 @@ migrate(require('./services/managerNotes').MIGRATION).catch(err => console.error
 // Phase 142 (2026-11-29): "שתף לפני שליחה" — a contract / offer draft handed to another user before sending
 migrate(require('./routes/docReviews').MIGRATION).catch(err => console.error('[DB] doc_reviews migration error:', err.message));
 
+// Phase 154 (2026-11-30): production screen — AI highlights from the sales conversations (one row per
+// lead) and the checklist for the production call (its own table, so the 8-item production checklist
+// and every count built on it stay as they are)
+migrate(`
+  CREATE TABLE IF NOT EXISTS production_highlights (
+    lead_id INT PRIMARY KEY REFERENCES leads(id) ON DELETE CASCADE,
+    data JSONB NOT NULL DEFAULT '{}',
+    source_count INT DEFAULT 0,
+    source_hash TEXT,
+    generated_at TIMESTAMPTZ DEFAULT NOW(),
+    generated_by INT REFERENCES users(id) ON DELETE SET NULL
+  );
+  CREATE TABLE IF NOT EXISTS production_call_checklist (
+    id SERIAL PRIMARY KEY,
+    lead_id INT REFERENCES leads(id) ON DELETE CASCADE,
+    item_key VARCHAR(100) NOT NULL,
+    checked_at TIMESTAMPTZ,
+    checked_by INT REFERENCES users(id) ON DELETE SET NULL,
+    UNIQUE(lead_id, item_key)
+  );
+`).catch(err => console.error('[DB] production screen migration error:', err.message));
+
 // Phase 101 (2026-11-18): "שיחה חוזרת" — a lead task of kind 'callback' (customer asked to be called at a set time)
 migrate(`
   ALTER TABLE tasks ADD COLUMN IF NOT EXISTS kind TEXT;
@@ -1137,6 +1159,7 @@ app.use('/api/leads/:id/doc-reviews', requireAuth, require('./routes/docReviews'
 app.use('/api/contracts',             contractPublicRouter);
 app.use('/api/leads/:id/production-checklist', requireAuth, productionChecklistRoutes);
 app.use('/api/leads/:id/event-brief',          requireAuth, eventBriefRoutes);
+app.use('/api/leads/:id/production',           requireAuth, require('./routes/productionScreen')); // Phase 154: מסך הפקה
 app.use('/api/leads',               requireAuth, leadsRoutes);
 app.use('/api/leads/:leadId/files', requireAuth, filesRoutes);
 app.get('/api/version', (req, res) => {

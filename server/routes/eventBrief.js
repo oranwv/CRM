@@ -145,6 +145,37 @@ router.post('/ai-fill', async (req, res) => {
   }
 });
 
+// POST /api/leads/:id/event-brief/assistant  { message?, data }   (Phase 154)
+// The brief's assistant. It reads everything there is about the event — what the user says to it now
+// (typed or dictated), the production-meeting notes, the highlights from the sales conversations and
+// the notes on the card — and proposes what to fill, plus the questions that are still open.
+// Nothing is saved here: the screen shows the proposal inside the document and the user approves it.
+router.post('/assistant', async (req, res) => {
+  try {
+    const out = await loadBrief(req.params.id);
+    if (!out) return res.status(404).json({ error: 'Not found' });
+    const brief = req.body?.data && typeof req.body.data === 'object' && !Array.isArray(req.body.data) ? req.body.data : out.brief;
+    const message = typeof req.body?.message === 'string' ? req.body.message : '';
+    const H = require('../services/productionHighlights');
+    let hl = await H.load(req.params.id);
+    // first time on this event: build the highlights, so the assistant knows what was said in the sale
+    if (!hl.data && hl.source_count > 0) { try { hl = await H.generate(req.params.id, req.user?.id); } catch (e) { console.error('[Brief] highlights for assistant:', e.message); } }
+    const { rows: [lead] } = await pool.query(`SELECT notes, production_notes FROM leads WHERE id = $1`, [req.params.id]);
+    const sources = [
+      { title: 'Highlights from the sales conversations', text: H.asText(hl.data) },
+      { title: 'Lead card notes', text: [lead?.notes, lead?.production_notes].filter(x => x && String(x).trim()).join('\n') },
+    ];
+    const notes = typeof brief.meeting_notes === 'string' ? brief.meeting_notes : '';
+    if (!message.trim() && !notes.trim() && !sources.some(x => x.text && x.text.trim())) {
+      return res.json({ changes: [], summary: '', missing: [], nothing: true });
+    }
+    res.json(await proposeFill({ notes, brief, auto: out.auto, message, sources }));
+  } catch (err) {
+    console.error('[Brief] assistant error:', err.message);
+    res.status(500).json({ error: 'העוזר לא זמין כרגע, נסה שוב' });
+  }
+});
+
 // PUT /api/leads/:id/event-brief
 router.put('/', async (req, res) => {
   try {
@@ -179,3 +210,4 @@ router.put('/', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.loadBrief = loadBrief;

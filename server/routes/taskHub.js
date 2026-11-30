@@ -147,7 +147,7 @@ router.get('/board/production', async (req, res) => {
              COALESCE(l.deposit_confirmed, false) AS deposit_confirmed,
              COALESCE(l.full_payment_confirmed, false) AS full_payment_confirmed,
              l.production_manager_id, pm.display_name AS production_manager_name,
-             (SELECT COUNT(*) FROM event_briefs eb WHERE eb.lead_id = l.id AND eb.data::text <> '{}')::int AS brief_count,
+             (SELECT COUNT(*) FROM event_briefs eb WHERE eb.lead_id = l.id AND (eb.data - '_ai' - '_ai_first_at')::text <> '{}')::int AS brief_count,
              (SELECT COUNT(*) FROM production_checklist pc WHERE pc.lead_id = l.id AND pc.checked_at IS NOT NULL)::int AS checked_count,
              (SELECT COUNT(*) FROM tasks t WHERE t.lead_id = l.id AND t.completed_at IS NOT NULL AND t.cancelled_at IS NULL)::int AS tasks_done,
              (SELECT COUNT(*) FROM tasks t WHERE t.lead_id = l.id AND t.completed_at IS NULL)::int AS tasks_open

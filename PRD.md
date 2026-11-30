@@ -872,6 +872,11 @@ bot asks how many) → `confirmed`, or → `declined`.
 | GET/PUT | `/api/leads/:id/event-brief` | The event brief (`event_briefs.data` JSONB). Auto-fills from the signed contract; supplier rows are stored as snapshots in `data.categorySuppliers` |
 | GET | `/api/leads/:id/event-brief/pdf` | The brief as a PDF file, "כלי הפקה" (Phase 149) |
 | POST | `/api/leads/:id/event-brief/ai-fill` | `{ notes, data }` → proposed brief changes from the production-meeting notes; saves nothing (Phase 149) |
+| POST | `/api/leads/:id/event-brief/assistant` | `{ message?, data }` → proposed brief changes + open questions, from the user's message, the meeting notes, the sales highlights and the card notes; saves nothing (Phase 154) |
+| GET | `/api/leads/:id/production/overview` | Production screen: header numbers, menus + notes, brief status, AI highlights, call checklist (Phase 154) |
+| POST | `/api/leads/:id/production/highlights` | (Re)build the AI highlights from all the conversations (Phase 154) |
+| POST | `/api/leads/:id/production/call-checklist/:item` | Toggle one item of the production-call checklist (Phase 154) |
+| PATCH | `/api/leads/:id/production/menu-notes` | `{ chef_menu_notes?, bar_menu_notes? }` merged into the brief (Phase 154) |
 | GET | `/api/leads/:id/production-checklist` | Checklist state |
 | POST | `/api/leads/:id/production-checklist/:item` | Toggle one item (who + when) |
 
@@ -1921,6 +1926,51 @@ the assistant may only reword, never delete — so there was no valid operation 
 Verified with a stubbed model (proposal validated, applied, restored, stale guard) and the
 server PDF HTML. Not run against the real model; the signing page and the preview note were
 only built, not opened.
+
+### Phase 154 — Production screen + event brief as a document + wider assistant ✅ Built 2026-11-30 (1.52.0)
+Oran (30.11): "כל עניין כרטיס ההפקה לא מופיע טוב וגם עניין הבריף" — once a card moves to production it
+should open on a production screen with: the uploaded files, an AI summary of all the conversations with
+the highlights that matter for the event, the event's menus with notes under each, the production
+checklist and a checklist for the production call, and the event brief with an assistant that fills it
+from the whole card and the call summaries, can be talked to by voice, and asks what is missing; and a
+brief that looks much better, prints, and has no fields that hide long text. He saw a 3-screen mock-up
+and said "תבנה הכל יחד". The three questions asked with the mock-up were not answered, so the mock-up's
+defaults were built: section order as drawn, 10 call-checklist topics, proposals wait for approval.
+- **Production tab** (`ProductionScreen.jsx`, first tab of `LeadCard` for stages deposit / production /
+  completed). The card opens on it when the stage is `production`, or in הפקה mode for all three stages
+  (once per opened card). The other tabs are unchanged; with the extra tab the tab row scrolls sideways
+  for these stages. Blocks: header (days to event, guests, אחראי הפקה, balance), דגשים מהשיחות, תפריטי
+  האירוע, צ'ק ליסט הפקה (the existing `ProductionChecklist`), צ'ק ליסט לשיחת ההפקה, בריף אירוע (filled x of
+  y, missing sections, open / PDF), קבצים (the existing `FilesSection`), and rows that jump to the info
+  tab (סידור עבודה with filled / needed / held places, ספקים, תשלומים, כרטיס המכירה).
+- **Highlights** (`services/productionHighlights.js`, table `production_highlights`, one row per lead):
+  sources = completed system calls (transcript, else summary), `lead_interactions` of type note / meeting /
+  call / email (the automatic call-summary interactions are skipped), WhatsApp `messages` grouped by day
+  (last 400), `leads.notes` / `production_notes`; newest kept when over 70k characters. Model
+  `HIGHLIGHTS_MODEL` → `BRIEF_ASSISTANT_MODEL` → `CONTRACT_ASSISTANT_MODEL` → gpt-4.1, usage feature
+  `production-highlights`. Output: 5 groups (הובטח ללקוח, אוכל ושתייה, מהלך האירוע, חלל ציוד וספקים, לשים לב),
+  up to 7 lines each, each line with the label of its source ("שיחה 12/11"). Built by itself the first
+  time the screen is opened; `stale` (a count + length fingerprint) shows "נוספו שיחות" until refreshed.
+- **Menus**: name from the brief, else the contract. Notes are the brief keys `chef_menu_notes` /
+  `bar_menu_notes`, saved with a jsonb merge so an open brief elsewhere is not overwritten; printed in the PDF.
+- **Call checklist**: its own table `production_call_checklist` (so the 8-item `production_checklist`
+  and every count built on it are untouched). 10 items in `routes/productionScreen.js`; `known` = the brief
+  or the card already has something about the topic.
+- **Brief as a document** (`EventBriefModal.jsx`): same keys, same 11 sections, same supplier blocks;
+  fields are text that grows with its content (`Grow`), label in line or above. No data migration.
+- **Assistant** — `POST /event-brief/assistant`; `proposeFill` now takes `message` and `sources`. Runs by
+  itself the first time a brief is opened (`data._ai_first_at`). The proposal is kept in `data._ai`
+  (`changes`, `summary`, `missing`) and shown under each field until ✓ / ✕; "אשר הכל" skips `replace`
+  proposals; "חזור" restores the brief from before the last approval. Voice: `useVoiceToText`, the
+  transcript is sent as the message. `_ai` / `_ai_first_at` do not count as a filled brief
+  (`eventReadiness`, `taskHub`). The 149 route `ai-fill` is kept.
+- **PDF**: two columns, header rule, the payment section on top in a red frame (not numbered), hours
+  shown left to right.
+Checked: 37 checks on a scratch Postgres with a stubbed model (overview, highlights mapping and staleness,
+call checklist, menu-notes merge, assistant sources and modes, readiness expression, PDF route with real
+Chromium); the production screen and the brief rendered in headless Chromium at phone width with a mocked
+API. Not run against the live DB or the real model — the highlights and the assistant's answers need a
+first real try by Oran; voice was not tried.
 
 ### Phase 153 — "שיחה חוזרת": header badge + WhatsApp to the other sales users ✅ Built 2026-11-18, merged to main 2026-11-30 (1.51.0)
 Oran, right after Phase 101 (18.11): "אני רוצה שזה גם ישלח לוואצאפ וגם שזה יופיע למעלה לפני החלון של המשימות —

@@ -6,6 +6,11 @@ updated: 2026-11-30
 
 # Now
 
+## 2026-11-30 — Phase 154 (1.52.0): production screen + brief as a document + wider assistant
+
+- New first tab "הפקה" in the lead card (highlights from the sales conversations, menus + notes, two checklists, brief status, files); brief modal reads like a document; assistant fills from card + contract + highlights + notes + voice, proposals wait in purple for ✓. Details: PRD Phase 154.
+- Built on the mock-up's defaults — Oran did not answer: section order, the 10 call-checklist topics, approve-before-fill. Open: first real run of the highlights and the assistant (only tested with a stubbed model), voice, and how the 6-tab row feels on his phone.
+
 ## 2026-11-30 — Phase 153 (1.51.0): callback header badge + WhatsApp to other sales users — merged to main
 
 - From branch `callback-wa-badge` (18.11, built as "Phase 102 / 1.26.0"). Merged: `CallbackBadge.jsx` in the App header, `GET /api/callbacks/mine`, `tasks.callback_escalated_at`, `runCallbackReminders` (other sales users, +10 min, via nudge queue).

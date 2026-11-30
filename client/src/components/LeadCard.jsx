@@ -6,6 +6,7 @@ import useBackGuard, { DIRTY_MSG } from '../hooks/useBackGuard';
 import DriveFilePicker from './DriveFilePicker';
 import { useAppMode } from '../context/AppModeContext';
 import ProductionChecklist from './ProductionChecklist';
+import ProductionScreen from './ProductionScreen';
 import ManagerNotes from './ManagerNotes';
 import ShiftSchedule, { canUseShifts } from './ShiftSchedule';
 import EventBriefModal from './EventBriefModal';
@@ -255,6 +256,16 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
   const [reviewMsg,          setReviewMsg]         = useState('');
   const [reviewSending,      setReviewSending]     = useState(false);
   const { mode } = useAppMode();
+  // Phase 154: an event in production opens on the production screen first (once per card; the
+  // other tabs stay one tap away). In הפקה mode this also covers events that only paid a deposit.
+  const [prodRefresh, setProdRefresh] = useState(0);
+  const prodTabFor = useRef(null);
+  const inProductionStages = ['deposit', 'production', 'completed'].includes(lead?.stage);
+  useEffect(() => {
+    if (!lead || prodTabFor.current === leadId) return;
+    prodTabFor.current = leadId;
+    if (lead.stage === 'production' || (mode === 'הפקה' && ['deposit', 'production', 'completed'].includes(lead.stage))) setActiveTab('production');
+  }, [lead, leadId, mode]);
 
   // Back gesture (Windows back / trackpad swipe) closes the topmost overlay
   // instead of navigating away; editors warn before discarding unsaved work.
@@ -633,14 +644,15 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-100 bg-white shrink-0 text-sm font-bold">
+      <div className={`flex border-b border-slate-100 bg-white shrink-0 text-sm font-bold ${inProductionStages ? 'overflow-x-auto whitespace-nowrap' : ''}`} style={inProductionStages ? { scrollbarWidth: 'none' } : undefined}>
         {[
+          ...(inProductionStages ? [{ key: 'production', label: 'הפקה' }] : []),
           { key: 'info',     label: 'פרטים ופעילות' },
           { key: 'tasks',    label: `משימות${openTasks ? ` (${openTasks})` : ''}` },
           { key: 'whatsapp', label: 'וואטסאפ ואימייל' },
         ].map(t => (
           <button key={t.key} onClick={() => setActiveTab(t.key)}
-            className={`flex-1 py-3 transition border-b-2 ${
+            className={`flex-1 py-3 transition border-b-2 ${inProductionStages ? 'px-3' : ''} ${
               activeTab === t.key ? 'border-violet-600 text-violet-700' : 'border-transparent text-slate-400 hover:text-slate-600'
             }`}>
             {t.label}
@@ -650,13 +662,13 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
           <>
             <button
               onClick={() => setShowBrief(true)}
-              className="flex-1 py-3 transition border-b-2 border-transparent text-violet-500 hover:text-violet-700 font-bold"
+              className="flex-1 py-3 px-3 transition border-b-2 border-transparent text-violet-500 hover:text-violet-700 font-bold"
             >
               בריף אירוע
             </button>
             <button
               onClick={() => setShowSeating(true)}
-              className="flex-1 py-3 transition border-b-2 border-transparent text-violet-500 hover:text-violet-700 font-bold"
+              className="flex-1 py-3 px-3 transition border-b-2 border-transparent text-violet-500 hover:text-violet-700 font-bold"
             >
               סקיצה
             </button>
@@ -666,6 +678,16 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto overflow-x-hidden">
+
+        {/* ── PRODUCTION SCREEN (Phase 154) ── */}
+        {activeTab === 'production' && inProductionStages && (
+          <ProductionScreen leadId={leadId} lead={lead} refreshKey={prodRefresh}
+            filesCount={files.length}
+            filesSlot={<FilesSection leadId={leadId} files={files} onChanged={load} isAdmin={currentUser.role === 'admin'} />}
+            checklistSlot={<ProductionChecklist leadId={leadId} />}
+            onOpenBrief={() => setShowBrief(true)}
+            onOpenCard={tab => setActiveTab(tab)} />
+        )}
 
         {/* ── INFO + TIMELINE + FILES TAB ── */}
         {activeTab === 'info' && (
@@ -1176,7 +1198,7 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
       )}
 
       {showBrief && (
-        <EventBriefModal leadId={leadId} onClose={() => { setShowBrief(false); api.get(`/leads/${leadId}/suppliers`).then(r => setLeadSuppliers(r.data)).catch(() => {}); }} />
+        <EventBriefModal leadId={leadId} onClose={() => { setShowBrief(false); setProdRefresh(n => n + 1); api.get(`/leads/${leadId}/suppliers`).then(r => setLeadSuppliers(r.data)).catch(() => {}); }} />
       )}
 
       {showSeating && (

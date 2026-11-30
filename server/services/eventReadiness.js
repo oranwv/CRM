@@ -44,7 +44,7 @@ async function getUnreadyEvents({ withinDays = 7, productionManagerId = null } =
     SELECT l.id, l.name, l.event_type, l.event_date, l.event_time, l.guest_count, l.stage,
            l.deposit_confirmed, l.production_manager_id,
            pm.display_name AS production_manager_name,
-           (SELECT COUNT(*) FROM event_briefs eb WHERE eb.lead_id = l.id AND eb.data::text <> '{}') AS brief_count,
+           (SELECT COUNT(*) FROM event_briefs eb WHERE eb.lead_id = l.id AND (eb.data - '_ai' - '_ai_first_at')::text <> '{}') AS brief_count,
            (SELECT COUNT(*) FROM production_checklist pc WHERE pc.lead_id = l.id AND pc.checked_at IS NOT NULL) AS checked_count
     FROM leads l
     LEFT JOIN users pm ON pm.id = l.production_manager_id
