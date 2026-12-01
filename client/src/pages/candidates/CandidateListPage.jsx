@@ -157,6 +157,10 @@ export default function CandidateListPage({ scope = 'job' }) {
                     {c.name || '—'}
                     {c.meeting_rsvp_status === 'accepted' && <span className="mr-1 text-xs" title="אישר פגישה">✅</span>}
                     {c.meeting_rsvp_status === 'declined' && <span className="mr-1 text-xs" title="דחה פגישה">❌</span>}
+                    {c.open_tasks > 0 && (
+                      <span className={`mr-1.5 inline-block text-[11px] font-bold px-1.5 py-0.5 rounded-md align-middle ${c.tasks_overdue ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}`}
+                        title={c.tasks_overdue ? 'יש משימה באיחור' : 'יש משימה פתוחה'}>☑ {c.open_tasks}</span>
+                    )}
                   </td>
                   <td className="px-4 py-3"><StatusBadge status={c.status} /></td>
                   <td className="px-4 py-3 text-slate-400 text-xs hidden md:table-cell">

@@ -10,7 +10,7 @@ import { openLead } from '../utils/openLead';
 
 export const GROUP_LABELS = { callbacks: '📞 שיחות חוזרות', sales: 'מכירות', production: 'הפקה', operations: 'תפעול', maintenance: 'תחזוקה' };
 export const GROUP_ORDER  = ['callbacks', 'sales', 'production', 'operations', 'maintenance'];
-const KIND_LABEL = { lead: 'ליד', op: 'תפעול', maintenance: 'תחזוקה', fault: 'תקלה' };
+const KIND_LABEL = { lead: 'ליד', op: 'תפעול', maintenance: 'תחזוקה', fault: 'תקלה', hub: 'מועמד' };
 
 export function fmtDue(ds) {
   if (!ds) return 'ללא תאריך';
@@ -40,14 +40,16 @@ export function TaskActionBox({ t, mode, onClose, onDone }) {
   const [date, setDate] = useState(() => { const d = new Date(); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const canCancel = t.kind === 'lead' || t.kind === 'op';
+  const canCancel = t.kind === 'lead' || t.kind === 'op' || t.kind === 'hub';
 
   async function submit() {
     setBusy(true); setErr('');
     try {
-      if (mode === 'complete') await api.post(`/my-tasks/${t.kind}/${t.id}/complete`, { result: text });
-      else if (mode === 'postpone') await api.post(`/my-tasks/${t.kind}/${t.id}/postpone`, { due_at: date + 'T09:00:00', reason: text });
-      else await api.post(`/my-tasks/${t.kind}/${t.id}/cancel`, { reason: text });
+      // hub tasks (here: tasks on candidates) have their own endpoints, same bodies
+      const base = t.kind === 'hub' ? `/task-hub/tasks/${t.id}` : `/my-tasks/${t.kind}/${t.id}`;
+      if (mode === 'complete') await api.post(`${base}/complete`, { result: text });
+      else if (mode === 'postpone') await api.post(`${base}/postpone`, { due_at: date + 'T09:00:00', reason: text });
+      else await api.post(`${base}/cancel`, { reason: text });
       onDone(mode);
     } catch (e) { setErr(e.response?.data?.error || 'שגיאה'); }
     finally { setBusy(false); }
@@ -97,6 +99,7 @@ export function TaskRow({ t, showAssignee, onChanged, onOpenLead }) {
           </div>
           <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-x-3 gap-y-0.5 flex-wrap">
             {t.lead_id && <button onClick={() => { openLead(navigate, t.lead_id); onOpenLead?.(t); }} className="text-violet-700 font-bold hover:underline">{t.who}</button>}
+            {t.candidate_id && <button onClick={() => { navigate(`/candidates/all?candidate=${t.candidate_id}`); onOpenLead?.(t); }} className="text-violet-700 font-bold hover:underline">{t.who || 'מועמד'}</button>}
             <span className={`tabular-nums ${t.overdue && open ? 'text-red-600 font-bold' : ''}`}>יעד: {fmtDue(t.due_date)}</span>
             {showAssignee
               ? <span>אצל: <b className="text-slate-700">{t.assigned_name || '—'}</b></span>

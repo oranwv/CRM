@@ -121,7 +121,15 @@ router.get('/overdue', async (req, res) => {
       pool.query(`${OP_TASK_SQL} WHERE ${A.has('t', 'assigned_to', '$1')} AND t.status <> 'done' AND t.due_date IS NOT NULL AND t.due_date < (NOW() AT TIME ZONE 'Asia/Jerusalem')::date`, [uid]),
       pool.query(`${MAINT_SQL} AND m.next_due < (NOW() AT TIME ZONE 'Asia/Jerusalem')::date`, [uid]),
     ]);
-    const items = sortRows([...a.rows, ...b.rows, ...c.rows]);
+    // Phase 158 — overdue tasks on candidates (hub tasks with a candidate). Other hub tasks stay
+    // out of this window, as before. Actions on these rows go to /api/task-hub/tasks/:id/*.
+    let cand = { rows: [] };
+    try {
+      cand = await pool.query(
+        `${require('./taskHub').HUB_TASK_SQL} WHERE h.assigned_to = $1 AND h.status = 'open' AND h.candidate_id IS NOT NULL
+           AND h.due_date IS NOT NULL AND h.due_date < (NOW() AT TIME ZONE 'Asia/Jerusalem')::date`, [uid]);
+    } catch (e) { console.error('[MyTasks] candidate tasks in overdue:', e.message); }
+    const items = sortRows([...a.rows, ...b.rows, ...c.rows, ...cand.rows]);
     res.json({ count: items.length, items });
   } catch (err) {
     res.status(500).json({ error: err.message });

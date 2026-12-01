@@ -371,6 +371,13 @@ migrate(`
   CREATE INDEX IF NOT EXISTS job_files_job_idx ON job_files (job_id);
 `).catch(err => console.error('[DB] job brief migration error:', err.message));
 
+// Phase 158: a hub task can belong to a candidate (משימות במועמדים). Own migrate() call, after the
+// hub_tasks table above; the candidate's deletion keeps the task (candidate_id → NULL).
+migrate(`
+  ALTER TABLE hub_tasks ADD COLUMN IF NOT EXISTS candidate_id INT REFERENCES candidates(id) ON DELETE SET NULL;
+  CREATE INDEX IF NOT EXISTS hub_tasks_candidate_idx ON hub_tasks (candidate_id) WHERE candidate_id IS NOT NULL;
+`).catch(err => console.error('[DB] hub_tasks.candidate_id migration error:', err.message));
+
 // Allow the 'cold' priority (snowflake) alongside hot/urgent.
 migrate(`
   ALTER TABLE leads DROP CONSTRAINT IF EXISTS leads_priority_check;

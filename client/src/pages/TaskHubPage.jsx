@@ -87,6 +87,7 @@ function HubCard({ t, mode = 'mine', onChanged, onFocus, showCategory }) {
       <div className="mt-1 flex items-center gap-x-2 gap-y-0.5 flex-wrap text-xs text-slate-500">
         {showCategory && <span className="font-bold text-slate-600">{t.category}</span>}
         {t.lead_id && t.who && <button onClick={() => openLead(navigate, t.lead_id)} className="text-violet-700 font-bold hover:underline">{t.who}</button>}
+        {t.candidate_id && <button onClick={() => navigate(`/candidates/all?candidate=${t.candidate_id}`)} className="text-violet-700 font-bold hover:underline">👤 {t.who || 'מועמד'}</button>}
         {t.is_private && <span>🔒 אישי</span>}
         {(mode === 'given' || mode === 'approve' || mode === 'view') && t.assigned_name && <span>אצל <b className="text-slate-700">{t.assigned_name}</b></span>}
         {mode === 'mine' && t.created_by_name && t.created_by !== t.assigned_to && <span>מאת {t.created_by_name}</span>}

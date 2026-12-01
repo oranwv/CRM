@@ -180,8 +180,38 @@ router.get('/', async (req, res) => {
     if (job_id === 'none') conditions.push('job_id IS NULL');
     else if (job_id) { conditions.push(`job_id = $${params.length + 1}`); params.push(job_id); }
     const { rows } = await pool.query(
-      `SELECT id, name, phone, email, status, status_reason, status_updated_at, arrival_time, job_id, meeting_rsvp_status
+      `SELECT id, name, phone, email, status, status_reason, status_updated_at, arrival_time, job_id, meeting_rsvp_status,
+              (SELECT COUNT(*)::int FROM hub_tasks h WHERE h.candidate_id = candidates.id AND h.status = 'open') AS open_tasks,
+              EXISTS (SELECT 1 FROM hub_tasks h WHERE h.candidate_id = candidates.id AND h.status = 'open'
+                        AND h.due_date < (NOW() AT TIME ZONE 'Asia/Jerusalem')::date) AS tasks_overdue
        FROM candidates WHERE ${conditions.join(' AND ')} ORDER BY arrival_time DESC`, params);
+    res.json(rows);
+  } catch (err) { fail(res, err); }
+});
+
+// GET /api/candidates/task-users — who a candidate's task can be given to: managers and admins
+router.get('/task-users', async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT id, display_name FROM users
+        WHERE NOT COALESCE(blocked, false) AND (role IN ('admin','manager') OR roles && ARRAY['admin','manager']::text[])
+        ORDER BY display_name`);
+    res.json(rows);
+  } catch (err) { fail(res, err); }
+});
+
+// GET /api/candidates/:id/tasks — the candidate's tasks (hub tasks): open first by due date, then
+// the finished ones, newest first. Created through POST /api/task-hub/tasks { candidate_id }.
+router.get('/:id/tasks', async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT h.id, h.title, h.status, to_char(h.due_date, 'YYYY-MM-DD') AS due_date,
+              (h.status = 'open' AND h.due_date IS NOT NULL AND h.due_date < (NOW() AT TIME ZONE 'Asia/Jerusalem')::date) AS overdue,
+              h.assigned_to, ua.display_name AS assigned_name, h.created_by, h.completed_at, h.result
+         FROM hub_tasks h LEFT JOIN users ua ON ua.id = h.assigned_to
+        WHERE h.candidate_id = $1 AND h.status <> 'cancelled' AND NOT h.is_private
+        ORDER BY (h.status = 'open') DESC, CASE WHEN h.status = 'open' THEN h.due_date END NULLS LAST, h.completed_at DESC NULLS LAST, h.id`,
+      [req.params.id]);
     res.json(rows);
   } catch (err) { fail(res, err); }
 });

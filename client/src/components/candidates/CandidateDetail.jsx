@@ -4,6 +4,7 @@ import api from '../../api';
 import StatusBadge from './StatusBadge';
 import InteractionCard from './InteractionCard';
 import AddInteractionForm from './AddInteractionForm';
+import CandidateTasks from './CandidateTasks';
 import SendInviteForm, { RSVP_LABELS } from './SendInviteForm';
 
 const PRESET_STATUSES = ['חדש', 'בתהליך', 'ראיון נקבע', 'התקבל', 'נדחה', 'לא רלוונטי'];
@@ -243,6 +244,9 @@ export default function CandidateDetail({ candidateId, onClose, onUpdated }) {
                 </button>
               </div>
             )}
+
+            {/* Tasks on this candidate */}
+            <CandidateTasks candidateId={candidateId} />
 
             {/* Interactions */}
             <div>

@@ -6,6 +6,11 @@ updated: 2026-11-30
 
 # Now
 
+## 2026-12-01 — Phase 158 (1.56.0): tasks on candidates
+
+- `hub_tasks.candidate_id`; created via `POST /task-hub/tasks {candidate_id}` (managers only, manager assignee). Shown in the candidate card (`CandidateTasks.jsx`), the list marker, ניהול משימות and — when late — the overdue window (`kind: 'hub'` rows act through `/task-hub/tasks/:id/*`).
+- Hub tasks are still absent from "המשימות שלי" (`GET /my-tasks`).
+
 ## 2026-11-30 — Phase 157 (1.55.0): candidates — record + transcribe into notes / calls / meetings
 
 - `VoiceNoteButton.jsx` (on `useVoiceToText`) in `AddInteractionForm` and `InteractionCard` edit; text only, audio not kept.

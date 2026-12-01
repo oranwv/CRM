@@ -31,7 +31,7 @@ const notify = (userId, text) => { try { require('../services/taskNudgeService')
 
 // Hub tasks in the same normalised shape as the other kinds (see routes/myTasks.js).
 const HUB_TASK_SQL = `
-  SELECT 'hub' AS kind, h.id, h.title, NULL::text AS who, h.lead_id,
+  SELECT 'hub' AS kind, h.id, h.title, cd.name::text AS who, h.lead_id, h.candidate_id,
          h.due_date::timestamptz AS due, to_char(h.due_date, 'YYYY-MM-DD') AS due_date,
          (h.status = 'open' AND h.due_date IS NOT NULL AND h.due_date < (NOW() AT TIME ZONE 'Asia/Jerusalem')::date) AS overdue,
          (h.status IN ('done', 'cancelled')) AS done, h.completed_at AS done_at, h.result,
@@ -42,7 +42,8 @@ const HUB_TASK_SQL = `
          h.category AS "group", h.is_private, h.requires_approval, h.status, h.notes
   FROM hub_tasks h
   LEFT JOIN users ua ON ua.id = h.assigned_to
-  LEFT JOIN users uc ON uc.id = h.created_by`;
+  LEFT JOIN users uc ON uc.id = h.created_by
+  LEFT JOIN candidates cd ON cd.id = h.candidate_id`;
 const rolesOf = u => (u.roles?.length ? u.roles : [u.role]).filter(Boolean);
 const seesAllEvents = u => rolesOf(u).some(r => ['admin', 'manager', 'production', 'operations'].includes(r));
 
@@ -221,15 +222,25 @@ router.post('/tasks', async (req, res) => {
   const category = isPrivate ? 'personal' : (HUB_CATEGORIES.includes(b.category) ? b.category : 'general');
   const due = dayOk(b.due_date) ? b.due_date : null;
   const needsApproval = !isPrivate && assignee !== req.user.id && !!b.requires_approval;
+  // Phase 158 — a task on a candidate: managers only (the candidates module is theirs), and it can
+  // only be given to a manager, who is able to open the candidate.
+  const candidateId = Number(b.candidate_id) || null;
+  if (candidateId && !isManagerRole(req.user)) return res.status(403).json({ error: 'Forbidden' });
   try {
+    if (candidateId) {
+      const { rows: [c] } = await pool.query('SELECT id FROM candidates WHERE id = $1', [candidateId]);
+      if (!c) return res.status(400).json({ error: 'המועמד לא נמצא' });
+      const { rows: [au] } = await pool.query('SELECT role, roles FROM users WHERE id = $1 AND NOT COALESCE(blocked, false)', [assignee]);
+      if (!au || !isManagerRole(au)) return res.status(400).json({ error: 'משימה על מועמד אפשר לתת רק למנהל' });
+    }
     if (assignee !== req.user.id) {
       const { rows: [u] } = await pool.query('SELECT id FROM users WHERE id = $1 AND NOT COALESCE(blocked, false)', [assignee]);
       if (!u) return res.status(400).json({ error: 'המשתמש לא נמצא' });
     }
     const { rows: [t] } = await pool.query(
-      `INSERT INTO hub_tasks (title, notes, category, is_private, assigned_to, created_by, due_date, requires_approval)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-      [title, String(b.notes || '').trim() || null, category, isPrivate, assignee, req.user.id, due, needsApproval]);
+      `INSERT INTO hub_tasks (title, notes, category, is_private, assigned_to, created_by, due_date, requires_approval, candidate_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+      [title, String(b.notes || '').trim() || null, category, isPrivate, assignee, req.user.id, due, needsApproval, candidateId]);
     if (assignee !== req.user.id) {
       notify(assignee, `📝 משימה חדשה מאת ${nameOf(req.user)}: "${title}"${due ? ` — עד ${fmtDay(due)}` : ''}${needsApproval ? '\n(תיסגר אחרי אישור)' : ''}\n${baseUrl()}/task-hub`);
     }
@@ -421,5 +432,9 @@ router.put('/team/manager', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+// routes/myTasks.js reads these for the overdue window (required lazily there — this file
+// already requires myTasks at load time).
+router.HUB_TASK_SQL = HUB_TASK_SQL;
 
 module.exports = router;

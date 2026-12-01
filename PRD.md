@@ -1979,6 +1979,27 @@ transcribing. Audio is not stored. Limit is the transcribe route's 25MB upload (
 Verified in headless Chromium with a simulated microphone and a stubbed transcribe endpoint; the
 real transcription was not run from here.
 
+### Phase 158 — מועמדים: tasks on a candidate ✅ Built 2026-12-01 (1.56.0)
+Owner: "אפשרות לשים משימות במועמדים". Mock-up approved 1.12 (with the list marker; finished tasks
+stay in the card).
+- A candidate task is a **hub task** (`hub_tasks`, Phase 135) with the new column
+  `candidate_id` (→ candidates, ON DELETE SET NULL). `POST /api/task-hub/tasks` accepts
+  `candidate_id`: managers only, and the assignee must be a manager/admin.
+- `HUB_TASK_SQL` returns `who` = the candidate's name and `candidate_id`, so the task shows in
+  ניהול משימות with a link to the candidate (`/candidates/all?candidate=ID`).
+- `GET /api/my-tasks/overdue` now also returns the caller's late candidate tasks (other hub tasks
+  are still not part of that window). `TaskItems` sends the actions of `kind: 'hub'` rows to
+  `/api/task-hub/tasks/:id/*`.
+- `GET /api/candidates/:id/tasks`, `GET /api/candidates/task-users`; the candidates list returns
+  `open_tasks` and `tasks_overdue`.
+- Client: `components/candidates/CandidateTasks.jsx` in `CandidateDetail` above the interactions;
+  "☑ n" marker in `CandidateListPage` (red when one is late).
+Not included: candidate tasks do not appear in "המשימות שלי" (that screen has no hub tasks at
+all — only ניהול משימות does).
+Verified: real routes on a local Postgres (permissions, assignee rule, list flags, overdue query,
+candidate deletion); card, marker and overdue window in headless Chromium. Not run against
+production.
+
 ### Phase 154 — Production screen + event brief as a document + wider assistant ✅ Built 2026-11-30 (1.52.0)
 Oran (30.11): "כל עניין כרטיס ההפקה לא מופיע טוב וגם עניין הבריף" — once a card moves to production it
 should open on a production screen with: the uploaded files, an AI summary of all the conversations with
