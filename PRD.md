@@ -879,6 +879,12 @@ bot asks how many) → `confirmed`, or → `declined`.
 | PATCH | `/api/leads/:id/production/menu-notes` | `{ chef_menu_notes?, bar_menu_notes? }` merged into the brief (Phase 154) |
 | POST | `/api/leads/:id/production/menu-file` | `{ drive_file_id, kind }` → copy a Drive menu into the lead's files as the food / bar menu (Phase 155) |
 | POST | `/api/leads/:id/production/menu-file/:fileId/kind` | `{ kind: chef \| bar \| none }` — what a file is (Phase 155) |
+| GET | `/api/meetings?lead_id=` | The lead's recorded meetings (Phase 160) |
+| POST | `/api/meetings` | `{ lead_id, kind: sales \| production, source? }` → a meeting recording starts (Phase 160) |
+| POST | `/api/meetings/:id/chunks` | multipart `audio`, `seq`, `seconds` — one part of the recording; stored and transcribed on arrival; the same `seq` twice is ignored (Phase 160) |
+| POST | `/api/meetings/:id/finish` | `{ seconds }` — join, summarise, write the timeline entry (background); also "try again" (Phase 160) |
+| GET | `/api/meetings/:id` | Status, parts, summary, transcript (Phase 160) |
+| GET | `/api/meetings/:id/audio/:seq` | Short-lived link to one part's audio; `?download=1` for managers (Phase 160) |
 | GET | `/api/leads/:id/production-checklist` | Checklist state |
 | POST | `/api/leads/:id/production-checklist/:item` | Toggle one item (who + when) |
 
@@ -2028,6 +2034,49 @@ WhatsApp is the next step.
 - **Tested**: client build; pglite run of the hour logic (create, overdue, reminder once, postpone
   keep/set/clear) and of the chat action path. The tool calling itself was not run against the model.
 - **Next**: the same through WhatsApp voice messages.
+
+### Phase 160 — Meeting recordings: record a whole meeting, transcript, the important details ✅ Built 2026-12-01 (1.58.0) — stage 1 of 2
+Oran (30.11): in sales and in production he wants to record the meeting, transcribe it and take the
+important things from it — dates, prices, specific special offers, number of people. A meeting is about
+an hour, about 10 a week. He asked how such a long recording can be made, whether it works with the
+screen off, and suggested the dialer app. Answer given and accepted ("תבצע"): the server takes the
+recording in parts from any recorder; stage 1 is the server + recording from the CRM in the browser
+(screen on); stage 2 is recording from the dialer app (screen off) against the same routes.
+- **Why parts.** One hour in one upload does not fit (25 MB limit on our route and at OpenAI), and a
+  browser keeps a recording in memory until it is stopped. The recorder restarts `MediaRecorder` every
+  4 minutes on the same microphone stream; every part is a complete file (~1 MB at 32 kbps), uploaded
+  when ready and retried until it gets through (`context/MeetingRecContext.jsx`). A screen wake lock keeps
+  the phone's screen on; leaving the page asks for confirmation. The recorder sits above the routes, so
+  moving around the CRM does not stop it; `MeetingRecBar` (fixed, bottom) shows the clock and "סיים".
+- **Server** (`services/meetingRecordings.js`, `routes/meetings.js`, tables `meeting_recordings`,
+  `meeting_recording_chunks`): a part is stored and transcribed on arrival (`MEETING_TRANSCRIBE_MODEL`,
+  default `gpt-transcribe`, falls back to `whisper-1`; Hebrew, with the venue's vocabulary and the end of
+  the previous part as the prompt; usage feature `meeting-recording`). `finish` → parts not transcribed
+  yet get two more tries from storage → transcripts joined by `seq` → summary (`MEETING_SUMMARY_MODEL` →
+  `CONTRACT_ASSISTANT_MODEL` → gpt-4.1, usage `meeting-summary`): summary, dates, guests, prices,
+  special_offers, promised, event_details, open_questions, next_steps + `fields` (event_date_text,
+  event_time, event_end_time, guest_count, event_type, budget — only when clearly said).
+  A `lead_interactions` row of type `meeting` (source `meeting-recording`) carries the summary; a
+  production meeting's transcript is also appended once to `event_briefs.data.meeting_notes`.
+  `sweep()` every 5 minutes: a recording with no new part for 20 minutes is summarised from what arrived.
+- **Screen** (`MeetingsBlock.jsx`): section "הקלטת פגישה" in the lead card's info tab (before פעילות; kind
+  = production for deposit / production / completed, else sales) and a card in the production screen.
+  A recorded meeting opens full-screen: status, "פרטים לעדכון בכרטיס" (each field written only with its
+  own button, through `PATCH /api/leads/:id`; the date is shown, not written), the summary by section, the
+  full transcript, and the audio part by part.
+- **Retention**: same rule as call recordings — audio deleted 30 days after the lead was lost / 60 days
+  after the event was completed, text kept (`runRetention`, daily). Listening for everyone, download for
+  managers.
+- **Cost** (checked 30.11): `gpt-transcribe` $0.0045 / minute (added to the price table) ≈ $0.27 per
+  hour; with the summary about $15 a month for 10 one-hour meetings a week; audio ~14 MB per hour.
+Checked: 35 checks on a scratch Postgres with stubbed model and storage (parts on arrival, duplicate part,
+join order, summary cleaning, timeline entry, brief notes once, retry from storage, fallback model, nothing
+arrived, try again, stale recording, retention, audio links); in headless Chrome with a fake microphone,
+three consecutive parts each start with a WebM header (each is a complete file); client build.
+Not checked: the real model (whether `gpt-transcribe` is open to this API key — the fallback covers it),
+a real one-hour recording on a phone, iPhone Safari, and how the bar looks on the phone.
+**Stage 2 (not built):** recording in the dialer app (`oranwv/proevent-dialer`, Expo) with background
+recording, against the same routes with `source: 'app'`; needs a new native build (not an OTA update).
 
 ### Phase 154 — Production screen + event brief as a document + wider assistant ✅ Built 2026-11-30 (1.52.0)
 Oran (30.11): "כל עניין כרטיס ההפקה לא מופיע טוב וגם עניין הבריף" — once a card moves to production it

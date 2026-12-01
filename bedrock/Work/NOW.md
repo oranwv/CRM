@@ -1,10 +1,15 @@
 ---
 note_type: work-now
 project: CRM
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 
 # Now
+
+## 2026-12-01 — Phase 160 (1.58.0): meeting recordings, stage 1 (server + browser recorder)
+
+- Record a whole meeting from the lead card / production screen: 4-minute parts uploaded as they are ready, transcribed on arrival, joined and summarised at the end (dates, guests, prices, special offers, promised…), timeline entry, production transcript into the brief's meeting notes, per-field "עדכן בכרטיס". Details: PRD Phase 160.
+- Open: first real recording on a phone (only stubbed model + fake microphone so far); whether `gpt-transcribe` works on the API key (falls back to whisper-1). **Stage 2 not built:** recording in the dialer app with the screen off — same routes, needs a new native build. Also: whisper-1 / gpt-4o-transcribe shut down 26.2.2027 — the older transcription routes still use them.
 
 ## 2026-12-01 — Phase 159 (1.57.0): hub tasks get an hour + reminder; tasks by voice via the AI assistant
 
