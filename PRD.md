@@ -2000,6 +2000,35 @@ Verified: real routes on a local Postgres (permissions, assignee rule, list flag
 candidate deletion); card, marker and overdue window in headless Chromium. Not run against
 production.
 
+### Phase 159 — Hub tasks: an hour + reminder; tasks by voice through the AI assistant ✅ Built 2026-12-01 (1.57.0) — assistant flow not run against the real model
+Oran (screenshot of the "משימה חדשה" window): no way to set an hour. And: add tasks by a voice message to
+the AI assistant, taking the idea from wiwi-personal-assistant — for now through the in-app assistant,
+WhatsApp is the next step.
+- **Hour**: `hub_tasks.due_time TIME` (Israel), `remind_sent_at`. `POST /api/task-hub/tasks` takes
+  `due_time` ('HH:MM'); an hour without a date means today. The normalised row gets `due_time` and a real
+  `due` instant; `overdue` is true once the hour has passed (before: only the day after). Postpone takes an
+  optional `due_time` ('HH:MM' sets, '' clears, absent keeps) and re-arms the reminder.
+- **Reminder**: `router.remindDue` (taskHub.js), every minute from `index.js` — one WhatsApp to the assignee
+  when the hour arrives ("⏰ תזכורת: … — HH:MM"), claimed by an atomic UPDATE, not for tasks more than 12
+  hours past.
+- **UI** (`TaskHubPage.jsx`): the add window has תאריך + שעה; the due pill shows the hour; the postpone box
+  of a hub task has an hour field.
+- **Assistant** (`routes/chat.js`): new tool `propose_hub_task` (title, assign_to_name, category, due_date,
+  due_time, is_private, requires_approval, notes) for any task that is not on a lead; `propose_task` stays
+  for lead tasks. An unknown or ambiguous name returns the staff list so the model can fix a transcription
+  slip or ask. The proposal (`kind: 'hub_task'`) is confirmed in `HubTaskActionCard` (AIChat.jsx) and
+  `POST /api/chat/actions` creates it through `taskHub.createHubTask` — the same code as the add window.
+  Several tasks in one message = one tool call and one card each.
+- **Voice** (`AIChat.jsx`): a mic button beside the input (`useVoiceToText` → `/api/ai/transcribe`); the
+  transcript is sent as a normal message.
+- **From wiwi**: voice → transcript → the agent's task tool, deadline date vs hour, several tasks in one
+  message. **Not taken**: wiwi's act-first-then-undo — the CRM assistant only proposes and the user
+  confirms in a card (kept, because a wrongly heard name would send a WhatsApp to the wrong employee).
+  Open question for Oran: create own tasks immediately without the card?
+- **Tested**: client build; pglite run of the hour logic (create, overdue, reminder once, postpone
+  keep/set/clear) and of the chat action path. The tool calling itself was not run against the model.
+- **Next**: the same through WhatsApp voice messages.
+
 ### Phase 154 — Production screen + event brief as a document + wider assistant ✅ Built 2026-11-30 (1.52.0)
 Oran (30.11): "כל עניין כרטיס ההפקה לא מופיע טוב וגם עניין הבריף" — once a card moves to production it
 should open on a production screen with: the uploaded files, an AI summary of all the conversations with

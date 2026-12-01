@@ -6,6 +6,12 @@ updated: 2026-11-30
 
 # Now
 
+## 2026-12-01 — Phase 159 (1.57.0): hub tasks get an hour + reminder; tasks by voice via the AI assistant
+
+- `hub_tasks.due_time` + minute reminder (`taskHub.remindDue`); add window / postpone / pill show the hour.
+- Assistant: `propose_hub_task` + `HubTaskActionCard`, mic button in AIChat. Not run against the real model — after deploy try with Oran: "משימה למאור לסדר את הרמקול עד חמישי", a personal one, two tasks in one recording, a name the transcript gets wrong.
+- Open with Oran: confirm card for every task (as built) or create own tasks immediately like wiwi. Next step he named: the same through WhatsApp voice messages.
+
 ## 2026-12-01 — Phase 158 (1.56.0): tasks on candidates
 
 - `hub_tasks.candidate_id`; created via `POST /task-hub/tasks {candidate_id}` (managers only, manager assignee). Shown in the candidate card (`CandidateTasks.jsx`), the list marker, ניהול משימות and — when late — the overdue window (`kind: 'hub'` rows act through `/task-hub/tasks/:id/*`).

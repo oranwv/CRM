@@ -158,3 +158,4 @@
 {"ts": "2026-11-30T18:05:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.54.0: per-job brief (free text + files, in-app viewer) above the candidates list"}
 {"ts": "2026-11-30T18:40:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.55.0: candidates — record-and-transcribe button in notes / calls / meetings"}
 {"ts": "2026-12-01T07:20:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.56.0: tasks on candidates (hub_tasks.candidate_id) — candidate card section, list marker, task hub link, overdue window"}
+{"ts": "2026-12-01T08:00:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.57.0: hub tasks with an hour + WhatsApp reminder; AI assistant adds general tasks (propose_hub_task) and takes voice messages (Phase 159)"}
