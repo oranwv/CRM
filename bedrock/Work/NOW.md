@@ -6,6 +6,13 @@ updated: 2026-12-01
 
 # Now
 
+## 2026-12-01 — Phase 163 (1.61.0): email leads — swallowed Call Event leads, restore, daily AI mail check
+
+- Cause: placeholder email ("l", "מ") matched an old lead with the same letter; 76 Call Event inquiries since April were written into 13 unrelated leads. Fixed in `gmailService.upsertLead` (`cleanEmail`, phone via `findLeadByPhone`).
+- One-time restore of November's swallowed inquiries (`callevent_restore_nov2026` in settings holds the result). Duplicates by phone are not reopened (Oran's decision).
+- `emailLeadCheck.js`: daily AI pass (07:00 IL, 48h back; first run 30 days), new source `email`.
+- Open: Oran asked how to mark a lead that came from two channels (he pays Call Event per lead) — design proposed, UI not built until he approves.
+
 ## 2026-12-01 — Phase 162 (1.60.0): the pencil on every task
 
 - `TaskEditBox` now also on `HubCard` (task hub), `TaskRow` in הפעילות שלי, and candidate tasks. `/tasks` and the lead card keep their own edit.
