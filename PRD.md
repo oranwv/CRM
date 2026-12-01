@@ -2006,6 +2006,13 @@ Verified: real routes on a local Postgres (permissions, assignee rule, list flag
 candidate deletion); card, marker and overdue window in headless Chromium. Not run against
 production.
 
+### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
+Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
+opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"
+or a manager's read-only look), `TaskRow` in הפעילות שלי (`editable`), and the open rows of
+`candidates/CandidateTasks.jsx`. Not touched: `/tasks` (TasksPage) and the lead card already have their own
+edit; faults are edited in תפעול. Client only — build checked, not tried in the real UI.
+
 ### Phase 161 — Pencil in the overdue-tasks window: edit every field of a task ✅ Built 2026-12-01 (1.59.0) — not tried on production data
 Oran: the tasks that pop up at the top should also have a pencil button that lets him edit all the task's
 parameters. Read as the "משימות באיחור" window (`OverdueTasksModal`, opened by itself and from the red

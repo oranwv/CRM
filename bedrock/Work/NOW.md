@@ -6,6 +6,10 @@ updated: 2026-12-01
 
 # Now
 
+## 2026-12-01 — Phase 162 (1.60.0): the pencil on every task
+
+- `TaskEditBox` now also on `HubCard` (task hub), `TaskRow` in הפעילות שלי, and candidate tasks. `/tasks` and the lead card keep their own edit.
+
 ## 2026-12-01 — Phase 161 (1.59.0): pencil in the overdue-tasks window
 
 - `TaskRow editable` + `TaskEditBox`; `GET/PUT /api/my-tasks/:kind/:id` for lead / op / maintenance / hub. Moving a date later through the pencil counts as a postponement (my call — told Oran).

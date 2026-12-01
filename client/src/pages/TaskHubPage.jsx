@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../api';
 import { openLead } from '../utils/openLead';
-import { fmtDue } from '../components/TaskItems';
+import { fmtDue, TaskEditBox } from '../components/TaskItems';
 
 // ניהול משימות (Phase 134, reworked in Phase 135). A screen beside the existing משימות tab.
 //   הלוח שלי   — every open task of mine as a board: a column per context (מכירות / הפקה / תפעול /
@@ -49,7 +49,7 @@ function DuePill({ t }) {
 //   mode 'view'           — read only (a manager looking at someone)
 function HubCard({ t, mode = 'mine', onChanged, onFocus, showCategory }) {
   const navigate = useNavigate();
-  const [box, setBox] = useState(null); // 'complete' | 'postpone' | 'cancel' | 'reject'
+  const [box, setBox] = useState(null); // 'complete' | 'postpone' | 'cancel' | 'reject' | 'edit'
   const [text, setText] = useState('');
   const [date, setDate] = useState(() => addDays(localDay(), 1));
   const [time, setTime] = useState(t.due_time || '');   // hub tasks only
@@ -113,6 +113,11 @@ function HubCard({ t, mode = 'mine', onChanged, onFocus, showCategory }) {
               <button onClick={() => toggle('complete')} className={`${btn} ${box === 'complete' ? 'bg-emerald-600 text-white' : 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'}`}>✓ בוצע</button>
               <button onClick={() => toggle('postpone')} className={`${btn} ${box === 'postpone' ? 'bg-violet-600 text-white' : 'bg-violet-100 text-violet-800 hover:bg-violet-200'}`}>דחייה</button>
               {canCancel && <button onClick={() => toggle('cancel')} className={`${btn} ${box === 'cancel' ? 'bg-slate-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>לא רלוונטי</button>}
+              {/* Phase 162: the pencil — every field of the task */}
+              <button onClick={() => toggle('edit')} title="עריכת המשימה" aria-label="עריכת המשימה"
+                className={`h-9 w-9 rounded-lg flex items-center justify-center transition ${box === 'edit' ? 'bg-amber-500 text-white' : 'bg-amber-100 text-amber-800 hover:bg-amber-200'}`}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+              </button>
             </>
           )}
           {onFocus && mode === 'mine' && (
@@ -124,7 +129,8 @@ function HubCard({ t, mode = 'mine', onChanged, onFocus, showCategory }) {
         </div>
       )}
       {err && !box && <p className="mt-1 text-xs text-red-600">{err}</p>}
-      {box && (
+      {box === 'edit' && <TaskEditBox t={t} onClose={() => setBox(null)} onSaved={() => { setBox(null); onChanged?.(); }} />}
+      {box && box !== 'edit' && (
         <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-2 space-y-2">
           {box === 'postpone' && (
             <label className="flex items-center gap-2 flex-wrap text-xs text-slate-600">

@@ -3,6 +3,7 @@
 // Open tasks first; finished ones stay at the bottom with a ✓.
 import { useCallback, useEffect, useState } from 'react';
 import api from '../../api';
+import { TaskEditBox } from '../TaskItems';
 
 const fmt = d => { if (!d) return ''; const [y, m, dd] = d.split('-'); return `${dd}/${m}`; };
 const tomorrow = () => { const d = new Date(); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -10,6 +11,7 @@ const tomorrow = () => { const d = new Date(); d.setDate(d.getDate() + 1); retur
 export default function CandidateTasks({ candidateId, onChanged }) {
   const me = (() => { try { return JSON.parse(localStorage.getItem('crm_user') || '{}').id; } catch { return null; } })();
   const [tasks, setTasks]   = useState([]);
+  const [editId, setEditId] = useState(null);   // Phase 162: the pencil
   const [users, setUsers]   = useState([]);
   const [adding, setAdding] = useState(false);
   const [title, setTitle]   = useState('');
@@ -93,13 +95,20 @@ export default function CandidateTasks({ candidateId, onChanged }) {
       ) : (
         <ul className="space-y-1.5">
           {open.map(t => (
-            <li key={t.id} className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 ${t.overdue ? 'border-red-200 bg-red-50/50' : 'border-slate-200 bg-white'}`}>
+            <li key={t.id} className={`rounded-xl border px-3 py-2 ${t.overdue ? 'border-red-200 bg-red-50/50' : 'border-slate-200 bg-white'}`}>
+              <div className="flex items-center gap-2.5">
               <button type="button" onClick={() => complete(t)} disabled={busyId === t.id} title="סמן כבוצע" aria-label={`סמן כבוצע: ${t.title}`}
                 className="shrink-0 w-6 h-6 rounded-md border-2 border-slate-300 hover:border-emerald-500 hover:bg-emerald-50 transition disabled:opacity-40" />
               <span className="flex-1 min-w-0 text-sm font-semibold text-slate-800 break-words">{t.title}</span>
               <span className={`shrink-0 text-xs ${t.overdue ? 'text-red-600 font-bold' : 'text-slate-400'}`}>
                 {t.due_date ? `עד ${fmt(t.due_date)}` : 'ללא תאריך'}{t.assigned_name ? ` · ${t.assigned_name}` : ''}
               </span>
+              <button type="button" onClick={() => setEditId(id => (id === t.id ? null : t.id))} title="עריכת המשימה" aria-label={`עריכת המשימה: ${t.title}`}
+                className={`shrink-0 w-7 h-7 rounded-lg flex items-center justify-center transition ${editId === t.id ? 'bg-amber-500 text-white' : 'bg-amber-100 text-amber-800 hover:bg-amber-200'}`}>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+              </button>
+              </div>
+              {editId === t.id && <TaskEditBox t={{ kind: 'hub', id: t.id }} onClose={() => setEditId(null)} onSaved={async () => { setEditId(null); await load(); onChanged?.(); }} />}
             </li>
           ))}
           {closed.map(t => (

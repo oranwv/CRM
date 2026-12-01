@@ -193,7 +193,7 @@ export default function MyActivityPage() {
           <div className="space-y-1.5 mt-2">
             {tasks === null && <p className="text-xs text-slate-400 py-2">טוען משימות...</p>}
             {tasks && visible.length === 0 && <p className="text-xs text-slate-400 py-2">אין משימות {GROUP_LABELS[group]} {showDone ? 'ב-30 הימים האחרונים' : 'פתוחות'} ✅</p>}
-            {visible.map(t => <TaskRow key={`${t.kind}-${t.id}`} t={t} showAssignee={taskTab === 'delegated'} onChanged={loadTasks} />)}
+            {visible.map(t => <TaskRow key={`${t.kind}-${t.id}`} t={t} showAssignee={taskTab === 'delegated'} onChanged={loadTasks} editable />)}
           </div>
         </div>
       </div>}
