@@ -10,6 +10,7 @@ const emailUpload = multer({ dest: os.tmpdir() });
 
 const { uploadFile } = require('../services/storageService');
 const { normalizePhone } = require('../utils/phoneUtils');
+const { ALSO_SOURCES_SQL } = require('../services/leadArrivals');
 
 const hasGoogle = () => fs.existsSync(path.join(__dirname, '../google_token.json'));
 function syncCalendar(leadId, type = 'option', userId = null) {
@@ -150,6 +151,7 @@ router.get('/', async (req, res) => {
     SELECT l.*, u.display_name AS assigned_name,
            ctrk.contract_views, ctrk.contract_last_viewed_at, ctrk.contract_signed_at,
            (SELECT pmu.display_name FROM users pmu WHERE pmu.id = l.production_manager_id) AS production_manager_name,
+           ${ALSO_SOURCES_SQL},
            -- the event day is already behind us (Israel date) — used by the הפקה events list
            (l.event_date IS NOT NULL AND l.event_date < (NOW() AT TIME ZONE 'Asia/Jerusalem')::date) AS event_passed,
            -- "לא ענה": the latest outbound call to this lead was not answered and the customer
@@ -238,6 +240,7 @@ router.get('/:id', async (req, res) => {
            ), FALSE) AS last_call_unanswered,
               ob.display_name AS remaining_balance_override_name,
               pm.display_name AS production_manager_name,
+              ${ALSO_SOURCES_SQL},
               sc.signer_id_number, sc.orderer_name,
               ctrk.contract_views, ctrk.contract_last_viewed_at, ctrk.contract_signed_at,
               -- Phase 125: how far the lead got before it was parked in "בתהליך ונעלם" / "לא סגרו" —

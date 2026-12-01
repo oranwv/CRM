@@ -15,6 +15,7 @@ const { openai } = require('./openaiClient');
 const { biz } = require('./businessProfile');
 const { normalizePhone: toE164, findLeadByPhone } = require('../utils/phoneUtils');
 const gm = require('./gmailService');
+const arrivals = require('./leadArrivals');
 
 const MIGRATION = `
   CREATE TABLE IF NOT EXISTS email_ai_checks (
@@ -128,7 +129,12 @@ async function checkMessage(full, ownAddress) {
     const email = gm.cleanEmail(known.email);
     if (!phone && !email) return done('no_contact', null, { source: known.source });
     const existing = await findExistingLead(phone, email);
-    if (existing) return done('lead_exists', existing, { source: known.source });
+    if (existing) {
+      // already recorded by the poll when it handled this email; this covers older emails
+      await arrivals.recordArrival({ gmailId: full.id, source: known.source, ts: emailTs, name: known.name, phone, email, leadId: existing })
+        .catch(err => console.error('[Arrivals] record failed:', err.message));
+      return done('lead_exists', existing, { source: known.source });
+    }
     const r = await gm.upsertLead(known, full.id, emailTs);
     return done(r?.created ? 'lead_created' : 'lead_exists', r?.leadId, { source: known.source, by: 'parser' });
   }
@@ -147,7 +153,9 @@ async function checkMessage(full, ownAddress) {
   if (!phone && !email) return done('no_contact', null, ai);
 
   const existing = await findExistingLead(phone, email);
-  if (existing) return done('lead_exists', existing, ai);
+  const arrived = (leadId) => arrivals.recordArrival({ gmailId: full.id, source: 'email', ts: emailTs, name: ai.name, phone, email, leadId })
+    .catch(err => console.error('[Arrivals] record failed:', err.message));
+  if (existing) { await arrived(existing); return done('lead_exists', existing, ai); }
 
   const str = (v, n) => (v == null || v === '' ? null : String(v).slice(0, n));
   const eventDate = /^\d{4}-\d{2}-\d{2}$/.test(ai.event_date || '') && !isNaN(Date.parse(ai.event_date)) ? ai.event_date : null;
@@ -164,6 +172,7 @@ async function checkMessage(full, ownAddress) {
      VALUES ($1, 'email', 'inbound', $2, NULL, false, ${tsExpr})`,
     [leadId, `[נמצא בבדיקת המייל היומית] ${subject ? `נושא: ${subject}\n` : ''}${body.slice(0, 2000)}`]
   );
+  await arrived(leadId);
   return done('lead_created', leadId, ai);
 }
 
@@ -282,7 +291,9 @@ function start() {
   // after the boot migrations (table + the 'email' source) have gone through
   setTimeout(async () => {
     await pool.query(MIGRATION).catch(err => console.error('[EmailCheck] migration error:', err.message));
+    await pool.query(arrivals.MIGRATION).catch(err => console.error('[Arrivals] migration error:', err.message));
     await restoreSwallowedCallEvent();
+    await arrivals.backfillCallEvent();   // after the restore, so restored leads are linked
     await tick();
     setInterval(tick, 15 * 60 * 1000);
   }, 90 * 1000);

@@ -6,6 +6,11 @@ updated: 2026-12-01
 
 # Now
 
+## 2026-12-01 — Phase 164 (1.62.0): lead from two channels + Call Event report
+
+- `lead_arrivals` records every automatic arrival with what was known before it; chip "הגיע גם מ-…" in the lead list / card; Call Event monthly report in ניתוח (duplicate = known in the 60 days before — Oran's rule). Backfilled from Gmail since April 2026.
+- Both 1.61.0 and 1.62.0 are committed on the Mac but NOT pushed (push is blocked from this session) — nothing has run on production yet: the restore, the first 30-day mail check and the backfill all happen on the first boot after the push. Check their results then (settings keys `callevent_restore_nov2026`, `lead_arrivals_backfill_callevent`, table `email_ai_checks`).
+
 ## 2026-12-01 — Phase 163 (1.61.0): email leads — swallowed Call Event leads, restore, daily AI mail check
 
 - Cause: placeholder email ("l", "מ") matched an old lead with the same letter; 76 Call Event inquiries since April were written into 13 unrelated leads. Fixed in `gmailService.upsertLead` (`cleanEmail`, phone via `findLeadByPhone`).

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import api from '../api';
+import CallEventReport from '../components/CallEventReport';
 
 const SOURCE_LABELS = {
   website_popup: 'גוגל - אתר (פופ אפ)', website_form: 'גוגל - אתר (טופס)',
@@ -248,6 +249,11 @@ export default function AnalyticsPage() {
               </div>
             </Card>
           )}
+        </div>
+
+        {/* Phase 164: what Call Event sent this month, and how much of it was already ours */}
+        <div className="mt-4">
+          <CallEventReport sourceLabels={SOURCE_LABELS} />
         </div>
       </div>
     </div>
