@@ -37,8 +37,8 @@ function DuePill({ t }) {
   if (t.status === 'pending_approval') return <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-teal-600 text-white whitespace-nowrap">מחכה לאישור</span>;
   if (t.kind === 'fault') return <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-100 text-red-700 whitespace-nowrap">תקלה</span>;
   if (t.overdue) { const n = t.due_date ? daysLate(t.due_date) : 0; return <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-600 text-white whitespace-nowrap">באיחור{n > 0 ? ` ${n} ${n === 1 ? 'יום' : 'ימים'}` : ''}</span>; }
-  if (t.due_date === localDay()) return <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 whitespace-nowrap">היום</span>;
-  if (t.due_date) return <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 whitespace-nowrap tabular-nums">{fmtDue(t.due_date)}</span>;
+  if (t.due_date === localDay()) return <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 whitespace-nowrap tabular-nums">היום{t.due_time ? ` ${t.due_time}` : ''}</span>;
+  if (t.due_date) return <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 whitespace-nowrap tabular-nums">{fmtDue(t.due_date)}{t.due_time ? ` ${t.due_time}` : ''}</span>;
   return <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-50 text-slate-500 whitespace-nowrap">ללא תאריך</span>;
 }
 
@@ -52,6 +52,7 @@ function HubCard({ t, mode = 'mine', onChanged, onFocus, showCategory }) {
   const [box, setBox] = useState(null); // 'complete' | 'postpone' | 'cancel' | 'reject'
   const [text, setText] = useState('');
   const [date, setDate] = useState(() => addDays(localDay(), 1));
+  const [time, setTime] = useState(t.due_time || '');   // hub tasks only
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const base = t.kind === 'hub' ? `/task-hub/tasks/${t.id}` : `/my-tasks/${t.kind}/${t.id}`;
@@ -67,7 +68,7 @@ function HubCard({ t, mode = 'mine', onChanged, onFocus, showCategory }) {
   }
   function submit() {
     if (box === 'complete') run('complete', { result: text });
-    else if (box === 'postpone') run('postpone', { due_at: `${date}T09:00:00`, reason: text });
+    else if (box === 'postpone') run('postpone', { due_at: `${date}T09:00:00`, reason: text, ...(t.kind === 'hub' ? { due_time: time } : {}) });
     else if (box === 'cancel') run('cancel', { reason: text });
     else if (box === 'reject') run('reject', { reason: text });
   }
@@ -126,9 +127,10 @@ function HubCard({ t, mode = 'mine', onChanged, onFocus, showCategory }) {
       {box && (
         <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-2 space-y-2">
           {box === 'postpone' && (
-            <label className="flex items-center gap-2 text-xs text-slate-600">
+            <label className="flex items-center gap-2 flex-wrap text-xs text-slate-600">
               <span>מועד חדש</span>
               <input type="date" value={date} min={localDay()} onChange={e => setDate(e.target.value)} className="border border-slate-300 rounded-lg px-2 py-1 text-sm bg-white" style={{ direction: 'ltr' }} />
+              {t.kind === 'hub' && <input type="time" value={time} onChange={e => setTime(e.target.value)} aria-label="שעה" className="border border-slate-300 rounded-lg px-2 py-1 text-sm bg-white" style={{ direction: 'ltr' }} />}
             </label>
           )}
           <input value={text} onChange={e => setText(e.target.value)} placeholder={boxLabel} autoFocus
@@ -152,6 +154,7 @@ function AddTaskModal({ me, onClose, onSaved }) {
   const [who, setWho] = useState('me');          // 'me' | 'private' | user id
   const [category, setCategory] = useState('general');
   const [due, setDue] = useState('');
+  const [dueTime, setDueTime] = useState('');
   const [approval, setApproval] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -163,7 +166,7 @@ function AddTaskModal({ me, onClose, onSaved }) {
     setBusy(true); setErr('');
     try {
       await api.post('/task-hub/tasks', {
-        title, notes, category, due_date: due || null, is_private: isPrivate,
+        title, notes, category, due_date: due || null, due_time: dueTime || null, is_private: isPrivate,
         assigned_to: other ? Number(who) : me, requires_approval: other && approval,
       });
       onSaved();
@@ -190,15 +193,19 @@ function AddTaskModal({ me, onClose, onSaved }) {
         {isPrivate && <p className="text-xs text-slate-600 rounded-xl bg-slate-100 px-3 py-2">🔒 {PRIVATE_NOTE}</p>}
         <div className="grid grid-cols-2 gap-2">
           {!isPrivate && (
-            <label className="block text-xs font-bold text-slate-600">תחום
+            <label className="block col-span-2 text-xs font-bold text-slate-600">תחום
               <select value={category} onChange={e => setCategory(e.target.value)} className={`${field} mt-1 font-normal`}>
                 {HUB_CATS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select>
             </label>
           )}
-          <label className={`block text-xs font-bold text-slate-600 ${isPrivate ? 'col-span-2' : ''}`}>עד מתי (לא חובה)
+          <label className="block text-xs font-bold text-slate-600">תאריך (לא חובה)
             <input type="date" value={due} min={localDay()} onChange={e => setDue(e.target.value)} className={`${field} mt-1 font-normal`} style={{ direction: 'ltr' }} />
           </label>
+          <label className="block text-xs font-bold text-slate-600">שעה (לא חובה)
+            <input type="time" value={dueTime} onChange={e => setDueTime(e.target.value)} className={`${field} mt-1 font-normal`} style={{ direction: 'ltr' }} />
+          </label>
+          <p className="col-span-2 -mt-1 text-xs text-slate-500">{dueTime ? 'תישלח תזכורת בוואטסאפ בשעה הזו.' + (due ? '' : ' בלי תאריך: היום.') : 'עם שעה תישלח תזכורת בוואטסאפ.'}</p>
         </div>
         <label className="block text-xs font-bold text-slate-600">פרטים (לא חובה)
           <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2} className={`${field} mt-1 font-normal`} />

@@ -1057,6 +1057,11 @@ migrate(`
   CREATE INDEX IF NOT EXISTS idx_hub_tasks_created ON hub_tasks(created_by, status);
   ALTER TABLE users ADD COLUMN IF NOT EXISTS manager_id INT REFERENCES users(id) ON DELETE SET NULL;
 `).catch(err => console.error('[DB] hub_tasks migration error:', err.message));
+// Phase 159 (2026-12-01): an hour on a hub task + the WhatsApp reminder that goes out at that hour.
+migrate(`
+  ALTER TABLE hub_tasks ADD COLUMN IF NOT EXISTS due_time TIME;
+  ALTER TABLE hub_tasks ADD COLUMN IF NOT EXISTS remind_sent_at TIMESTAMPTZ;
+`).catch(err => console.error('[DB] hub_tasks due_time migration error:', err.message));
 
 // Phase 92 (2026-11-18): handing a blocked user's leads / tasks to someone else, restorable.
 migrate(`
@@ -1382,6 +1387,9 @@ function startCronJobs() {
   // Phase 153: WhatsApp for "שיחה חוזרת" — 10 min after the time, to the other sales users, if still open
   const { runCallbackReminders } = require('./routes/callbacks');
   setTimeout(() => { runCallbackReminders(); setInterval(runCallbackReminders, 60 * 1000); }, 45 * 1000);
+  // Phase 159: a hub task with an hour — WhatsApp to the assignee at that hour
+  const remindDueHubTasks = require('./routes/taskHub').remindDue;
+  setTimeout(() => { remindDueHubTasks(); setInterval(remindDueHubTasks, 60 * 1000); }, 50 * 1000);
   const { runTaskNudges } = require('./services/taskNudgeService');
   setTimeout(() => { runTaskNudges(); setInterval(runTaskNudges, 10 * 60 * 1000); }, 60 * 1000);
 

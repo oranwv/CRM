@@ -32,8 +32,13 @@ const notify = (userId, text) => { try { require('../services/taskNudgeService')
 // Hub tasks in the same normalised shape as the other kinds (see routes/myTasks.js).
 const HUB_TASK_SQL = `
   SELECT 'hub' AS kind, h.id, h.title, cd.name::text AS who, h.lead_id, h.candidate_id,
-         h.due_date::timestamptz AS due, to_char(h.due_date, 'YYYY-MM-DD') AS due_date,
-         (h.status = 'open' AND h.due_date IS NOT NULL AND h.due_date < (NOW() AT TIME ZONE 'Asia/Jerusalem')::date) AS overdue,
+         CASE WHEN h.due_date IS NULL THEN NULL
+              WHEN h.due_time IS NULL THEN h.due_date::timestamptz
+              ELSE ((h.due_date + h.due_time) AT TIME ZONE 'Asia/Jerusalem') END AS due,
+         to_char(h.due_date, 'YYYY-MM-DD') AS due_date, to_char(h.due_time, 'HH24:MI') AS due_time,
+         (h.status = 'open' AND h.due_date IS NOT NULL AND (
+            h.due_date < (NOW() AT TIME ZONE 'Asia/Jerusalem')::date
+            OR (h.due_time IS NOT NULL AND ((h.due_date + h.due_time) AT TIME ZONE 'Asia/Jerusalem') < NOW()))) AS overdue,
          (h.status IN ('done', 'cancelled')) AS done, h.completed_at AS done_at, h.result,
          (h.status = 'cancelled') AS cancelled,
          h.assigned_to, ARRAY[h.assigned_to] AS assignee_ids, ua.display_name AS assigned_name,
@@ -213,14 +218,18 @@ const mayActHub = (user, t) => t.assigned_to === user.id || t.created_by === use
 
 // POST /api/task-hub/tasks  { title, notes, category, assigned_to, due_date, is_private, requires_approval }
 // Anyone may give a task to anyone. A personal task is always the creator's own.
-router.post('/tasks', async (req, res) => {
-  const b = req.body || {};
+// Phase 159: an optional hour (`due_time` HH:MM, Israel) — the assignee gets a WhatsApp at that time.
+// The same function serves the add window and the AI assistant's task card (routes/chat.js).
+const timeOk = s => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(s || ''));
+async function createHubTask(user, b, res) {
+  const req = { user };
   const title = String(b.title || '').trim();
   if (!title) return res.status(400).json({ error: 'צריך לכתוב מה המשימה' });
+  const dueTime = timeOk(b.due_time) ? b.due_time : null;
   const isPrivate = !!b.is_private;
   const assignee = isPrivate ? req.user.id : (Number(b.assigned_to) || req.user.id);
   const category = isPrivate ? 'personal' : (HUB_CATEGORIES.includes(b.category) ? b.category : 'general');
-  const due = dayOk(b.due_date) ? b.due_date : null;
+  const due = dayOk(b.due_date) ? b.due_date : (dueTime ? israelToday() : null);   // an hour alone means today
   const needsApproval = !isPrivate && assignee !== req.user.id && !!b.requires_approval;
   // Phase 158 — a task on a candidate: managers only (the candidates module is theirs), and it can
   // only be given to a manager, who is able to open the candidate.
@@ -238,17 +247,18 @@ router.post('/tasks', async (req, res) => {
       if (!u) return res.status(400).json({ error: 'המשתמש לא נמצא' });
     }
     const { rows: [t] } = await pool.query(
-      `INSERT INTO hub_tasks (title, notes, category, is_private, assigned_to, created_by, due_date, requires_approval, candidate_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-      [title, String(b.notes || '').trim() || null, category, isPrivate, assignee, req.user.id, due, needsApproval, candidateId]);
+      `INSERT INTO hub_tasks (title, notes, category, is_private, assigned_to, created_by, due_date, requires_approval, candidate_id, due_time)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+      [title, String(b.notes || '').trim() || null, category, isPrivate, assignee, req.user.id, due, needsApproval, candidateId, dueTime]);
     if (assignee !== req.user.id) {
-      notify(assignee, `📝 משימה חדשה מאת ${nameOf(req.user)}: "${title}"${due ? ` — עד ${fmtDay(due)}` : ''}${needsApproval ? '\n(תיסגר אחרי אישור)' : ''}\n${baseUrl()}/task-hub`);
+      notify(assignee, `📝 משימה חדשה מאת ${nameOf(req.user)}: "${title}"${due ? ` — עד ${fmtDay(due)}${dueTime ? ` ${dueTime}` : ''}` : ''}${needsApproval ? '\n(תיסגר אחרי אישור)' : ''}\n${baseUrl()}/task-hub`);
     }
     res.json({ ok: true, id: t.id });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
-});
+}
+router.post('/tasks', (req, res) => createHubTask(req.user, req.body || {}, res));
 
 // POST /api/task-hub/tasks/:id/complete  { result }
 // A task that needs approval, finished by someone other than the giver, goes back to the giver.
@@ -300,10 +310,13 @@ router.post('/tasks/:id/reject', async (req, res) => {
   }
 });
 
-// POST /api/task-hub/tasks/:id/postpone  { due_at, reason } — from the third time the giver is told.
+// POST /api/task-hub/tasks/:id/postpone  { due_at, due_time?, reason } — from the third time the giver is told.
+// `due_time`: 'HH:MM' sets the hour, '' clears it, absent keeps the one the task has.
 router.post('/tasks/:id/postpone', async (req, res) => {
   const day = String(req.body?.due_at || '').slice(0, 10);
   if (!dayOk(day)) return res.status(400).json({ error: 'תאריך לא תקין' });
+  const rawTime = req.body?.due_time;
+  const keepTime = rawTime === undefined || rawTime === null, newTime = timeOk(rawTime) ? rawTime : null;
   const reason = String(req.body?.reason || '').trim() || null;
   try {
     const t = await loadHub(req.params.id, req.user);
@@ -311,8 +324,10 @@ router.post('/tasks/:id/postpone', async (req, res) => {
     if (!mayActHub(req.user, t)) return res.status(403).json({ error: 'Forbidden' });
     if (t.status !== 'open') return res.status(400).json({ error: 'המשימה כבר לא פתוחה' });
     const { rows: [u] } = await pool.query(
-      `UPDATE hub_tasks SET due_date = $2, postpone_count = COALESCE(postpone_count, 0) + 1, postpone_reason = $3 WHERE id = $1 RETURNING postpone_count`,
-      [t.id, day, reason]);
+      `UPDATE hub_tasks SET due_date = $2, postpone_count = COALESCE(postpone_count, 0) + 1, postpone_reason = $3,
+              due_time = CASE WHEN $4::boolean THEN due_time ELSE $5::time END, remind_sent_at = NULL
+       WHERE id = $1 RETURNING postpone_count`,
+      [t.id, day, reason, keepTime, newTime]);
     if (u.postpone_count >= 3 && t.created_by !== req.user.id && !t.is_private) {
       notify(t.created_by, `⏭ המשימה "${t.title}" נדחתה בפעם ה-${u.postpone_count} על ידי ${nameOf(req.user)}${reason ? ` — ${reason}` : ''}. מועד חדש: ${fmtDay(day)}`);
     }
@@ -436,5 +451,22 @@ router.put('/team/manager', async (req, res) => {
 // routes/myTasks.js reads these for the overdue window (required lazily there — this file
 // already requires myTasks at load time).
 router.HUB_TASK_SQL = HUB_TASK_SQL;
+router.createHubTask = createHubTask;
+
+// Phase 159 — WhatsApp to the assignee when the hour of a hub task arrives (run every minute from
+// index.js). The UPDATE claims the row, so two server instances never send twice.
+router.remindDue = async function remindDueHubTasks() {
+  try {
+    const { rows } = await pool.query(`
+      UPDATE hub_tasks SET remind_sent_at = NOW()
+      WHERE status = 'open' AND due_date IS NOT NULL AND due_time IS NOT NULL AND remind_sent_at IS NULL
+        AND ((due_date + due_time) AT TIME ZONE 'Asia/Jerusalem') <= NOW() + INTERVAL '1 minute'
+        AND ((due_date + due_time) AT TIME ZONE 'Asia/Jerusalem') > NOW() - INTERVAL '12 hours'
+      RETURNING id, title, assigned_to, to_char(due_time, 'HH24:MI') AS due_time`);
+    for (const t of rows) notify(t.assigned_to, `⏰ תזכורת: "${t.title}" — ${t.due_time}\n${baseUrl()}/task-hub`);
+  } catch (err) {
+    console.error('[TaskHub] reminder error:', err.message);
+  }
+};
 
 module.exports = router;

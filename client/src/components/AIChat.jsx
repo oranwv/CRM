@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
+import useVoiceToText from '../hooks/useVoiceToText';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAppMode } from '../context/AppModeContext';
 import { israelLocalToISO, isoToIsraelLocal } from '../utils/israelTime';
@@ -21,6 +22,7 @@ const TOOL_LABELS = {
   get_event_brief:    'טוען בריף אירוע...',
   get_employee_activity: 'טוען פעילות עובדים...',
   propose_task:       'מכין הצעת משימה...',
+  propose_hub_task:   'מכין משימה...',
   propose_note:       'מכין הערה...',
   propose_fault:      'מכין דיווח תקלה...',
   propose_lead:       'מכין כרטיס ליד חדש...',
@@ -29,6 +31,7 @@ const TOOL_LABELS = {
 
 const ACTION_META = {
   task:  { icon: '✅', title: 'משימה חדשה',   confirm: 'צור משימה' },
+  hub_task: { icon: '✅', title: 'משימה חדשה', confirm: 'צור משימה' },
   note:  { icon: '📝', title: 'הערה בליד',     confirm: 'הוסף הערה' },
   fault: { icon: '🔧', title: 'תקלה לתפעול',  confirm: 'פתח תקלה' },
   lead:  { icon: '🆕', title: 'ליד חדש',       confirm: 'צור ליד' },
@@ -270,6 +273,104 @@ function LeadActionCard({ action, onDone }) {
 
 // datetime-local value in Israel time, whatever the device timezone (2026-10-15)
 function toLocalInput(iso) { return isoToIsraelLocal(iso); }
+
+// Phase 159 — a general task proposed by the assistant (typed or dictated): for me, personal, or for a
+// colleague. Same fields as the "+ משימה" window of ניהול משימות; nothing exists until "צור משימה".
+const HUB_TASK_CATS = [['general', 'כללי'], ['sales', 'מכירות'], ['production', 'הפקה'], ['operations', 'תפעול'], ['maintenance', 'אחזקה'], ['finance', 'כספים']];
+function HubTaskActionCard({ action }) {
+  const meta = ACTION_META.hub_task;
+  const me = JSON.parse(localStorage.getItem('crm_user') || '{}');
+  const staff = useStaff();
+  const [f, setF] = useState(() => ({
+    title: action.title || '', notes: action.notes || '',
+    who: action.is_private ? 'private' : (action.assigned_to && action.assigned_to !== me.id ? String(action.assigned_to) : 'me'),
+    category: HUB_TASK_CATS.some(([k]) => k === action.category) ? action.category : 'general',
+    due_date: action.due_date || '', due_time: action.due_time || '',
+    approval: !!action.requires_approval,
+  }));
+  const set = (k, v) => setF(x => ({ ...x, [k]: v }));
+  const [state, setState] = useState(action.state || 'pending');
+  const [error, setError] = useState('');
+  const inputCls = 'w-full border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:border-violet-400';
+  const isPrivate = f.who === 'private', other = f.who !== 'me' && f.who !== 'private';
+  const whoName = other ? (staff.find(u => String(u.id) === f.who)?.display_name || action.assigned_name || '') : '';
+
+  async function confirm() {
+    setState('saving'); setError('');
+    try {
+      const token = localStorage.getItem('crm_token');
+      const r = await fetch('/api/chat/actions', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          kind: 'hub_task', title: f.title, notes: f.notes, category: f.category,
+          due_date: f.due_date || null, due_time: f.due_time || null, is_private: isPrivate,
+          assigned_to: other ? Number(f.who) : me.id, requires_approval: other && f.approval,
+        }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || 'שגיאה');
+      setState('done');
+    } catch (e) { setState('error'); setError(e.message || 'שגיאה'); }
+  }
+
+  if (state === 'done') {
+    return (
+      <div className="my-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 font-bold">
+        {meta.icon} {f.title} — נוצרה ✓{other && whoName ? ` · אצל ${whoName}` : isPrivate ? ' · אישי 🔒' : ''}
+      </div>
+    );
+  }
+  if (state === 'cancelled') {
+    return <div className="my-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">{meta.icon} {meta.title} — בוטל</div>;
+  }
+  return (
+    <div className="my-2 rounded-xl border border-violet-200 bg-violet-50/60 p-3 space-y-2">
+      <span className="text-xs font-black text-violet-800">{meta.icon} {meta.title}</span>
+      <input value={f.title} onChange={e => set('title', e.target.value)} className={inputCls} placeholder="מה צריך לעשות" />
+      <div className="flex items-center gap-2">
+        <span className="text-[11px] text-slate-500 whitespace-nowrap">למי:</span>
+        <select value={f.who} onChange={e => set('who', e.target.value)} className={inputCls}>
+          <option value="me">לי (משימת עבודה)</option>
+          <option value="private">לי, אישי 🔒</option>
+          {staff.filter(u => u.id !== me.id).map(u => <option key={u.id} value={String(u.id)}>{u.display_name || u.username}</option>)}
+        </select>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <input type="date" value={f.due_date} onChange={e => set('due_date', e.target.value)} aria-label="תאריך" className={inputCls} style={{ direction: 'ltr' }} />
+        <input type="time" value={f.due_time} onChange={e => set('due_time', e.target.value)} aria-label="שעה" className={inputCls} style={{ direction: 'ltr' }} />
+      </div>
+      {!isPrivate && (
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] text-slate-500 whitespace-nowrap">תחום:</span>
+          <select value={f.category} onChange={e => set('category', e.target.value)} className={inputCls}>
+            {HUB_TASK_CATS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+        </div>
+      )}
+      {f.notes && <textarea value={f.notes} onChange={e => set('notes', e.target.value)} rows={2} className={inputCls} />}
+      {isPrivate && <p className="text-[11px] text-slate-500">🔒 משימה אישית: רק את/ה רואה אותה.</p>}
+      {other && (
+        <label className="flex items-center gap-2 text-xs text-slate-700">
+          <input type="checkbox" checked={f.approval} onChange={e => set('approval', e.target.checked)} className="accent-violet-600" />
+          דורש אישור שלי כשמסמנים "בוצע"
+        </label>
+      )}
+      {f.due_time && <p className="text-[11px] text-slate-500">תזכורת בוואטסאפ בשעה {f.due_time}{f.due_date ? '' : ' (היום)'}.</p>}
+      {error && <p className="text-[11px] text-red-600">{error}</p>}
+      <div className="flex gap-2">
+        <button onClick={confirm} disabled={state === 'saving' || !f.title.trim()}
+          className="flex-1 text-xs font-bold text-white rounded-lg py-1.5 disabled:opacity-50"
+          style={{ background: 'linear-gradient(135deg, #7c3aed, #4f46e5)' }}>
+          {state === 'saving' ? 'שומר...' : other ? 'תן משימה' : meta.confirm}
+        </button>
+        <button onClick={() => setState('cancelled')} disabled={state === 'saving'}
+          className="text-xs font-bold text-slate-500 border border-slate-200 rounded-lg px-3 py-1.5 bg-white">
+          בטל
+        </button>
+      </div>
+    </div>
+  );
+}
 
 // A proposal the assistant made (task / note / fault). Nothing exists until "אשר".
 function ActionCard({ action, onDone }) {
@@ -563,7 +664,7 @@ function Message({ msg, mediaMap, fileMap, leadId, leadName }) {
       )}
       {msg.actions?.length > 0 && (
         <div className="w-[92%]" dir="rtl">
-          {msg.actions.map(a => a.kind === 'lead' ? <LeadActionCard key={a.id} action={a} /> : a.kind === 'meeting' ? <MeetingActionCard key={a.id} action={a} /> : <ActionCard key={a.id} action={a} />)}
+          {msg.actions.map(a => a.kind === 'lead' ? <LeadActionCard key={a.id} action={a} /> : a.kind === 'meeting' ? <MeetingActionCard key={a.id} action={a} /> : a.kind === 'hub_task' ? <HubTaskActionCard key={a.id} action={a} /> : <ActionCard key={a.id} action={a} />)}
         </div>
       )}
     </div>
@@ -629,8 +730,9 @@ export default function AIChat() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  const send = useCallback(async () => {
-    const text = input.trim();
+  // `override`: text that did not come from the box — a dictated message (Phase 159)
+  const send = useCallback(async (override) => {
+    const text = (typeof override === 'string' ? override : input).trim();
     if (!text || loading) return;
     setInput('');
     setLoading(true);
@@ -727,6 +829,10 @@ export default function AIChat() {
       setToolLabel('');
     }
   }, [input, loading, messages, mode, openLeadId]);
+
+  // Phase 159 — talk to the assistant: record, transcribe, and the text is sent as a message
+  // (e.g. "משימה למאור לסדר את הרמקול עד חמישי" → a task card to confirm).
+  const voice = useVoiceToText(text => send(text));
 
   function handleKeyDown(e) {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -835,8 +941,8 @@ export default function AIChat() {
                 value={input}
                 onChange={e => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="שאל שאלה..."
-                disabled={loading}
+                placeholder={voice.state === 'recording' ? `מקליט ${voice.mmss} — לחץ שוב לסיום` : voice.state === 'transcribing' ? 'מתמלל...' : 'שאל שאלה או הקלט...'}
+                disabled={loading || voice.state !== 'idle'}
                 rows={1}
                 dir="rtl"
                 className="flex-1 resize-none rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-violet-400 focus:ring-1 focus:ring-violet-200 transition disabled:opacity-50"
@@ -846,6 +952,21 @@ export default function AIChat() {
                   e.target.style.height = Math.min(e.target.scrollHeight, 80) + 'px';
                 }}
               />
+              <button
+                onClick={voice.toggle}
+                disabled={loading || voice.state === 'transcribing'}
+                aria-label={voice.state === 'recording' ? 'סיום הקלטה ושליחה' : 'הקלטת הודעה קולית'}
+                title={voice.state === 'recording' ? 'סיום הקלטה ושליחה' : 'הקלטת הודעה קולית'}
+                className={`flex-shrink-0 w-9 h-9 rounded-xl flex items-center justify-center transition disabled:opacity-40 ${voice.state === 'recording' ? 'bg-red-600 animate-pulse' : 'bg-violet-100'}`}
+              >
+                {voice.state === 'recording' ? (
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="white"><rect x="5" y="5" width="14" height="14" rx="2" /></svg>
+                ) : (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6d28d9" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0" /><line x1="12" y1="18" x2="12" y2="21" />
+                  </svg>
+                )}
+              </button>
               <button
                 onClick={send}
                 disabled={loading || !input.trim()}
@@ -858,6 +979,7 @@ export default function AIChat() {
                 </svg>
               </button>
             </div>
+            {voice.error && <p className="text-[11px] text-red-600 mt-1" dir="rtl">{voice.error}</p>}
           </div>
         </div>
       )}

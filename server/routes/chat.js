@@ -267,6 +267,28 @@ const TOOL_DEFS = {
       }
     }
   },
+  // Phase 159 — a task that is not tied to a lead (ניהול משימות): own, personal, or given to a colleague.
+  propose_hub_task: {
+    type: 'function',
+    function: {
+      name: 'propose_hub_task',
+      description: 'מציע משימה כללית שאינה קשורה לליד — לעצמי, אישית (רק אני רואה), או משימה שנותנים לעובד אחר. המשתמש מאשר בכרטיס. דוגמאות: "תזכיר לי להתקשר לחשמלאי מחר ב-10", "משימה למאור לסדר את הרמקול עד חמישי", "משימה אישית לחדש ביטוח". כמה משימות בהודעה אחת — קריאה נפרדת לכל משימה.',
+      parameters: {
+        type: 'object',
+        properties: {
+          title:    { type: 'string', description: 'מה צריך לעשות — קצר וברור, בלי שם האחראי ובלי המועד' },
+          assign_to_name: { type: 'string', description: 'שם העובד שמקבל את המשימה, רק אם המשתמש נתן אותה למישהו אחר' },
+          category: { type: 'string', enum: ['general', 'sales', 'production', 'operations', 'maintenance', 'finance'], description: 'תחום: sales מכירות, production הפקת אירועים, operations תפעול האולם, maintenance אחזקה ותיקונים, finance כספים, general כל השאר' },
+          due_date: { type: 'string', description: 'YYYY-MM-DD — היום שבו או עד אליו צריך לעשות. רק אם המשתמש אמר מועד' },
+          due_time: { type: 'string', description: 'HH:MM (24 שעות) — רק אם המשתמש אמר שעה. "בבוקר" = 09:00, "בצהריים" = 13:00, "בערב" = 19:00' },
+          is_private: { type: 'boolean', description: 'true כשהמשתמש אמר שזו משימה אישית / פרטית שלו' },
+          requires_approval: { type: 'boolean', description: 'true כשהמשימה ניתנת למישהו אחר והמשתמש ביקש לאשר בעצמו שבוצעה' },
+          notes:    { type: 'string', description: 'פרטים נוספים שהמשתמש אמר ולא נכנסים לכותרת' }
+        },
+        required: ['title']
+      }
+    }
+  },
   propose_note: {
     type: 'function',
     function: {
@@ -496,7 +518,7 @@ function israelToISO(date, time) {
 }
 
 function getToolsForUser(userRoles) {
-  const tools = [TOOL_DEFS.get_my_tasks, TOOL_DEFS.propose_task];
+  const tools = [TOOL_DEFS.get_my_tasks, TOOL_DEFS.propose_task, TOOL_DEFS.propose_hub_task];
   if (hasRole(userRoles, LEAD_SET))   tools.push(TOOL_DEFS.get_today_schedule, TOOL_DEFS.get_schedule);
   if (hasRole(userRoles, LEAD_SET))   tools.push(TOOL_DEFS.get_leads, TOOL_DEFS.get_lead_details, TOOL_DEFS.search_lead_history, TOOL_DEFS.get_lead_documents, TOOL_DEFS.propose_note, TOOL_DEFS.propose_lead, TOOL_DEFS.propose_meeting);
   if (hasRole(userRoles, SALES_SET))  tools.push(TOOL_DEFS.get_urgent_leads, TOOL_DEFS.get_sales_worklist, TOOL_DEFS.get_analytics_kpis);
@@ -913,6 +935,38 @@ async function executeTool(name, args, user) {
       };
     }
 
+    case 'propose_hub_task': {
+      const title = String(args.title || '').trim();
+      if (!title) return { error: 'חסרה כותרת' };
+      const isPrivate = !!args.is_private;
+      let assignee = null;
+      if (args.assign_to_name && !isPrivate) {
+        const { rows } = await pool.query(
+          `SELECT id, display_name FROM users WHERE NOT COALESCE(blocked, false) AND (display_name ILIKE $1 OR username ILIKE $1) ORDER BY display_name LIMIT 2`,
+          [`%${String(args.assign_to_name).trim()}%`]
+        );
+        if (rows.length !== 1) {
+          const { rows: all } = await pool.query(`SELECT display_name FROM users WHERE NOT COALESCE(blocked, false) ORDER BY display_name`);
+          return { error: `${rows.length ? 'יש יותר מעובד אחד' : 'לא נמצא עובד'} בשם "${args.assign_to_name}". העובדים: ${all.map(u => u.display_name).filter(Boolean).join(', ')}. אם השם דומה לאחד מהם (שגיאת תמלול) — קרא שוב עם השם הנכון; אחרת שאל את המשתמש למי הכוונה.` };
+        }
+        assignee = rows[0];
+      }
+      const toOther = !!assignee && assignee.id !== uid;
+      return {
+        proposal: {
+          kind: 'hub_task', title,
+          notes: String(args.notes || '').trim() || null,
+          category: isPrivate ? 'personal' : (args.category || 'general'),
+          due_date: /^\d{4}-\d{2}-\d{2}$/.test(String(args.due_date || '')) ? args.due_date : null,
+          due_time: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(args.due_time || '')) ? args.due_time : null,
+          is_private: isPrivate,
+          requires_approval: toOther && !!args.requires_approval,
+          assigned_to: toOther ? assignee.id : uid,
+          assigned_name: toOther ? assignee.display_name : (user.display_name || user.username),
+        },
+      };
+    }
+
     case 'propose_note': {
       const { rows } = await pool.query('SELECT id, name FROM leads WHERE id = $1 AND ($2 = true OR assigned_to = $3)', [Number(args.lead_id), isAM, uid]);
       if (!rows[0]) return { error: 'ליד לא נמצא' };
@@ -1141,6 +1195,7 @@ function formatToolResult(name, result) {
       return JSON.stringify(result);
 
     case 'propose_task':
+    case 'propose_hub_task':
     case 'propose_note':
     case 'propose_fault':
       if (result?.proposal) {
@@ -1219,6 +1274,7 @@ router.post('/', requireAuth, async (req, res) => {
 כללים:
 - ענה תמיד בעברית, בצורה תמציתית ומועילה
 - אתה קורא נתונים; פעולות (משימה, הערה בליד, תקלה, ליד חדש, פגישה) אתה רק מציע דרך הכלים propose_* — המשתמש מאשר בכרטיס. אל תטען שביצעת משהו.
+- משימות: משימה על ליד מסוים — propose_task עם lead_id. כל משימה אחרת (לעצמי, אישית, או לתת למישהו מהצוות) — propose_hub_task. כמה משימות בהודעה אחת — קריאה נפרדת לכל אחת. אל תשאל שאלות מיותרות: מה שלא נאמר (תאריך, שעה, תחום) נשאר ריק או לפי ההיגיון, והמשתמש יכול לתקן בכרטיס. ההודעה יכולה להיות תמלול של הקלטה קולית — תקן שגיאות תמלול קטנות ונסח כותרת נקייה.
 - כשהמשתמש מדווח על תקלה באולם (תאורה, חשמל, מיזוג, ציוד): קודם ענה מתוך מדריכי התפעול אם יש, ואז הצע לפתוח תקלה לתפעול (propose_fault) אם זה לא נפתר.
 - כששואלים "מה הלו"ז שלי ומה הכי דחוף" — שלב לו"ז היום עם רשימת AI מכירות ומשימות שעבר מועדן, ותן תשובה מסודרת לפי סדר עדיפות.
 - ליד חדש מהודעה חופשית: כשהמשתמש מדביק סיכום שיחה עם לקוח (שמות, טלפון, אירוע, תאריך, כמות, מחיר) ומבקש להכניס ליד — הכלי הוא propose_lead. לפני הקריאה, אל תניח הנחות: שאל בהודעה אחת וקצרה על כל מה שלא ברור, למשל (1) של מי מספר הטלפון אם ההודעה לא ברורה; (2) מי מהצוות מקיים את הפגישה, אם נקבעה פגישה; (3) האם להוסיף משימה (ואיזו). רק אחרי שהמשתמש ענה — קרא לכלי פעם אחת עם כל הפרטים (כולל פרטי הפגישה והמשימה — הם יופיעו ככרטיסים נפרדים אחרי יצירת הליד, ושם המשתמש בוחר מקיים/אחראי ולוחץ שלח). לקביעת פגישה לליד קיים — propose_meeting. תאריך בלי שנה: העבר יום+חודש+יום בשבוע והשרת מחשב; אם הכלי מחזיר שאלה (יום בשבוע לא מתאים, משתמש לא נמצא) — שאל את המשתמש וקרא שוב. שם הליד = שמות הלקוחות; שם האירוע = התיאור המלא מהשורה הראשונה. סוג אירוע שלא ברשימה (שבת חתן, ברית) = "אחר" + event_type_detail. כמות מוזמנים ותקציב נכנסים לשדות שלהם; כל שאר המידע (מאיפה הלקוחות, מי אחראי מצדם, מה נאמר על מחיר/תפריט/כשרות/שף, התרשמות, המלצה) נכנס במלואו ל-log_text, ואם ההודעה מתארת שיחת טלפון — log_type=call.
@@ -1467,6 +1523,8 @@ router.post('/actions', requireAuth, async (req, res) => {
       );
       return res.json({ ok: true, task: rows[0] });
     }
+    // Phase 159: a general task (hub) — same creation as the "+ משימה" window of ניהול משימות
+    if (a.kind === 'hub_task') return require('./taskHub').createHubTask(user, a, res);
     if (a.kind === 'note') {
       if (!hasRole(userRoles, LEAD_SET)) return res.status(403).json({ error: 'אין הרשאה' });
       const body = String(a.body || '').trim();
