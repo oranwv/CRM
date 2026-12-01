@@ -4,11 +4,14 @@
 // its own ⋮ menu (הורד / שלח / פתח בדפדפן) instead of leaving the app for a
 // Chrome tab, and the send sheet (to the customer via Sharabiya's WhatsApp or
 // email, or the phone's share sheet to anyone).
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, lazy, Suspense } from 'react';
 import api from '../api';
 import useBackGuard from '../hooks/useBackGuard';
 import { isDesktop } from '../utils/device';
 import { downloadFile, shareFile, canShareFiles, isHtmlName } from '../files/fileBox';
+
+// Phase 163 — PDFs on phones are drawn in the app (pdf.js), fetched only when one is opened.
+const PdfPages = lazy(() => import('../files/PdfPages'));
 
 const Icon = {
   close:  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>,
@@ -81,6 +84,9 @@ function Viewer({ fileRef, hint, onClose, onSend }) {
   else if (isImage) body = <img src={url} alt={filename} className="max-w-full max-h-full object-contain mx-auto" />;
   else if (isAudio) body = <audio controls src={url} className="w-full max-w-md mx-auto mt-10" />;
   else if (isHtml || (isPdf && desktop)) body = <iframe title={filename} src={url} className="w-full h-full bg-white border-0" />;
+  // A PDF on a phone: Google's viewer iframe (the line below) used to leave a blank screen and a
+  // "download viewer" prompt on Android, so the pages are drawn here instead (Phase 163).
+  else if (isPdf) body = <Suspense fallback={<p className="text-slate-400 text-center p-8">טוען…</p>}><PdfPages fileRef={fileRef} /></Suspense>;
   else body = <iframe title={filename} src={`https://docs.google.com/viewer?embedded=true&url=${encodeURIComponent(url)}`} className="w-full h-full bg-white border-0" />;
 
   return (

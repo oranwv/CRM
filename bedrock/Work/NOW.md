@@ -6,6 +6,13 @@ updated: 2026-12-01
 
 # Now
 
+## 2026-12-01 — Phase 163 (1.60.1): PDFs open inside the app on phones
+
+- Android showed a blank viewer + "Download file again? viewer" for PDFs (Google docs viewer iframe). Now drawn with pdf.js (`client/src/files/PdfPages.jsx`). Details: PRD Phase 163.
+- NOT verified on a real phone — Oran to try the same file ("שרבייה חתום.pdf" in the lead's WhatsApp tab).
+- Still on Google's viewer on phones: Word / Excel files — same failure is possible there.
+
+
 ## 2026-12-01 — Phase 162 (1.60.0): the pencil on every task
 
 - `TaskEditBox` now also on `HubCard` (task hub), `TaskRow` in הפעילות שלי, and candidate tasks. `/tasks` and the lead card keep their own edit.

@@ -2006,6 +2006,27 @@ Verified: real routes on a local Postgres (permissions, assignee rule, list flag
 candidate deletion); card, marker and overdue window in headless Chromium. Not run against
 production.
 
+### Phase 163 — PDFs open inside the app on phones (pdf.js instead of Google's viewer) ✅ Built 2026-12-01 (1.60.1) — not tried on a real phone
+
+Reported by Oran 2026-12-01 (Android): opening a PDF from the lead card's WhatsApp tab left the
+viewer blank with Chrome's "Download file again? viewer" prompt.
+
+- **Cause:** on a phone the in-app viewer (`FileBoxHost.jsx`, Phase 62) put PDFs in an iframe of
+  `docs.google.com/viewer?embedded=true&url=<signed url>`. On Android that request came back as
+  a file download named "viewer" instead of a page, so nothing was shown.
+- **Fix:** a PDF on a phone is drawn by the app itself — `client/src/files/PdfPages.jsx`
+  (`pdfjs-dist` 4, legacy build): the bytes come from our own `GET /api/filebox/download`
+  (authenticated, same origin), each page is rendered to a canvas at the screen's width.
+  Loaded with `React.lazy`, so pdf.js (~110 KB gzip + worker) is fetched only when a PDF is
+  opened on a phone. Worker imported with `?worker` (a plain .js chunk). Fonts: the 14 standard
+  fonts are served from `client/public/pdfjs/standard_fonts/`; `useSystemFonts: false` +
+  `disableFontFace: true` (glyphs drawn as shapes — browser-loaded fonts gave badly spaced text).
+  If drawing fails the viewer says so and points to ⋮ → הורד / פתח בדפדפן.
+- **Unchanged:** desktop (browser's own PDF iframe), images, audio, HTML documents, the ⋮ menu,
+  and non-PDF documents on phones (Word / Excel still go through Google's viewer).
+- Verified: client build + headless Chromium in phone emulation with a 2-page PDF (both pages
+  drawn, no request to Google). NOT verified on a real Android / iPhone or with the real file.
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"
