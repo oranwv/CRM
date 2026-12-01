@@ -7,6 +7,7 @@ import DriveFilePicker from './DriveFilePicker';
 import { useAppMode } from '../context/AppModeContext';
 import ProductionChecklist from './ProductionChecklist';
 import ProductionScreen from './ProductionScreen';
+import MeetingsBlock from './MeetingsBlock';
 import ManagerNotes from './ManagerNotes';
 import ShiftSchedule, { canUseShifts } from './ShiftSchedule';
 import EventBriefModal from './EventBriefModal';
@@ -685,6 +686,7 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
             filesCount={files.length}
             filesSlot={<FilesSection leadId={leadId} files={files} onChanged={load} isAdmin={currentUser.role === 'admin'} />}
             checklistSlot={<ProductionChecklist leadId={leadId} />}
+            meetingsSlot={<MeetingsBlock lead={lead} kind="production" onLeadChanged={load} />}
             onOpenBrief={() => setShowBrief(true)}
             onFilesChanged={load}
             onOpenCard={tab => setActiveTab(tab)} />
@@ -997,6 +999,11 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
                   + צור מסמך (חשבונית מס / קבלה / חשבונית עסקה)
                 </button>
               )}
+            </Section>
+
+            {/* Recorded meetings (Phase 160) */}
+            <Section title="הקלטת פגישה">
+              <MeetingsBlock lead={lead} kind={inProductionStages ? 'production' : 'sales'} onLeadChanged={load} />
             </Section>
 
             {/* Interactions */}

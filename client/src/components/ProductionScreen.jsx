@@ -79,7 +79,7 @@ function MenuCard({ leadId, menu, onChanged }) {
   );
 }
 
-export default function ProductionScreen({ leadId, lead, filesCount = 0, filesSlot, checklistSlot, onOpenBrief, onOpenCard, onFilesChanged, refreshKey }) {
+export default function ProductionScreen({ leadId, lead, filesCount = 0, filesSlot, checklistSlot, meetingsSlot, onOpenBrief, onOpenCard, onFilesChanged, refreshKey }) {
   const [ov, setOv]         = useState(null);
   const [error, setError]   = useState('');
   const [hlBusy, setHlBusy] = useState(false);
@@ -271,6 +271,9 @@ export default function ProductionScreen({ leadId, lead, filesCount = 0, filesSl
           </div>
         </Card>
       </div>
+
+      {/* Recording of the production meeting (Phase 160) */}
+      {meetingsSlot && <Card id="prod-meeting" title="הקלטת פגישת ההפקה">{meetingsSlot}</Card>}
 
       {/* Event brief */}
       <Card id="prod-brief" title="בריף אירוע" strong

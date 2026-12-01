@@ -1091,6 +1091,42 @@ migrate(require('./services/managerNotes').MIGRATION).catch(err => console.error
 // Phase 142 (2026-11-29): "שתף לפני שליחה" — a contract / offer draft handed to another user before sending
 migrate(require('./routes/docReviews').MIGRATION).catch(err => console.error('[DB] doc_reviews migration error:', err.message));
 
+// Phase 160 (2026-12-01): meeting recordings — a meeting and its uploaded audio parts
+migrate(`
+  CREATE TABLE IF NOT EXISTS meeting_recordings (
+    id SERIAL PRIMARY KEY,
+    lead_id INT REFERENCES leads(id) ON DELETE CASCADE,
+    kind VARCHAR(20) NOT NULL DEFAULT 'sales',
+    status VARCHAR(20) NOT NULL DEFAULT 'recording',
+    source VARCHAR(20) DEFAULT 'web',
+    started_by INT REFERENCES users(id) ON DELETE SET NULL,
+    started_at TIMESTAMPTZ DEFAULT NOW(),
+    ended_at TIMESTAMPTZ,
+    seconds INT,
+    transcript TEXT,
+    summary JSONB,
+    error TEXT,
+    interaction_id INT,
+    brief_noted_at TIMESTAMPTZ,
+    audio_deleted_at TIMESTAMPTZ
+  );
+  CREATE INDEX IF NOT EXISTS meeting_recordings_lead_idx ON meeting_recordings(lead_id);
+  CREATE TABLE IF NOT EXISTS meeting_recording_chunks (
+    id SERIAL PRIMARY KEY,
+    recording_id INT REFERENCES meeting_recordings(id) ON DELETE CASCADE,
+    seq INT NOT NULL,
+    stored_name TEXT,
+    mime VARCHAR(100),
+    seconds INT,
+    bytes INT,
+    transcript TEXT,
+    transcribed_at TIMESTAMPTZ,
+    error TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    UNIQUE(recording_id, seq)
+  );
+`).catch(err => console.error('[DB] meeting recordings migration error:', err.message));
+
 // Phase 154 (2026-11-30): production screen — AI highlights from the sales conversations (one row per
 // lead) and the checklist for the production call (its own table, so the 8-item production checklist
 // and every count built on it stay as they are)
@@ -1153,6 +1189,11 @@ setInterval(() => require('./services/callAnalysis').retryFailedRecordings(), 10
 // deleted, transcripts stay (services/recordingRetention.js)
 setTimeout(() => require('./services/recordingRetention').runRecordingRetention(), 10 * 60 * 1000);
 setInterval(() => require('./services/recordingRetention').runRecordingRetention(), 24 * 60 * 60 * 1000);
+// Meeting recordings (Phase 160): a recording whose recorder disappeared is summarised from what
+// arrived; the audio follows the same retention rule as call recordings
+setInterval(() => require('./services/meetingRecordings').sweep(), 5 * 60 * 1000);
+setTimeout(() => require('./services/meetingRecordings').runRetention(), 12 * 60 * 1000);
+setInterval(() => require('./services/meetingRecordings').runRetention(), 24 * 60 * 60 * 1000);
 
 const app = express();
 app.use(cors());
@@ -1187,6 +1228,7 @@ app.use('/api/leads/:id/doc-reviews', requireAuth, require('./routes/docReviews'
 app.use('/api/contracts',             contractPublicRouter);
 app.use('/api/leads/:id/production-checklist', requireAuth, productionChecklistRoutes);
 app.use('/api/leads/:id/event-brief',          requireAuth, eventBriefRoutes);
+app.use('/api/meetings',                       requireAuth, require('./routes/meetings')); // Phase 160: הקלטת פגישות
 app.use('/api/leads/:id/production',           requireAuth, require('./routes/productionScreen')); // Phase 154: מסך הפקה
 app.use('/api/leads',               requireAuth, leadsRoutes);
 app.use('/api/leads/:leadId/files', requireAuth, filesRoutes);

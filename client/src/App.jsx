@@ -47,6 +47,7 @@ import { AppModeProvider, useAppMode } from './context/AppModeContext';
 import { CallProvider, useCalls } from './context/CallContext';
 import CallBar from './components/CallBar';
 import FileBoxHost from './components/FileBoxHost';
+import { MeetingRecProvider, MeetingRecBar } from './context/MeetingRecContext';
 import usePresencePing from './hooks/usePresencePing';
 import api from './api';
 
@@ -666,6 +667,7 @@ function AppRoutes() {
     <>
       {!bare && <GlobalHeader />}
       {!bare && <CallBar />}
+      {!bare && <MeetingRecBar />}
       {!bare && <AIChat />}
       <FileBoxHost />
       <Routes>
@@ -940,9 +942,11 @@ export default function App() {
   return (
     <AppModeProvider>
       <CallProvider>
+      <MeetingRecProvider>
       <BrowserRouter>
         <AppRoutes />
       </BrowserRouter>
+      </MeetingRecProvider>
       </CallProvider>
     </AppModeProvider>
   );

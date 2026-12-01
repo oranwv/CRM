@@ -18,6 +18,7 @@ const PRICES = {
   'gpt-4.1':              { input: 2.00, output: 8.00 },
   'gpt-4.1-mini':         { input: 0.40, output: 1.60 },
   'whisper-1':            { perMinute: 0.006 },
+  'gpt-transcribe':       { perMinute: 0.0045 },
   'gpt-4o-transcribe':    { perMinute: 0.006 },
   'gpt-4o-mini-transcribe': { perMinute: 0.003 },
 };
