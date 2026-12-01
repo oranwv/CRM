@@ -1,5 +1,7 @@
 import { fmtCallbackTime } from './CallbackTime';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import AssigneesSelect from './AssigneesSelect';
+import { israelLocalToISO, isoToIsraelLocal } from '../utils/israelTime';
 import { useNavigate } from 'react-router-dom';
 import api from '../api';
 import { openLead } from '../utils/openLead';
@@ -80,10 +82,135 @@ export function TaskActionBox({ t, mode, onClose, onDone }) {
   );
 }
 
+// Phase 161 — the pencil: every field of the task, by kind (lead / תפעול / תחזוקה / hub).
+// Loads the task from GET /api/my-tasks/:kind/:id and saves with PUT to the same address.
+const HUB_CATS = [['general', 'כללי'], ['sales', 'מכירות'], ['production', 'הפקה'], ['operations', 'תפעול'], ['maintenance', 'אחזקה'], ['finance', 'כספים']];
+const PRIORITY_OPTS = [['urgent', 'דחוף'], ['high', 'גבוה'], ['normal', 'רגיל'], ['low', 'נמוך']];
+let editUsersCache = null;
+export function TaskEditBox({ t, onClose, onSaved }) {
+  const [f, setF] = useState(null);
+  const [users, setUsers] = useState(editUsersCache || []);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const set = (k, v) => setF(x => ({ ...x, [k]: v }));
+  useEffect(() => {
+    let alive = true;
+    api.get(`/my-tasks/${t.kind}/${t.id}`)
+      .then(r => { if (alive) setF({ ...r.data, assignee_ids: (r.data.assignee_ids || []).map(String), due_local: r.data.due_at ? isoToIsraelLocal(r.data.due_at) : '' }); })
+      .catch(e => { if (alive) setErr(e.response?.data?.error || 'שגיאה בטעינת המשימה'); });
+    if (!editUsersCache) api.get('/users').then(r => { editUsersCache = r.data; if (alive) setUsers(r.data); }).catch(() => {});
+    return () => { alive = false; };
+  }, [t.kind, t.id]);
+
+  async function save() {
+    if (!f.title?.trim()) { setErr('צריך כותרת'); return; }
+    setBusy(true); setErr('');
+    try {
+      const body = { title: f.title, assignee_ids: f.assignee_ids.map(Number) };
+      if (t.kind === 'lead') Object.assign(body, { due_at: f.due_local ? israelLocalToISO(f.due_local) : null, remind_via: f.remind_via });
+      if (t.kind === 'op') Object.assign(body, { description: f.description, priority: f.priority, due_date: f.due_date || null });
+      if (t.kind === 'maintenance') Object.assign(body, { interval_days: f.interval_days, due_date: f.due_date });
+      if (t.kind === 'hub') Object.assign(body, { notes: f.notes, category: f.category, due_date: f.due_date || null, due_time: f.due_time || null, requires_approval: !!f.requires_approval });
+      await api.put(`/my-tasks/${t.kind}/${t.id}`, body);
+      onSaved();
+    } catch (e) { setErr(e.response?.data?.error || 'שגיאה בשמירה'); setBusy(false); }
+  }
+
+  const inp = 'w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-violet-400';
+  const lbl = 'block text-xs font-bold text-slate-600';
+  if (!f) return <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500" dir="rtl">{err || 'טוען…'}</div>;
+  const single = t.kind === 'hub';   // a hub task has one holder
+  return (
+    <div className="mt-2 rounded-xl border border-violet-200 bg-violet-50/50 p-3 space-y-2.5" dir="rtl">
+      <label className={lbl}>{t.kind === 'maintenance' ? 'שם התחזוקה' : 'מה צריך לעשות'}
+        <input value={f.title || ''} onChange={e => set('title', e.target.value)} className={`${inp} mt-1 font-normal`} />
+      </label>
+      {t.kind === 'op' && (
+        <label className={lbl}>תיאור
+          <textarea value={f.description || ''} onChange={e => set('description', e.target.value)} rows={2} className={`${inp} mt-1 font-normal`} />
+        </label>
+      )}
+      {t.kind === 'hub' && (
+        <label className={lbl}>פרטים
+          <textarea value={f.notes || ''} onChange={e => set('notes', e.target.value)} rows={2} className={`${inp} mt-1 font-normal`} />
+        </label>
+      )}
+      {t.kind === 'lead' ? (
+        <label className={lbl}>מועד
+          <input type="datetime-local" value={f.due_local} onChange={e => set('due_local', e.target.value)} className={`${inp} mt-1 font-normal`} style={{ direction: 'ltr' }} />
+        </label>
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          <label className={`${lbl} ${t.kind === 'op' ? 'col-span-2' : ''}`}>{t.kind === 'maintenance' ? 'היעד הבא' : 'תאריך'}
+            <input type="date" value={f.due_date || ''} onChange={e => set('due_date', e.target.value)} className={`${inp} mt-1 font-normal`} style={{ direction: 'ltr' }} />
+          </label>
+          {t.kind === 'hub' && (
+            <label className={lbl}>שעה
+              <input type="time" value={f.due_time || ''} onChange={e => set('due_time', e.target.value)} className={`${inp} mt-1 font-normal`} style={{ direction: 'ltr' }} />
+            </label>
+          )}
+          {t.kind === 'maintenance' && (
+            <label className={lbl}>כל כמה ימים
+              <input type="number" min="1" value={f.interval_days || ''} onChange={e => set('interval_days', e.target.value)} className={`${inp} mt-1 font-normal`} style={{ direction: 'ltr' }} />
+            </label>
+          )}
+        </div>
+      )}
+      {!f.is_private && (
+        <div className={lbl}>{single ? 'אצל מי' : 'אחראי'}
+          {single ? (
+            <select value={f.assignee_ids[0] || ''} onChange={e => set('assignee_ids', [e.target.value])} className={`${inp} mt-1 font-normal`}>
+              {users.map(u => <option key={u.id} value={String(u.id)}>{u.display_name || u.username}</option>)}
+            </select>
+          ) : (
+            <AssigneesSelect ids={f.assignee_ids} onChange={ids => set('assignee_ids', ids)} users={users} selectCls={`${inp} font-normal`} className="mt-1"
+              emptyLabel="בחר אחראי" nameOf={u => u.display_name || u.username} />
+          )}
+        </div>
+      )}
+      {t.kind === 'lead' && (
+        <label className={lbl}>תזכורת
+          <select value={f.remind_via} onChange={e => set('remind_via', e.target.value)} className={`${inp} mt-1 font-normal`}>
+            <option value="whatsapp">בוואטסאפ</option>
+            <option value="app">במערכת בלבד</option>
+          </select>
+        </label>
+      )}
+      {t.kind === 'op' && (
+        <label className={lbl}>עדיפות
+          <select value={f.priority} onChange={e => set('priority', e.target.value)} className={`${inp} mt-1 font-normal`}>
+            {PRIORITY_OPTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+        </label>
+      )}
+      {t.kind === 'hub' && !f.is_private && !f.candidate_id && (
+        <label className={lbl}>תחום
+          <select value={f.category} onChange={e => set('category', e.target.value)} className={`${inp} mt-1 font-normal`}>
+            {HUB_CATS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+        </label>
+      )}
+      {t.kind === 'hub' && f.is_giver && !f.is_private && (
+        <label className="flex items-center gap-2 text-xs text-slate-700">
+          <input type="checkbox" checked={!!f.requires_approval} onChange={e => set('requires_approval', e.target.checked)} className="w-4 h-4" />
+          דורש אישור שלי כשמסמנים "בוצע" (כשהמשימה אצל מישהו אחר)
+        </label>
+      )}
+      {f.is_private && <p className="text-xs text-slate-500">🔒 משימה אישית: רק את/ה רואה אותה.</p>}
+      {err && <p className="text-xs text-red-600 font-bold">{err}</p>}
+      <div className="flex items-center gap-2 justify-end">
+        <button onClick={onClose} className="text-xs text-slate-500 px-3 py-2">ביטול</button>
+        <button onClick={save} disabled={busy} className="text-xs font-bold px-4 py-2 rounded-lg text-white bg-violet-700 disabled:opacity-40">שמור</button>
+      </div>
+    </div>
+  );
+}
+
 // A row. `showAssignee` for the "משימות שנתתי" list; `actions` false hides the buttons (closed items).
-export function TaskRow({ t, showAssignee, onChanged, onOpenLead }) {
+// `editable` adds the pencil (Phase 161: the overdue window).
+export function TaskRow({ t, showAssignee, onChanged, onOpenLead, editable }) {
   const navigate = useNavigate();
-  const [mode, setMode] = useState(null); // 'complete' | 'postpone' | 'cancel'
+  const [mode, setMode] = useState(null); // 'complete' | 'postpone' | 'cancel' | 'edit'
   const open = !t.done;
   return (
     <div className={`rounded-xl border px-3 py-2 ${t.overdue && open ? 'border-red-200 bg-red-50/40' : 'border-slate-200 bg-white'}`}>
@@ -118,10 +245,17 @@ export function TaskRow({ t, showAssignee, onChanged, onOpenLead }) {
               <button onClick={() => setMode(m => m === 'cancel' ? null : 'cancel')} title="לא רלוונטי"
                 className={`w-8 h-8 rounded-lg font-black text-sm ${mode === 'cancel' ? 'bg-slate-600 text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`}>🚫</button>
             )}
+            {editable && t.kind !== 'fault' && (
+              <button onClick={() => setMode(m => m === 'edit' ? null : 'edit')} title="עריכת המשימה" aria-label="עריכת המשימה"
+                className={`w-8 h-8 rounded-lg flex items-center justify-center ${mode === 'edit' ? 'bg-amber-500 text-white' : 'bg-amber-100 text-amber-800 hover:bg-amber-200'}`}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+              </button>
+            )}
           </div>
         )}
       </div>
-      {mode && <TaskActionBox t={t} mode={mode} onClose={() => setMode(null)} onDone={m => { setMode(null); onChanged?.(t, m); }} />}
+      {mode === 'edit' && <TaskEditBox t={t} onClose={() => setMode(null)} onSaved={() => { setMode(null); onChanged?.(t, 'edit'); }} />}
+      {mode && mode !== 'edit' && <TaskActionBox t={t} mode={mode} onClose={() => setMode(null)} onDone={m => { setMode(null); onChanged?.(t, m); }} />}
     </div>
   );
 }

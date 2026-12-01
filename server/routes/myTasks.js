@@ -148,6 +148,92 @@ function mayAct(user, item) {
   return isManager(user) || item.assigned_to === user.id || (item.extra_assignees || []).includes(user.id) || item.created_by === user.id;
 }
 
+// ---- the pencil (Phase 161): read and edit every field of one task -----------------------------
+// GET  /api/my-tasks/:kind/:id   → the fields of the edit form for that kind
+// PUT  /api/my-tasks/:kind/:id   → save them. Same permission as the other actions (assignee,
+// giver or a manager). Moving a date later counts as a postponement, like the דחייה button.
+const dayOk = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+const PRIORITIES = ['low', 'normal', 'high', 'urgent'];
+router.get('/:kind/:id', async (req, res, next) => {
+  const { kind, id } = req.params;
+  if (!/^\d+$/.test(id)) return next();
+  try {
+    if (kind === 'hub') { const r = await require('./taskHub').readHubForEdit(id, req.user); return res.status(r.status).json(r.body); }
+    const item = await loadItem(kind, id);
+    if (!item) return res.status(404).json({ error: 'לא נמצא' });
+    if (!mayAct(req.user, item)) return res.status(403).json({ error: 'Forbidden' });
+    const assignee_ids = [item.assigned_to, ...(item.extra_assignees || [])].filter(Boolean);
+    if (kind === 'lead') {
+      return res.json({ kind, id: item.id, title: item.title, lead_name: item.lead_name, due_at: item.due_at, remind_via: item.remind_via || 'app', assignee_ids, is_callback: item.kind === 'callback' });
+    }
+    const day = async (table, col) => (await pool.query(`SELECT to_char(${col}, 'YYYY-MM-DD') AS d FROM ${table} WHERE id = $1`, [id])).rows[0]?.d || '';
+    if (kind === 'op') {
+      return res.json({ kind, id: item.id, title: item.title, description: item.description || '', priority: item.priority || 'normal', due_date: await day('op_tasks', 'due_date'), assignee_ids });
+    }
+    return res.json({ kind, id: item.id, title: item.name, interval_days: item.interval_days, due_date: await day('op_maintenance', 'next_due'), assignee_ids });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/:kind/:id', async (req, res) => {
+  const { kind, id } = req.params; const b = req.body || {};
+  try {
+    if (kind === 'hub') { const r = await require('./taskHub').editHub(id, req.user, b); return res.status(r.status).json(r.body); }
+    const item = await loadItem(kind, id);
+    if (!item) return res.status(404).json({ error: 'לא נמצא' });
+    if (!mayAct(req.user, item)) return res.status(403).json({ error: 'Forbidden' });
+    const title = String(b.title || '').trim();
+    if (!title) return res.status(400).json({ error: 'צריך כותרת' });
+    const who = A.fromBody(b, 'assigned_to');
+    if (!who.primary) return res.status(400).json({ error: 'צריך לבחור אחראי' });
+    const extras = who.extras || [];
+    if (kind === 'lead') {
+      if (item.completed_at) return res.status(400).json({ error: 'המשימה כבר סגורה' });
+      const due = b.due_at ? new Date(b.due_at) : null;
+      if (due && isNaN(due.getTime())) return res.status(400).json({ error: 'מועד לא תקין' });
+      const oldMs = item.due_at ? new Date(item.due_at).getTime() : null, newMs = due ? due.getTime() : null;
+      const moved = oldMs !== newMs, later = oldMs != null && newMs != null && newMs > oldMs;
+      await pool.query(
+        `UPDATE tasks SET title = $2, due_at = $3, assigned_to = $4, extra_assignees = $5::int[], remind_via = $6,
+                remind_sent_at = CASE WHEN $7::boolean THEN NULL ELSE remind_sent_at END,
+                nudge_level = CASE WHEN $7::boolean THEN 0 ELSE nudge_level END,
+                nudge_sent_at = CASE WHEN $7::boolean THEN NULL ELSE nudge_sent_at END,
+                postpone_count = COALESCE(postpone_count, 0) + $8
+         WHERE id = $1`,
+        [id, title, due, who.primary, extras, b.remind_via === 'app' ? 'app' : 'whatsapp', moved, later ? 1 : 0]);
+      if (later) {
+        await pool.query(
+          `INSERT INTO lead_interactions (lead_id, type, direction, body, created_by) VALUES ($1, 'note', 'outbound', $2, $3)`,
+          [item.lead_id, `⏭ משימה נדחתה: ${title} → ${due.toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' })}`, req.user.id]);
+      }
+    } else if (kind === 'op') {
+      if (item.status === 'done') return res.status(400).json({ error: 'המשימה כבר סגורה' });
+      const due = dayOk(b.due_date) ? b.due_date : null;
+      const old = (await pool.query(`SELECT to_char(due_date, 'YYYY-MM-DD') AS d FROM op_tasks WHERE id = $1`, [id])).rows[0]?.d || null;
+      const moved = old !== due, later = !!old && !!due && due > old;
+      await pool.query(
+        `UPDATE op_tasks SET title = $2, description = $3, priority = $4, due_date = $5, assigned_to = $6, extra_assignees = $7::int[],
+                nudge_level = CASE WHEN $8::boolean THEN 0 ELSE nudge_level END,
+                nudge_sent_at = CASE WHEN $8::boolean THEN NULL ELSE nudge_sent_at END,
+                postpone_count = COALESCE(postpone_count, 0) + $9
+         WHERE id = $1`,
+        [id, title, String(b.description || '').trim() || null, PRIORITIES.includes(b.priority) ? b.priority : (item.priority || 'normal'), due, who.primary, extras, moved, later ? 1 : 0]);
+    } else if (kind === 'maintenance') {
+      const interval = parseInt(b.interval_days, 10);
+      if (!dayOk(b.due_date)) return res.status(400).json({ error: 'צריך תאריך יעד' });
+      await pool.query(
+        `UPDATE op_maintenance SET name = $2, interval_days = $3, next_due = $4, assignee_id = $5, extra_assignees = $6::int[] WHERE id = $1`,
+        [id, title, interval > 0 ? interval : item.interval_days, b.due_date, who.primary, extras]);
+    } else {
+      return res.status(400).json({ error: 'סוג משימה לא מוכר' });
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // POST /api/my-tasks/:kind/:id/complete  { result }
 router.post('/:kind/:id/complete', async (req, res) => {
   const { kind, id } = req.params; const result = (req.body.result || '').trim() || null;

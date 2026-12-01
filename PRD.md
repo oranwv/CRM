@@ -2006,6 +2006,29 @@ Verified: real routes on a local Postgres (permissions, assignee rule, list flag
 candidate deletion); card, marker and overdue window in headless Chromium. Not run against
 production.
 
+### Phase 161 — Pencil in the overdue-tasks window: edit every field of a task ✅ Built 2026-12-01 (1.59.0) — not tried on production data
+Oran: the tasks that pop up at the top should also have a pencil button that lets him edit all the task's
+parameters. Read as the "משימות באיחור" window (`OverdueTasksModal`, opened by itself and from the red
+header badge).
+- **Server** (`routes/myTasks.js`): `GET /api/my-tasks/:kind/:id` returns the edit form's fields and
+  `PUT /api/my-tasks/:kind/:id` saves them — kinds `lead | op | maintenance | hub` (hub goes to
+  `taskHub.readHubForEdit / editHub`). Same permission as the other actions (assignee, giver, manager; a
+  personal hub task only its owner).
+  - lead: title, due_at, assignee_ids, remind_via. op: title, description, priority, due_date, assignee_ids.
+    maintenance: name, interval_days, next_due, assignee_ids. hub: title, notes, category, due_date,
+    due_time, holder, requires_approval (the giver only).
+  - A changed date re-arms the reminder / nudge. A date moved **later** adds 1 to `postpone_count` (and, on a
+    lead task, the ⏭ timeline note) — so the pencil is not a way around the postponement count. An edit that
+    does not move the date later counts nothing.
+  - A hub task handed to someone else by the edit → WhatsApp to the new holder. A personal task stays its
+    owner's and `personal`.
+- **Client**: `TaskEditBox` + an `editable` prop on `TaskRow` (`components/TaskItems.jsx`); only
+  `OverdueTasksModal` passes it — הפעילות שלי and the other users of `TaskRow` are unchanged. After a save
+  the window reloads; a task that is no longer late leaves it.
+- **Tested**: client build; GET/PUT for the four kinds against pglite (permissions, extras, re-arm,
+  postponement count, private task). Not on production data.
+- Not done (offer to Oran): the same pencil on the cards of ניהול משימות and in הפעילות שלי.
+
 ### Phase 159 — Hub tasks: an hour + reminder; tasks by voice through the AI assistant ✅ Built 2026-12-01 (1.57.0) — assistant flow not run against the real model
 Oran (screenshot of the "משימה חדשה" window): no way to set an hour. And: add tasks by a voice message to
 the AI assistant, taking the idea from wiwi-personal-assistant — for now through the in-app assistant,

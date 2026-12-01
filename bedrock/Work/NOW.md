@@ -6,6 +6,11 @@ updated: 2026-12-01
 
 # Now
 
+## 2026-12-01 — Phase 161 (1.59.0): pencil in the overdue-tasks window
+
+- `TaskRow editable` + `TaskEditBox`; `GET/PUT /api/my-tasks/:kind/:id` for lead / op / maintenance / hub. Moving a date later through the pencil counts as a postponement (my call — told Oran).
+- His sentence was "משימות שקופצות במצבה למעלה" — read as the overdue window; confirm with him. Offered the same pencil in ניהול משימות and הפעילות שלי.
+
 ## 2026-12-01 — Phase 160 (1.58.0): meeting recordings, stage 1 (server + browser recorder)
 
 - Record a whole meeting from the lead card / production screen: 4-minute parts uploaded as they are ready, transcribed on arrival, joined and summarised at the end (dates, guests, prices, special offers, promised…), timeline entry, production transcript into the brief's meeting notes, per-field "עדכן בכרטיס". Details: PRD Phase 160.

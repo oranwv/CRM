@@ -453,6 +453,56 @@ router.put('/team/manager', async (req, res) => {
 router.HUB_TASK_SQL = HUB_TASK_SQL;
 router.createHubTask = createHubTask;
 
+// Phase 161 — the pencil: read and edit every field of a hub task. Used through
+// GET / PUT /api/my-tasks/hub/:id (routes/myTasks.js), which serves all task kinds.
+router.readHubForEdit = async function readHubForEdit(id, user) {
+  const t = await loadHub(id, user);
+  if (!t) return { status: 404, body: { error: 'לא נמצא' } };
+  if (!mayActHub(user, t)) return { status: 403, body: { error: 'Forbidden' } };
+  const day = t.due_date ? (await pool.query(`SELECT to_char(due_date, 'YYYY-MM-DD') AS d, to_char(due_time, 'HH24:MI') AS tm FROM hub_tasks WHERE id = $1`, [t.id])).rows[0] : {};
+  return { status: 200, body: {
+    kind: 'hub', id: t.id, title: t.title, notes: t.notes || '', category: t.category, is_private: t.is_private,
+    candidate_id: t.candidate_id || null, assignee_ids: [t.assigned_to], due_date: day.d || '', due_time: day.tm || '',
+    requires_approval: t.requires_approval, is_giver: t.created_by === user.id,
+  } };
+};
+router.editHub = async function editHub(id, user, b) {
+  const t = await loadHub(id, user);
+  if (!t) return { status: 404, body: { error: 'לא נמצא' } };
+  if (!mayActHub(user, t)) return { status: 403, body: { error: 'Forbidden' } };
+  if (t.status !== 'open') return { status: 400, body: { error: 'המשימה כבר לא פתוחה' } };
+  const title = String(b.title || '').trim();
+  if (!title) return { status: 400, body: { error: 'צריך לכתוב מה המשימה' } };
+  const dueTime = timeOk(b.due_time) ? b.due_time : null;
+  const due = dayOk(b.due_date) ? b.due_date : (dueTime ? israelToday() : null);
+  let assignee = t.assigned_to;
+  const asked = Number(Array.isArray(b.assignee_ids) ? b.assignee_ids[0] : b.assigned_to) || 0;
+  if (!t.is_private && asked && asked !== t.assigned_to) {
+    const { rows: [u] } = await pool.query('SELECT id, role, roles FROM users WHERE id = $1 AND NOT COALESCE(blocked, false)', [asked]);
+    if (!u) return { status: 400, body: { error: 'המשתמש לא נמצא' } };
+    if (t.candidate_id && !isManagerRole(u)) return { status: 400, body: { error: 'משימה על מועמד אפשר לתת רק למנהל' } };
+    assignee = asked;
+  }
+  const category = t.is_private ? 'personal' : (HUB_CATEGORIES.includes(b.category) ? b.category : t.category);
+  // only the giver decides whether the task needs his approval, and only when someone else holds it
+  const approval = t.is_private || assignee === t.created_by ? false
+    : (user.id === t.created_by && typeof b.requires_approval === 'boolean' ? b.requires_approval : t.requires_approval);
+  const old = (await pool.query(`SELECT to_char(due_date, 'YYYY-MM-DD') AS d, to_char(due_time, 'HH24:MI') AS tm FROM hub_tasks WHERE id = $1`, [t.id])).rows[0];
+  const moved = (old.d || '') !== (due || '') || (old.tm || '') !== (dueTime || '');
+  // moving the date later is a postponement, whichever button did it — the count stays honest
+  const later = !!old.d && !!due && `${due} ${dueTime || '00:00'}` > `${old.d} ${old.tm || '00:00'}`;
+  await pool.query(
+    `UPDATE hub_tasks SET title = $2, notes = $3, category = $4, assigned_to = $5, due_date = $6, due_time = $7::time,
+            requires_approval = $8, remind_sent_at = CASE WHEN $9::boolean THEN NULL ELSE remind_sent_at END,
+            postpone_count = COALESCE(postpone_count, 0) + $10
+     WHERE id = $1`,
+    [t.id, title, String(b.notes || '').trim() || null, category, assignee, due, dueTime, approval, moved, later ? 1 : 0]);
+  if (assignee !== t.assigned_to && assignee !== user.id) {
+    notify(assignee, `📝 משימה עברה אליך מאת ${nameOf(user)}: "${title}"${due ? ` — עד ${fmtDay(due)}${dueTime ? ` ${dueTime}` : ''}` : ''}\n${baseUrl()}/task-hub`);
+  }
+  return { status: 200, body: { ok: true } };
+};
+
 // Phase 159 — WhatsApp to the assignee when the hour of a hub task arrives (run every minute from
 // index.js). The UPDATE claims the row, so two server instances never send twice.
 router.remindDue = async function remindDueHubTasks() {
