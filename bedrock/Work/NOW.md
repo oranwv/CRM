@@ -6,6 +6,10 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-02 — Phase 165 (1.60.3): contract assistant wrote the balance on the wrong VAT basis
+
+- Outline now gives every amount before / including VAT (`amountFacts`); `checkAmounts` verifies drafted amounts, one retry, then a warning note on the proposal.
+
 ## 2026-12-02 — Phase 164 (1.60.2): contract 5.1 date shown twice
 
 - `textHasDate` skips the automatic date after 5.1 when the clause text already states it (preview, signing page, PDF); assistant outline tells how to word 5.1.

@@ -164,3 +164,4 @@
 {"ts": "2026-12-01T09:50:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.60.0: edit pencil on every open task \u2014 task hub cards, \u05d4\u05e4\u05e2\u05d9\u05dc\u05d5\u05ea \u05e9\u05dc\u05d9, candidate tasks (Phase 162)"}
 {"ts": "2026-12-01T10:45:00Z", "type": "fix", "tool": "cowork", "slug": "CRM", "summary": "1.60.1 (Phase 163): PDFs on phones are drawn inside the app with pdf.js instead of Google's docs viewer iframe (Android showed a blank viewer and a 'download viewer' prompt)"}
 {"ts": "2026-12-02T10:30:00Z", "type": "fix", "tool": "cowork", "slug": "CRM", "summary": "1.60.2: contract clause 5.1 no longer shows the cancellation date twice when the clause text already states it (Phase 164)"}
+{"ts": "2026-12-02T11:00:00Z", "type": "fix", "tool": "cowork", "slug": "CRM", "summary": "1.60.3: contract assistant gets every amount on both VAT bases and its drafted amounts are checked against the contract (Phase 165)"}

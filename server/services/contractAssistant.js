@@ -199,7 +199,14 @@ function buildOutline(contract) {
       : `row ${i}: "${r.label}"${r.desc ? ` (${r.desc})` : ''} — qty ${r.qty}, price ${r.price}`));
   }
   L.push('');
-  if (!isCustom) L.push(`== COMPUTED (read only) == subtotal before VAT ${money(calculated.subtotal)}, VAT ${money(calculated.vat)}, total ${money(calculated.total)}, deposit ${money(calculated.depositAmount)} before VAT / ${money(calculated.depositAmountVat)} incl. VAT, balance ${money(calculated.remainingBalance)}`);
+  if (!isCustom) {
+    // Every amount with BOTH bases spelled out — an unlabelled "balance" was once taken as before VAT (Phase 165)
+    const a = amountFacts(contract);
+    L.push('== COMPUTED (read only — the only amounts you may write; each is given before VAT and including VAT) ==');
+    L.push(`total price: ${money(a.subtotal)} before VAT = ${money(a.total)} including VAT (VAT 18%: ${money(a.vat)})`);
+    L.push(`deposit (${fields.depositPercent}%): ${money(a.deposit)} before VAT = ${money(a.depositVat)} including VAT`);
+    L.push(`balance after the deposit: ${money(a.balanceNet)} before VAT = ${money(a.balance)} including VAT`);
+  }
   L.push('');
   L.push('== DOCUMENT (in order) ==');
   ['title', 'whereas1', 'whereas2', 'therefore', 'preamble'].forEach(scalar);
@@ -251,7 +258,7 @@ Operations (JSON objects in proposal.ops):
 - {"op":"set_field","field":"<name>","value":"..."} — change a field. Dates are YYYY-MM-DD, times HH:MM, numbers are plain digits.
 - {"op":"set_row","row":<n>,"qty":<number>,"price":<number>,"label":"...","desc":"..."} — change a cost row (regular contract only; include only the properties that change; price is before VAT).
 
-Numbers: amounts shown in {braces} are computed from the fields and rows — change them by changing the field/row, never by writing a number into a text. If a new clause needs an amount (e.g. a second payment), compute it from the COMPUTED values and write it in the clause text. Do not write clause numbers ("5.5") inside the text of list items in sections 3, 5 and 6 — the document numbers them itself.
+Numbers: amounts shown in {braces} are computed from the fields and rows — change them by changing the field/row, never by writing a number into a text. When a clause states an amount, copy it from the COMPUTED block exactly, with its basis: the figure given "before VAT" is written with "לפני מע\"מ", the figure given "including VAT" with "כולל מע\"מ". Never label an including-VAT figure as before VAT, and never add VAT to a figure that already includes it. The balance after the deposit is the line "balance after the deposit" — do not recompute it. Only when a clause needs an amount that is not in COMPUTED (e.g. half of the balance as a second payment) derive it from those figures, keep the same basis, and say in "reply" how you got it. Do not write clause numbers ("5.5") inside the text of list items in sections 3, 5 and 6 — the document numbers them itself.
 In a regular contract the minimum number of guests is the field "guests" and usually also the qty of the per-guest cost row; when the user changes the number of guests and both hold the same number, change both.
 
 Drafting quality — you write like an experienced Israeli commercial-contracts lawyer, not like a chat summary:
@@ -414,6 +421,49 @@ function overrideNote(ops, texts = {}) {
   return notes;
 }
 
+// ── Amounts (Phase 165) ──────────────────────────────────────────────────────────────────────
+// The contract's own amounts on both VAT bases. The balance before VAT is not stored: it is the
+// subtotal less the deposit (both before VAT).
+function amountFacts(contract) {
+  const c = (contract && contract.calculated) || {};
+  const n = (v) => Math.round(Number(v) || 0);
+  const subtotal = n(c.subtotal), total = n(c.total), deposit = n(c.depositAmount), depositVat = n(c.depositAmountVat);
+  const balance = c.remainingBalance != null ? n(c.remainingBalance) : total - depositVat;
+  return { subtotal, vat: n(c.vat), total, deposit, depositVat, balance, balanceNet: subtotal - deposit };
+}
+// Amounts written in a text: [{ n, claims: 'net' | 'gross' | null }] — dates and small numbers are skipped.
+function amountsIn(text) {
+  const t = String(text || '').replace(/\d{1,2}[./]\d{1,2}[./]\d{2,4}/g, ' ');
+  const out = [];
+  const re = /(\d{1,3}(?:,\d{3})+|\d{4,})(?!\d)/g;
+  let m;
+  while ((m = re.exec(t))) {
+    const n = Number(m[1].replace(/,/g, ''));
+    if (!Number.isFinite(n) || n < 1000) continue;
+    const after = t.slice(m.index + m[1].length, m.index + m[1].length + 30);
+    const claims = /^[^\d]*?(לפני מע|לא כולל מע|ללא מע|בתוספת מע|before VAT|excl)/i.test(after) ? 'net'
+      : /^[^\d]*?(כולל מע|incl)/i.test(after) ? 'gross' : null;
+    out.push({ n, claims });
+  }
+  return out;
+}
+// Problems in the amounts of a drafted proposal: a contract amount written with the wrong VAT
+// basis ("wrong"), or an amount that appears nowhere in the contract or the conversation ("unknown").
+function checkAmounts(texts, contract, userText) {
+  const a = amountFacts(contract);
+  const net = new Set([a.subtotal, a.deposit, a.balanceNet].filter(x => x >= 1000));
+  const gross = new Set([a.total, a.depositVat, a.balance].filter(x => x >= 1000));
+  const known = new Set([...net, ...gross, a.vat]);
+  for (const x of amountsIn(JSON.stringify([contract.fields || {}, contract.rows || [], contract.texts || {}]) + ' ' + (userText || ''))) known.add(x.n);
+  const wrong = [], unknown = [];
+  for (const t of texts) for (const x of amountsIn(t)) {
+    if (x.claims === 'net' && gross.has(x.n) && !net.has(x.n)) wrong.push(`${x.n.toLocaleString('en-US')} is an including-VAT figure but was written as before VAT`);
+    else if (x.claims === 'gross' && net.has(x.n) && !gross.has(x.n)) wrong.push(`${x.n.toLocaleString('en-US')} is a before-VAT figure but was written as including VAT`);
+    else if (!known.has(x.n)) unknown.push(x.n);
+  }
+  return { wrong, unknown: [...new Set(unknown)] };
+}
+
 // messages: [{ role: 'user'|'assistant', content }], pending: ops[] | null
 const norm = (t) => String(t || '').replace(/[\s"'״׳.,:;\-–—()]/g, '');
 // Word-level similarity (0..1) — catches "another version" that is the same sentence again.
@@ -465,6 +515,20 @@ async function runContractAssistant({ contract, messages, pending, recentTexts, 
     if (newTexts(again).length) out = again;
   }
 
+  // Amounts in the draft are checked against the contract's own figures; one retry with the exact numbers.
+  let amountNote = '';
+  if (!isOffer && contract.offerType !== 'custom' && out.apply_pending !== true && newTexts(out).length) {
+    const userText = history.filter(m => m.role === 'user').map(m => m.content).join('\n');
+    let chk = checkAmounts(newTexts(out), contract, userText);
+    if (chk.wrong.length || chk.unknown.length) {
+      const a = amountFacts(contract); const f = (n) => n.toLocaleString('en-US');
+      const again = await ask(`The amounts in your draft do not match the contract. ${chk.wrong.join('; ')}${chk.wrong.length && chk.unknown.length ? '; ' : ''}${chk.unknown.length ? `these figures appear nowhere in the contract or in what the user wrote: ${chk.unknown.map(f).join(', ')}` : ''}. The exact figures are: total ${f(a.subtotal)} before VAT = ${f(a.total)} including VAT; deposit ${f(a.deposit)} before VAT = ${f(a.depositVat)} including VAT; balance after the deposit ${f(a.balanceNet)} before VAT = ${f(a.balance)} including VAT. Write the same proposal again with correct amounts and the correct basis next to each. Keep a figure that is not one of these only if the user asked for it or it is derived from them, and then explain in "reply" how it was derived.`, 0.1);
+      if (newTexts(again).length) { out = again; chk = checkAmounts(newTexts(out), contract, userText); }
+      if (chk.wrong.length) amountNote = 'שים לב: נראה שסכום בנוסח רשום עם בסיס מע"מ לא נכון. בדוק את הסכומים לפני האישור.';
+      else if (chk.unknown.length) amountNote = `הסכומים ${chk.unknown.map(f).join(', ')} לא מופיעים בחוזה, העוזר חישב אותם. כדאי לבדוק אותם לפני האישור.`;
+    }
+  }
+
   let reply = isStr(out.reply) ? out.reply.trim() : '';
   const applyPending = out.apply_pending === true && !!(pending && pending.length);
   let proposal = null;
@@ -485,11 +549,11 @@ async function runContractAssistant({ contract, messages, pending, recentTexts, 
       reply = `לא הצלחתי להכין את השינוי (${errors[0]}). נסה לנסח את הבקשה שוב, או לציין את מספר הסעיף.`;
     } else {
       const ops = ok.map(r => r.op);
-      proposal = { ops, items: ok.map(r => r.display), notes: isOffer ? [] : overrideNote(ops, contract.texts) };
+      proposal = { ops, items: ok.map(r => r.display), notes: isOffer ? [] : [...overrideNote(ops, contract.texts), ...(amountNote ? [amountNote] : [])] };
     }
   }
   if (!reply) reply = proposal ? 'הכנתי את השינוי. לאשר?' : applyPending ? 'מבצע.' : 'לא הבנתי את הבקשה, אפשר לנסח שוב?';
   return { reply, proposal, apply_pending: applyPending };
 }
 
-module.exports = { runContractAssistant, buildOutline, checkOp, LISTS, FIELDS, MODEL };
+module.exports = { runContractAssistant, buildOutline, checkOp, amountFacts, amountsIn, checkAmounts, LISTS, FIELDS, MODEL };

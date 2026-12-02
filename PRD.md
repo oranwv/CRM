@@ -2041,6 +2041,22 @@ the automatic one then appears again next to the old one, which makes the mismat
 Verified: the helper on the reported sentence and formats; the server PDF HTML. The preview and
 the signing page were built, not opened.
 
+### Phase 165 — Contract assistant: amounts on the right VAT basis ✅ Fixed 2026-12-02 (1.60.3)
+Oran (screenshot): package 46,000 before VAT (54,280 incl.), deposit 20% — the assistant wrote
+the balance as "43,424 ש"ח לפני מע"מ (50,944 ש"ח כולל מע"מ)". 43,424 is the balance INCLUDING
+VAT (54,280 − 10,856); before VAT it is 36,800. Cause: the outline's COMPUTED line gave
+"balance 43,424" with no basis next to it, so the model took it as before VAT and added VAT again.
+- `amountFacts` + the outline: total, deposit and balance are each given "before VAT = including
+  VAT" (the balance before VAT = subtotal − deposit). The prompt says to copy them with their
+  basis and never recompute.
+- `checkAmounts`: every amount (≥ 1,000, dates skipped) in a drafted clause is compared with
+  the contract's figures. A contract figure written with the wrong basis, or a figure that
+  appears nowhere in the contract or in what the user wrote, triggers one retry that states the
+  exact figures; if a problem remains the proposal carries a warning note before approval.
+  Contracts only (not price offers, not custom agreements).
+Verified with a stubbed model on the reported numbers (caught, retried, corrected; warning when
+still wrong; clean drafts need no extra call). Not run against the real model.
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"
