@@ -6,24 +6,27 @@ updated: 2026-12-02
 
 # Now
 
-## 2026-12-02 — Phase 173 (1.66.0, branch `employees-ready`): onboarding sent to the employee's user
+## 2026-12-02 — Phase 174 (1.66.0, branch `employees-ready`): onboarding sent to the employee's user
 
 - Oran: the onboarding is only for employees who have a user. "שלח קליטה לעובד" ties the file to a user (optional WhatsApp, text shown first); that user sees "קליטה להשלים" in the header badge row and fills five steps at `/my-onboarding` (details + id photo, form 101 answers + signature, pension, read & sign the contract, consents). Signed contract is frozen as a snapshot. Manager: "תיק עובד" + approve → active.
 - Verified on pg-mem end to end (send → five steps → waiting_approval → approve; other users see nothing), client build, eslint. Not seen in a browser; storage and WhatsApp were mocked.
 - Three commits now wait on `employees-ready` (1.64.0, 1.65.0, 1.66.0). Push is blocked from this session.
 - Next: print the 101 answers onto the official form and "שלח לרואה החשבון" (needs תיק ניכויים); then "סיום העסקה".
 
-## 2026-12-02 — Phase 172 (1.65.0, branch `employees-ready`): the employment contract
+## 2026-12-02 — Phase 173 (1.65.0, branch `employees-ready`): the employment contract
 
-- "הצג חוזה" on every employee card: `services/employmentContract.js` builds a personal employment agreement from the terms (hourly / monthly / global with a separate overtime component; commissions appendix; optional non-solicitation). Every "by law" names the law or order and the entitlement (Oran's rule). Assumes the event-halls extension order applies. Details and the lawyer's list: PRD Phase 172.
+- "הצג חוזה" on every employee card: `services/employmentContract.js` builds a personal employment agreement from the terms (hourly / monthly / global with a separate overtime component; commissions appendix; optional non-solicitation). Every "by law" names the law or order and the entitlement (Oran's rule). Assumes the event-halls extension order applies. Details and the lawyer's list: PRD Phase 173.
 - Two commits wait on `employees-ready` (1.64.0, 1.65.0), not on GitHub: push is blocked from this session and Oran's own push did not arrive (checked with ls-remote).
 - Next (his 19:11 message): sending the onboarding to the employee and form 101 filled inside the system for his accountant — he attached the official 101 PDF.
 
-## 2026-12-02 — Phase 171 (1.64.0, branch `employees-ready`): עובדים, stage 1
+## 2026-12-02 — Phase 172 (1.64.0, branch `employees-ready`): עובדים, stage 1
 
-- New mode "עובדים" (managers): "החל תהליך קליטה לעובד חדש" → terms form → a card per employee with status and the five onboarding steps. Table `employees`, `routes/employees.js`, `pages/EmployeesPage.jsx`. Oran's decisions (no tips, travel in the payslip, he opens the onboarding himself): PRD Phase 171.
+- New mode "עובדים" (managers): "החל תהליך קליטה לעובד חדש" → terms form → a card per employee with status and the five onboarding steps. Table `employees`, `routes/employees.js`, `pages/EmployeesPage.jsx`. Oran's decisions (no tips, travel in the payslip, he opens the onboarding himself): PRD Phase 172.
 - Committed on `employees-ready` (= origin/main + this phase). Oran said to push; push is blocked from this session (device shell and repo attach both refused), so it waits for a push from his terminal or a session that can push.
 - Next stages, in his order: the employee's phone flow (details, 101, pension, contract signing, consents) → contract template with the assistant → approval → סיום העסקה. Open: a labour lawyer for the fixed clauses; ask his accountant whether a filled-and-signed official 101 PDF is accepted.
+## 2026-12-02 — Phase 171 (1.63.1): leads list — "התקבל ב" sorts by date only
+
+- `dateOnlySort` in `LeadsPage.jsx`; other columns and the default order still put urgent/hot first.
 
 ## 2026-12-02 — Phase 170 (1.63.0): location is the manager's choice (pushed, deploying)
 

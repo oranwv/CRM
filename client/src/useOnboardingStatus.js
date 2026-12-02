@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from './api';
 
-// Phase 173 — does the logged-in user have an employee onboarding to finish? Drives the
+// Phase 174 — does the logged-in user have an employee onboarding to finish? Drives the
 // "קליטה להשלים" button at the top of the system. Re-checked when the onboarding page saves a step.
 export default function useOnboardingStatus(enabled = true) {
   const [st, setSt] = useState({ open: false });

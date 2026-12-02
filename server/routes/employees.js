@@ -1,4 +1,4 @@
-// Phase 171 — עובדים: the employee file, starting with the onboarding the manager opens.
+// Phase 172 — עובדים: the employee file, starting with the onboarding the manager opens.
 //
 // Oran: employees change often, there is no written contract, hours and days off are not recorded,
 // and when someone leaves and claims more than he is owed there is nothing to answer with. This
@@ -60,7 +60,7 @@ const SCHEMA_SQL = `
     updated_at TIMESTAMPTZ DEFAULT NOW()
   );
   CREATE INDEX IF NOT EXISTS employees_status ON employees (status);
-  -- Phase 172: columns for the contract, for a table created by 1.64.0
+  -- Phase 173: columns for the contract, for a table created by 1.64.0
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS job_description TEXT;
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS supervisor TEXT;
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS rest_day TEXT;
@@ -71,7 +71,7 @@ const SCHEMA_SQL = `
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2);
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS trial_months INT NOT NULL DEFAULT 3;
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS non_compete BOOLEAN NOT NULL DEFAULT FALSE;
-  -- Phase 173: what the employee fills in himself (his user is employees.user_id)
+  -- Phase 174: what the employee fills in himself (his user is employees.user_id)
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS personal JSONB;
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS form101 JSONB;
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS pension JSONB;
@@ -123,7 +123,7 @@ function readTerms(body) {
     return { error: `השכר לשעה נמוך משכר המינימום (${MIN_HOURLY_WAGE.toFixed(2)} ₪)` };
   }
 
-  // Phase 172: what the contract needs beyond the basic terms
+  // Phase 173: what the contract needs beyond the basic terms
   const text = (k, max = 300) => clean(body[k]).slice(0, max) || null;
   const job_description = text('job_description', 600);
   const supervisor = text('supervisor', 120);
@@ -158,7 +158,7 @@ function readTerms(body) {
 }
 
 // The contract for this employee as it stands now: his terms + the id number and address he filled
-// in himself (Phase 173). Business id number: settings key biz_company_id.
+// in himself (Phase 174). Business id number: settings key biz_company_id.
 async function contractFor(e) {
   let companyId = '';
   try {
@@ -186,7 +186,7 @@ function present(e) {
     global_hours: e.global_hours == null ? null : Number(e.global_hours),
     commission_rate: e.commission_rate == null ? null : Number(e.commission_rate),
     onboarding_token: undefined,
-    // Phase 173: the employee's answers hold his id number and bank account — the list never
+    // Phase 174: the employee's answers hold his id number and bank account — the list never
     // carries them; the manager opens them one employee at a time (GET /:id/file).
     personal: undefined, form101: undefined, pension: undefined, consents: undefined, contract_snapshot: undefined, files: undefined,
     steps_done: done,
@@ -259,7 +259,7 @@ router.get('/:id/contract', async (req, res) => {
   } catch (err) { console.error('[Employees] contract:', err.message); res.status(500).json({ error: 'בניית החוזה נכשלה' }); }
 });
 
-// ---- Phase 173: sending the onboarding to the employee's own user, his file, approval ----------
+// ---- Phase 174: sending the onboarding to the employee's own user, his file, approval ----------
 // The employee fills everything in while logged in with his user (Oran, 2.12.2026: "אני הולך לעשות
 // את זה לעובדים עם משתמש"), so "sending" = tying the file to a user. From then on that user sees
 // "קליטה להשלים" at the top of the system until he finishes. The WhatsApp message is optional and

@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 
-// Phase 173 — finger signature (PNG data URL through onChange, '' when cleared). Same drawing as the
+// Phase 174 — finger signature (PNG data URL through onChange, '' when cleared). Same drawing as the
 // customer contract page (pages/SignaturePage.jsx), as a component of its own so that page is untouched.
 export default function SignaturePad({ onChange }) {
   const ref = useRef(null);

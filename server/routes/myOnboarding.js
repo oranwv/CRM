@@ -1,4 +1,4 @@
-// Phase 173 — the employee's own side of the onboarding ("קליטה להשלים").
+// Phase 174 — the employee's own side of the onboarding ("קליטה להשלים").
 //
 // Oran, 2.12.2026: the onboarding is for employees who have a user. So there is no public link and
 // no token: the manager ties the employee file to a user (routes/employees.js → POST /:id/send) and

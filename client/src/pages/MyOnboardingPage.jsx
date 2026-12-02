@@ -3,7 +3,7 @@ import api from '../api';
 import SignaturePad from '../components/SignaturePad';
 import { GENDER, MARITAL, HEALTH_FUNDS, INCOME, CREDITS, COORDINATION } from './employees/form101';
 
-// Phase 173 — "קליטה להשלים": what an employee sees, logged in with his own user, after a manager
+// Phase 174 — "קליטה להשלים": what an employee sees, logged in with his own user, after a manager
 // sent him an onboarding from the עובדים screen. Five steps on one page (the mock-up Oran approved
 // on 2.12.2026); each step is saved on its own, so he can stop and come back. See
 // server/routes/myOnboarding.js for what every step stores.

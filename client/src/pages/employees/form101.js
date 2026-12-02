@@ -1,4 +1,4 @@
-// Phase 173 — the wording of tax form 101 (0101/130, updated 11.2025), shared by the employee's
+// Phase 174 — the wording of tax form 101 (0101/130, updated 11.2025), shared by the employee's
 // form and by the manager's view of the answers. Keys are what is stored in employees.form101.
 export const GENDER  = { male: 'זכר', female: 'נקבה' };
 export const MARITAL = { single: 'רווק/ה', married: 'נשוי/אה', divorced: 'גרוש/ה', widowed: 'אלמן/ה', separated: 'פרוד/ה' };

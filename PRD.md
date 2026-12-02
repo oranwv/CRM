@@ -2087,7 +2087,7 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
-### Phase 173 — עובדים: the onboarding goes to the employee's own user (five steps, signing, approval) ✅ Built 2026-12-02 (1.66.0) — routes run on pg-mem end to end, client builds, eslint clean; not seen in a browser, not run on production Postgres / Supabase storage / Green API
+### Phase 174 — עובדים: the onboarding goes to the employee's own user (five steps, signing, approval) ✅ Built 2026-12-02 (1.66.0) — routes run on pg-mem end to end, client builds, eslint clean; not seen in a browser, not run on production Postgres / Supabase storage / Green API
 Oran, 2.12.2026 19:21: "אני הולך לעשות את זה לעובדים עם משתמש" — the onboarding is for employees who have
 a user in the system. So there is no public link and no token: "sending" ties the employee file to a user,
 and that user fills everything in while logged in. He also asked that it "appears at the top" for him.
@@ -2105,7 +2105,7 @@ and that user fills everything in while logged in. He also asked that it "appear
   required). The last step moves the file to `waiting_approval`, after which it is read-only for him.
 - **What is frozen at signing:** `contract_snapshot` = the contract exactly as built at that moment (now
   with his id number and address from step 1) + `signed {at, user_id, name, ip, ua}`. The manager's
-  "הצג חוזה" shows the snapshot once it exists. Terms cannot be edited after signing (already so in 172).
+  "הצג חוזה" shows the snapshot once it exists. Terms cannot be edited after signing (already so in 173).
 - **Manager** (`EmployeesPage.jsx`): "שלח קליטה לעובד" (SendModal), "שליחת תזכורת", "תיק עובד" (FileModal:
   everything he filled in, signed links to the photos and signatures, the pension rule that applies) and
   "עברתי על הפרטים, אשר קליטה" → `POST /:id/approve` → `active`. The list never carries the personal
@@ -2122,7 +2122,7 @@ and that user fills everything in while logged in. He also asked that it "appear
   to send one step back for correction; the full text of a harassment policy (the step shows a short
   statement and "פונים למנהל/ת העסק"); "סיום העסקה". Tips stay out of the module.
 
-### Phase 172 — עובדים: the employment contract, built from the employee's terms ✅ Built 2026-12-02 (1.65.0) — routes run on pg-mem, client builds; not seen in a browser; wording is a draft no lawyer has reviewed
+### Phase 173 — עובדים: the employment contract, built from the employee's terms ✅ Built 2026-12-02 (1.65.0) — routes run on pg-mem, client builds; not seen in a browser; wording is a draft no lawyer has reviewed
 Oran asked for the contract "by a standard employment contract", to see commission clauses and a global
 contract with overtime, and gave a writing rule: wherever the text said "לפי החוק" it must name the law or
 the extension order and say what the employee gets. Then: "תכניס את הכל ותדחוף".
@@ -2151,7 +2151,7 @@ the extension order and say what the employee gets. Then: "תכניס את הכ�
   rule were written from memory, not checked against a source.
 - **Not built:** sending the onboarding to the employee, his signing page, form 101, approval, סיום העסקה.
 
-### Phase 171 — עובדים: employee files, stage 1 (the manager opens an onboarding) ✅ Built 2026-12-02 (1.64.0) — routes run on pg-mem, client builds; not seen in a browser, not run on production Postgres
+### Phase 172 — עובדים: employee files, stage 1 (the manager opens an onboarding) ✅ Built 2026-12-02 (1.64.0) — routes run on pg-mem, client builds; not seen in a browser, not run on production Postgres
 Oran's problem: employees change often, nobody signs a contract, hours / vacation / sick days are not
 recorded, and a worker who leaves can claim more than he is owed with nothing to answer him. The law puts
 the burden of proof on the employer who has no records (written terms within 30 days, hours register,
@@ -2200,6 +2200,14 @@ Oran, minutes after Phase 168: "אני לא רוצה שזה יהיה מחויי�
   simulated server answers (refused toggle without a venue, address pick, toggle on, two-step
   punch). NOT verified: the Nominatim search itself (not reachable from the build sandbox), the
   server against a database, and a real phone.
+
+### Phase 171 — Leads list: "התקבל ב" sorts by arrival date only ✅ Built 2026-12-02 (1.63.1)
+Owner: clicking "התקבל ב" should list the leads by the day they arrived, not urgent/hot first.
+`LeadsPage.jsx`: a `dateOnlySort` flag, set when the "התקבל ב" header is clicked, skips the
+priority-first comparison; first click = newest first, second = oldest first. Clicking another
+sortable header (פעילות אחרונה, תאריך אירוע) clears the flag — those, and the list as it opens,
+keep urgent → hot → the rest (unchanged; owner asked only about this column). Not persisted:
+re-entering the page starts with the default order. Verified in headless Chromium, phone + desktop.
 
 ### Phase 168 — נוכחות: clock screen redesign + punch only at the venue ✅ Built 2026-12-02 (1.61.0)
 Oran: "אני רוצה לשפר את הנראות של הכניסה יציאה… בהשראת הצבעים והלוגו שלנו… גם הפונטים משהו יפה יותר".

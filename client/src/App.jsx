@@ -177,7 +177,7 @@ function GlobalHeader() {
     }
   }, [location.search, isManager, navigate, location.pathname]);
 
-  const onboarding = useOnboardingStatus(!isPublic); // Phase 173: an employee with an onboarding to finish
+  const onboarding = useOnboardingStatus(!isPublic); // Phase 174: an employee with an onboarding to finish
   const hasBadges = onboarding.open || myCallbacks.length > 0 || overdueTasks > 0 || (isManager && pendingCount > 0) || (isProduction && unreadyCount > 0) || (isFinanceUser && paymentCount > 0);
 
   // Phones (< sm): when there are badges the bar is two rows (brand + mode on top, badges below)
@@ -201,7 +201,7 @@ function GlobalHeader() {
     else if (m === 'רווחים') navigate('/sales-performance');
     else if (m === 'מועמדים') navigate('/candidates');
     else if (m === 'נוכחות') navigate('/attendance'); // Phase 145
-    else if (m === 'עובדים') navigate('/employees'); // Phase 171
+    else if (m === 'עובדים') navigate('/employees'); // Phase 172
     else navigate('/');
   }
 
@@ -347,7 +347,7 @@ function GlobalHeader() {
               ...(isManager || userRoles.includes('sales') || userRoles.includes('sales_manager') ? ['רווחים'] : []),
               ...(isManager                        ? ['מועמדים']      : []),
               'נוכחות', // Phase 145/146: everyone — a manager gets the team screen, an employee his own hours
-              ...(isManager                        ? ['עובדים']       : []), // Phase 171: employee files — managers only
+              ...(isManager                        ? ['עובדים']       : []), // Phase 172: employee files — managers only
             ]).map(m => (
               <button
                 key={m}
@@ -479,7 +479,7 @@ function AppShellNav() {
   const isProfit       = mode === 'רווחים';
   const isCandidates   = mode === 'מועמדים';
   const isAttendance   = mode === 'נוכחות'; // Phase 145: נוכחות is also an entry in the top dropdown
-  const isEmployees    = mode === 'עובדים'; // Phase 171
+  const isEmployees    = mode === 'עובדים'; // Phase 172
 
   const tabs = isEmployees
     ? [{ path: '/employees', icon: '🪪', label: 'עובדים' }]
@@ -645,7 +645,7 @@ function isClockOnlyUser() {
 }
 function ClockOnlyRoutes() {
   const navigate = useNavigate();
-  const onboarding = useOnboardingStatus(); // Phase 173
+  const onboarding = useOnboardingStatus(); // Phase 174
   function logout() {
     localStorage.removeItem('crm_token'); localStorage.removeItem('crm_user'); localStorage.removeItem('crm_att');
     navigate('/login', { replace: true });

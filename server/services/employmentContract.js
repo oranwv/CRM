@@ -1,4 +1,4 @@
-// Phase 172 — the employment contract of an employee file, built from the terms the manager typed.
+// Phase 173 — the employment contract of an employee file, built from the terms the manager typed.
 //
 // Structure follows the usual Israeli personal employment agreement (recitals, personal agreement,
 // role, employee's declarations, term + trial, hours, pay, travel, attendance, pension + section 14,
@@ -173,7 +173,7 @@ function buildContract(employee, business = {}) {
   if (!e.rest_day) missing.push('יום המנוחה השבועי');
   if (e.pay_type !== 'hourly' && !e.work_days) missing.push('ימי העבודה');
   if (e.pay_type === 'monthly' && e.scope !== 'shifts' && !e.work_hours) missing.push('שעות העבודה');
-  // Phase 173: the employee fills these in himself in his onboarding (step 1)
+  // Phase 174: the employee fills these in himself in his onboarding (step 1)
   if (!e.id_number || !e.address) missing.push('תעודת זהות וכתובת של העובד (ימלא בעצמו בקליטה)');
 
   return {

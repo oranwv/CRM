@@ -3,7 +3,7 @@ import api from '../api';
 import { ContractText } from './MyOnboardingPage';
 import { GENDER, MARITAL, CREDITS, COORDINATION, incomeLabel } from './employees/form101';
 
-// Phase 171 — "עובדים" (admin / manager). Stage 1: the manager opens "תהליך קליטה לעובד חדש" and
+// Phase 172 — "עובדים" (admin / manager). Stage 1: the manager opens "תהליך קליטה לעובד חדש" and
 // fills in the employee's terms; each employee is a card with his status and the five onboarding
 // steps. The employee's own link, the contract, form 101 and "סיום העסקה" are later stages on the
 // same file (see server/routes/employees.js).
@@ -49,7 +49,7 @@ function TermsModal({ employee, minWage, onClose, onSaved }) {
     scope:      employee?.scope || 'shifts',
     over_18:    employee ? !!employee.over_18 : true,
     notes:      employee?.notes || '',
-    // Phase 172 — what the contract needs
+    // Phase 173 — what the contract needs
     job_description: employee?.job_description || '',
     supervisor:      employee?.supervisor || '',
     rest_day:        employee?.rest_day || '',
@@ -245,7 +245,7 @@ function ContractModal({ employee, onClose }) {
   );
 }
 
-// ---- Phase 173: "שלח קליטה" — tie the file to the employee's user; he fills it in logged in ----
+// ---- Phase 174: "שלח קליטה" — tie the file to the employee's user; he fills it in logged in ----
 function SendModal({ employee, onClose, onSent }) {
   const [opt, setOpt] = useState(null);
   const [userId, setUserId] = useState('');
@@ -298,7 +298,7 @@ function SendModal({ employee, onClose, onSent }) {
   );
 }
 
-// ---- Phase 173: the employee's file — what he filled in, for the manager who approves it --------
+// ---- Phase 174: the employee's file — what he filled in, for the manager who approves it --------
 const Row = ({ k, v }) => (v === undefined || v === null || v === '' ? null : (
   <div className="flex justify-between gap-3 text-sm py-1 border-b border-slate-100"><span className="text-slate-600 shrink-0">{k}</span><span className="text-slate-900 font-bold text-left break-words min-w-0">{v}</span></div>
 ));
