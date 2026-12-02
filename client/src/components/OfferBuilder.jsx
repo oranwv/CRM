@@ -27,13 +27,14 @@ export const CONTRACT_COPY = {
 // `cardStart` (contracts Phase 115, price offers Phase 117): before anything else the assistant asks whether to start from
 // what the lead card already holds (general details, calls, transcripts, WhatsApp). "כן" sends
 // `fromCard: true` and the server reads the card itself; "לא" shows the usual record / write screen.
-export default function OfferBuilder({ lead, template, language = 'he', onDone, onManual, endpoint = 'price-offer/build', copy = OFFER_COPY, cardStart = false, seed = null }) {
-  const [askCard, setAskCard] = useState(cardStart && !seed);
+export default function OfferBuilder({ lead, template, language = 'he', onDone, onManual, endpoint = 'price-offer/build', copy = OFFER_COPY, cardStart = false, seed = null, initialText = '' }) {
+  // `initialText` (Phase 168): the deal as the general assistant wrote it — waits in the first box
+  const [askCard, setAskCard] = useState(cardStart && !seed && !initialText);
   const [messages, setMessages] = useState([]); // { role: 'user'|'assistant'|'system', content, voice? }
   // `seed` (Phase 140) = { spec, label }: the details of an imported document. The conversation opens
   // from them — the assistant says what it took and asks only what to change.
   const [spec, setSpec]         = useState(seed ? seed.spec : null);
-  const [input, setInput]       = useState('');
+  const [input, setInput]       = useState(initialText || '');
   const [busy, setBusy]         = useState(false);
   const [viaVoice, setViaVoice] = useState(false); // the text in the input came from a recording
   const [quick, setQuick]       = useState([]);    // quick answers offered by the server for its last question

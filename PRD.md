@@ -2110,6 +2110,42 @@ Shown two mock-ups (dark / light, entry and exit each); he chose: "הכהה טו
   answers for entry, exit, too far, no position and venue-not-set (real fonts). NOT verified: the
   server change against a database, and the flow on a real phone.
 
+### Phase 169 — General assistant: actions on leads and cards ✅ Built 2026-12-02 (1.62.0)
+Oran: the general assistant should "be exposed to everything and be able to do everything" on
+leads and their cards — not security, not the settings screen. He approved all three proposed
+stages at once. Until now its actions were: task, hub task, note, fault, meeting, new lead.
+- `server/services/assistantActions.js`: nine `propose_*` tools. The model names things; the
+  server resolves them (lead access as in the other tools, employee / supplier / task / file by
+  name, with a question back when the name is ambiguous) and returns a card
+  `{ kind: 'api', title, lines, text?, warn?, calls: [{ method, path, body | form }] }`.
+  - `propose_lead_update` — stage (lost needs a reason; completed needs the full payment),
+    priority, assignee, customer and event details, notes, deposit / full payment (amount, date,
+    received). One PATCH `/api/leads/:id`.
+  - `propose_contact`, `propose_task_change` (complete / reschedule / edit + reassign; lead tasks
+    only), `propose_callback`, `propose_message` (WhatsApp or e-mail to the customer; the full
+    text is on the card), `propose_send_file` (a file of the lead, by WhatsApp),
+    `propose_supplier` (link + deal; the deal endpoint stays managers-only),
+    `propose_checklist`, `propose_open_document` (kind `open`: opens the offer / contract window
+    of the lead with the text waiting in the document's assistant — `sessionStorage`
+    `crm_open_doc`, `OfferBuilder` `initialText`).
+- Execution: `POST /api/chat/actions` `{ kind: 'api', calls }` → `runApiAction` calls the CRM's
+  own API on 127.0.0.1 with the confirming user's token. So an assistant action IS the screen's
+  action: same validation, side effects (stage log, calendar, payment signals) and permissions.
+  `ALLOWED` lists the only reachable paths (lead card, its tasks / contacts / suppliers /
+  checklist, callbacks, sending to the customer) and `LEAD_FIELDS` the only lead columns; users,
+  auth, admin, settings and DELETE are refused before any call is made.
+- Client: `ApiActionCard` in `AIChat.jsx` (lines, the message text, a warning on sends, אשר /
+  בטל); an open lead card reloads on `crm:lead-changed`.
+- Tools by role: lead actions for `LEAD_SET`; open document for `SALES_SET`; supplier for
+  suppliers / ops roles. Prompt: every action is a card; never message a customer or mark a
+  payment unless asked; what is out of reach.
+Not included: editing the event brief's content (it has its own assistant), sharing a draft for
+review from the chat (needs a draft — done in the document window), general (hub) task changes.
+Verified: 39 checks against a local PostgreSQL + a recording HTTP server (every card's calls,
+access rules, questions on ambiguity, the allowlist incl. traversal / users / settings / DELETE,
+token forwarding, multipart). NOT verified: the real endpoints end to end, the real model's use
+of the tools, the cards in a browser.
+
 ### Phase 167 — General assistant on GPT-6.2 Sol ✅ Built 2026-12-02 (1.60.5)
 Oran approved after seeing the numbers: `FEATURE_UPGRADES['assistant-chat'] = 'gpt-6.2-sol'`
 in `openaiClient.js` (same safety net as Phase 166: refused parameters adjusted, fallback to

@@ -22,6 +22,15 @@ const TOOL_LABELS = {
   get_event_brief:    'טוען בריף אירוע...',
   get_employee_activity: 'טוען פעילות עובדים...',
   propose_task:       'מכין הצעת משימה...',
+  propose_lead_update: 'מכין עדכון לכרטיס הליד...',
+  propose_contact:     'מכין איש קשר...',
+  propose_task_change: 'מאתר את המשימה...',
+  propose_callback:    'מכין שיחה חוזרת...',
+  propose_message:     'מנסח הודעה ללקוח...',
+  propose_send_file:   'מאתר את הקובץ...',
+  propose_supplier:    'מאתר את הספק...',
+  propose_checklist:   "בודק את הצ'ק ליסט...",
+  propose_open_document: 'מכין את המסמך...',
   propose_hub_task:   'מכין משימה...',
   propose_note:       'מכין הערה...',
   propose_fault:      'מכין דיווח תקלה...',
@@ -373,6 +382,75 @@ function HubTaskActionCard({ action }) {
 }
 
 // A proposal the assistant made (task / note / fault). Nothing exists until "אשר".
+// Phase 168 — a lead-card action proposed by the assistant (update the card, a task, a message to
+// the customer, a supplier deal…). The card shows exactly what will happen; "אשר" sends the prepared
+// calls back and the server runs them through the CRM's own API with this user's permissions.
+// kind 'open' only opens the offer / contract window of the lead, with the text waiting in its assistant.
+function ApiActionCard({ action, onDone }) {
+  const navigate = useNavigate();
+  const [state, setState] = useState(action.state || 'pending'); // pending | saving | done | cancelled | error
+  const [error, setError] = useState('');
+  const isOpen = action.kind === 'open';
+
+  async function confirm() {
+    if (isOpen) {
+      try { sessionStorage.setItem('crm_open_doc', JSON.stringify({ leadId: action.lead_id, kind: action.doc, brief: action.text || '', ts: Date.now() })); } catch { /* the window still opens, without the text */ }
+      navigate(action.url);
+      setTimeout(() => window.dispatchEvent(new Event('crm:open-doc')), 400); // the card of this lead may already be open
+      setState('done'); onDone?.('done');
+      return;
+    }
+    setState('saving'); setError('');
+    try {
+      const r = await fetch('/api/chat/actions', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('crm_token')}` },
+        body: JSON.stringify({ kind: 'api', calls: action.calls }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || 'שגיאה');
+      window.dispatchEvent(new CustomEvent('crm:lead-changed', { detail: { leadId: action.lead_id } })); // an open card of this lead reloads
+      setState('done'); onDone?.('done');
+    } catch (e) {
+      setState('error'); setError(e.message || 'שגיאה');
+    }
+  }
+
+  if (state === 'done') {
+    return (
+      <div className="my-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 font-bold">
+        {action.icon || '⚡'} {action.title} — {isOpen ? 'נפתח' : 'בוצע ✓'}{action.lead_name ? ` · ${action.lead_name}` : ''}
+      </div>
+    );
+  }
+  if (state === 'cancelled') {
+    return <div className="my-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">{action.icon || '⚡'} {action.title} — בוטל</div>;
+  }
+  return (
+    <div className="my-2 rounded-xl border border-violet-200 bg-violet-50/60 p-3 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-black text-violet-800">{action.icon || '⚡'} {action.title}</span>
+        {action.lead_name && <span className="text-[11px] text-slate-500 truncate max-w-[55%]">{action.lead_name}</span>}
+      </div>
+      <ul className="text-sm text-slate-700 space-y-0.5">
+        {(action.lines || []).map((l, i) => <li key={i} className="wrap-anywhere">{l}</li>)}
+      </ul>
+      {action.text && <p className="text-sm text-slate-800 bg-white border border-slate-200 rounded-lg px-2 py-1.5 whitespace-pre-wrap wrap-anywhere">{action.text}</p>}
+      {action.warn && <p className="text-[11px] font-bold text-amber-700">{action.warn}</p>}
+      {error && <p className="text-xs font-bold text-red-500">{error}</p>}
+      <div className="flex gap-2">
+        <button onClick={confirm} disabled={state === 'saving'}
+          className="text-xs font-black text-white rounded-lg px-3 py-1.5 bg-violet-600 hover:bg-violet-700 disabled:opacity-50">
+          {state === 'saving' ? 'מבצע...' : (action.confirm || 'אשר')}
+        </button>
+        <button onClick={() => { setState('cancelled'); onDone?.('cancelled'); }} disabled={state === 'saving'}
+          className="text-xs font-bold text-slate-500 border border-slate-200 rounded-lg px-3 py-1.5 bg-white">
+          בטל
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function ActionCard({ action, onDone }) {
   const meta = ACTION_META[action.kind] || { icon: '⚡', title: 'פעולה', confirm: 'אשר' };
   const staff = useStaff();
@@ -664,7 +742,7 @@ function Message({ msg, mediaMap, fileMap, leadId, leadName }) {
       )}
       {msg.actions?.length > 0 && (
         <div className="w-[92%]" dir="rtl">
-          {msg.actions.map(a => a.kind === 'lead' ? <LeadActionCard key={a.id} action={a} /> : a.kind === 'meeting' ? <MeetingActionCard key={a.id} action={a} /> : a.kind === 'hub_task' ? <HubTaskActionCard key={a.id} action={a} /> : <ActionCard key={a.id} action={a} />)}
+          {msg.actions.map(a => a.kind === 'lead' ? <LeadActionCard key={a.id} action={a} /> : a.kind === 'meeting' ? <MeetingActionCard key={a.id} action={a} /> : a.kind === 'hub_task' ? <HubTaskActionCard key={a.id} action={a} /> : (a.kind === 'api' || a.kind === 'open') ? <ApiActionCard key={a.id} action={a} /> : <ActionCard key={a.id} action={a} />)}
         </div>
       )}
     </div>

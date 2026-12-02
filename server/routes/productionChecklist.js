@@ -64,4 +64,5 @@ router.post('/:item', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.ITEMS = ITEMS; // read by the general assistant (services/assistantActions.js)
 router.ITEMS = ITEMS;

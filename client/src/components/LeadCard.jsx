@@ -232,6 +232,20 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
   const [docReviews, setDocReviews]   = useState([]);
   const [reviewDraft, setReviewDraft] = useState(null); // the shared draft the open document window was opened from
   const reviewLinkDone = useRef(false);
+  // Phase 168 — the general assistant can open the offer / contract window of this lead with a
+  // text waiting in the document's own assistant (sessionStorage 'crm_open_doc', set by its card).
+  const [docBrief, setDocBrief] = useState('');
+  const consumeOpenDoc = useCallback(() => {
+    try {
+      const raw = sessionStorage.getItem('crm_open_doc');
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (Number(d.leadId) !== Number(leadId) || Date.now() - Number(d.ts) > 2 * 60 * 1000) return;
+      sessionStorage.removeItem('crm_open_doc');
+      setDocBrief(String(d.brief || ''));
+      if (d.kind === 'offer') setShowPriceOffer(true); else setShowContract(true);
+    } catch { /* nothing to open */ }
+  }, [leadId]);
   function openReviewDraft(r) { setReviewDraft(r); if (r.kind === 'contract') setShowContract(true); else setShowPriceOffer(true); }
   const [showBrief,    setShowBrief]    = useState(false);
   const [showSeating,  setShowSeating]  = useState(false);
@@ -312,6 +326,7 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
       setTasks(taskRes.data);
       setUsers(userRes.data);
       setContacts(contactsRes.data);
+      consumeOpenDoc();
       // shared drafts (own request: a failure here must never break the card)
       api.get(`/leads/${leadId}/doc-reviews`, { signal }).then(({ data }) => {
         const list = Array.isArray(data) ? data : [];
@@ -328,6 +343,15 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
     api.get(`/payment-signals/lead/${leadId}/kinds`, { signal }).then(r => setProofKinds(r.data?.kinds || [])).catch(() => {});
     setLoading(false);
   }, [leadId]);
+
+  // Phase 168: the general assistant changed this lead, or asks to open its offer / contract window
+  useEffect(() => {
+    const onChanged = (e) => { if (Number(e.detail?.leadId) === Number(leadId)) load(); };
+    const onOpenDoc = () => consumeOpenDoc();
+    window.addEventListener('crm:lead-changed', onChanged);
+    window.addEventListener('crm:open-doc', onOpenDoc);
+    return () => { window.removeEventListener('crm:lead-changed', onChanged); window.removeEventListener('crm:open-doc', onOpenDoc); };
+  }, [leadId, load, consumeOpenDoc]);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -1102,8 +1126,9 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
           allPhoneLabels={allPhoneLabels}
           allEmailLabels={allEmailLabels}
           review={reviewDraft && reviewDraft.kind === 'offer' ? reviewDraft : null}
-          onClose={() => { setShowPriceOffer(false); setReviewDraft(null); }}
-          onSaved={() => { setShowPriceOffer(false); setReviewDraft(null); load(); }}
+          builderText={docBrief}
+          onClose={() => { setShowPriceOffer(false); setReviewDraft(null); setDocBrief(''); }}
+          onSaved={() => { setShowPriceOffer(false); setReviewDraft(null); setDocBrief(''); load(); }}
         />
       )}
 
@@ -1115,8 +1140,9 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
           allPhoneLabels={allPhoneLabels}
           allEmailLabels={allEmailLabels}
           review={reviewDraft && reviewDraft.kind === 'contract' ? reviewDraft : null}
-          onClose={() => { setShowContract(false); setReviewDraft(null); }}
-          onSaved={() => { setShowContract(false); setReviewDraft(null); load(); }}
+          builderText={docBrief}
+          onClose={() => { setShowContract(false); setReviewDraft(null); setDocBrief(''); }}
+          onSaved={() => { setShowContract(false); setReviewDraft(null); setDocBrief(''); load(); }}
         />
       )}
 
@@ -1901,7 +1927,7 @@ const CONTRACT_ROWS_EN = [
   { id: 5, label: 'Lighting & sound + operation throughout the event', desc: '', qty: 1, price: 0 },
 ];
 
-function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLabels = {}, onClose, onSaved, review = null }) {
+function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLabels = {}, onClose, onSaved, review = null, builderText = '' }) {
   const fmtNum = n => Number(n || 0).toLocaleString('he-IL');
 
   const FIELD_DEFS = [
@@ -2557,7 +2583,7 @@ function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLab
 
           {/* Phase 114: build the contract in a conversation (Phase 140: also on top of an import) */}
           {builderOn && (contractType === null || builderSeed) && (
-            <OfferBuilder lead={lead} language={language} endpoint="contracts/build" copy={CONTRACT_COPY} cardStart={!builderSeed} seed={builderSeed}
+            <OfferBuilder lead={lead} language={language} endpoint="contracts/build" copy={CONTRACT_COPY} cardStart={!builderSeed} seed={builderSeed} initialText={builderSeed ? '' : builderText}
               template={{ rows, includes: contractTexts.includes, cancellation: contractTexts.cancellationItems, obligations: contractTexts.obligations, eventDate: fields.eventDate,
                 hasConsideration: (contractTexts.costExtraLines || []).length + (contractTexts.paymentExtras || []).length > 0 }}
               onDone={applyBuilderSpec} onManual={() => { setBuilderOn(false); if (builderSeed) setStep(1); }} />
@@ -3296,7 +3322,7 @@ const OFFER_LABELS = {
   },
 };
 
-function PriceOfferModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLabels = {}, onClose, onSaved, review = null }) {
+function PriceOfferModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLabels = {}, onClose, onSaved, review = null, builderText = '' }) {
   const FIELD_STEPS = 10;
   const FIELD_DEFS = [
     { key: 'name',      label: 'לכבוד',                type: 'text' },
@@ -3916,7 +3942,7 @@ function PriceOfferModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailL
           )}
 
           {builderOn && (
-            <OfferBuilder lead={lead} language={language} cardStart={!builderSeed} seed={builderSeed} template={{ rows, includes: texts.includes }}
+            <OfferBuilder lead={lead} language={language} cardStart={!builderSeed} seed={builderSeed} initialText={builderSeed ? '' : builderText} template={{ rows, includes: texts.includes }}
               onDone={applyBuilderSpec} onManual={() => { setBuilderOn(false); if (builderSeed) setOfferType(pendingType); }} />
           )}
 

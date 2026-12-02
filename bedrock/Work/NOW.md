@@ -6,6 +6,10 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-02 — Phase 169 (1.62.0): general assistant acts on leads and cards
+
+- `assistantActions.js` (nine propose_* tools → `kind: 'api'` cards → the CRM's own API with the user's token, allowlisted paths); `ApiActionCard` in `AIChat.jsx`; open offer / contract window from the chat.
+- To confirm on production with Oran: one of each — stage change, deposit mark, task done, WhatsApp to a test lead, "תכין חוזה ל…". Not built: event-brief content edits, hub-task changes.
 ## 2026-12-02 — Phase 168 (1.61.0): clock screen in the dark brand design + punch only at the venue (pushed, deploying)
 
 - `ClockPage.jsx` redesigned (Oran chose the dark mock-up); punch refused without a position inside the radius, and refused altogether until the venue position is saved (a manager can save it from the refusal screen).

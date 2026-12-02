@@ -8,6 +8,7 @@ const { getSignedUrl } = require('../services/storageService');
 
 const { openai: meteredOpenAI } = require('../services/openaiClient');
 const getClient = () => meteredOpenAI('assistant-chat');
+const assistantActions = require('../services/assistantActions'); // Phase 168: actions on leads and cards
 
 const ADMIN_SET   = new Set(['admin', 'manager']);
 const SALES_SET   = new Set(['admin', 'manager', 'sales_manager', 'sales']);
@@ -519,6 +520,11 @@ function israelToISO(date, time) {
 
 function getToolsForUser(userRoles) {
   const tools = [TOOL_DEFS.get_my_tasks, TOOL_DEFS.propose_task, TOOL_DEFS.propose_hub_task];
+  // Phase 168 — everything on a lead's card, always as a card the user confirms (services/assistantActions.js)
+  const X = assistantActions.TOOL_DEFS;
+  if (hasRole(userRoles, LEAD_SET)) tools.push(X.propose_lead_update, X.propose_contact, X.propose_task_change, X.propose_callback, X.propose_message, X.propose_send_file, X.propose_checklist);
+  if (hasRole(userRoles, SALES_SET)) tools.push(X.propose_open_document);
+  if (hasRole(userRoles, LEAD_SET) && (hasRole(userRoles, SUPPLY_SET) || hasRole(userRoles, OPS_SET))) tools.push(X.propose_supplier);
   if (hasRole(userRoles, LEAD_SET))   tools.push(TOOL_DEFS.get_today_schedule, TOOL_DEFS.get_schedule);
   if (hasRole(userRoles, LEAD_SET))   tools.push(TOOL_DEFS.get_leads, TOOL_DEFS.get_lead_details, TOOL_DEFS.search_lead_history, TOOL_DEFS.get_lead_documents, TOOL_DEFS.propose_note, TOOL_DEFS.propose_lead, TOOL_DEFS.propose_meeting);
   if (hasRole(userRoles, SALES_SET))  tools.push(TOOL_DEFS.get_urgent_leads, TOOL_DEFS.get_sales_worklist, TOOL_DEFS.get_analytics_kpis);
@@ -534,6 +540,8 @@ async function executeTool(name, args, user) {
   const userRoles = user.roles?.length ? user.roles : [user.role];
   const uid  = user.id;
   const isAM = hasRole(userRoles, ALL_LEADS_SET);
+
+  if (assistantActions.TOOL_DEFS[name]) return assistantActions.buildProposal(name, args, user, { isAM });
 
   switch (name) {
     case 'get_my_tasks': {
@@ -1079,6 +1087,11 @@ function formatLeads(rows) {
 }
 
 function formatToolResult(name, result) {
+  if (assistantActions.TOOL_DEFS[name]) {
+    if (result?.question) return `לא ניתן להכין את הכרטיס עדיין:\n${result.question}\nשאל את המשתמש בקצרה ואז קרא לכלי שוב עם התשובה.`;
+    if (result?.proposal) return `כרטיס "${result.proposal.title}" הוצג למשתמש לאישור בצ'אט${result.proposal.lead_name ? ` (${result.proposal.lead_name})` : ''}. שום דבר עוד לא בוצע. אל תקרא לכלי שוב עבור אותה פעולה. כתוב משפט קצר אחד: מה מופיע בכרטיס ושהפעולה תתבצע רק אחרי אישור. אל תכתוב שהפעולה בוצעה.`;
+    return JSON.stringify(result);
+  }
   if (result?.error) return `שגיאה: ${result.error}`;
 
   switch (name) {
@@ -1274,6 +1287,10 @@ router.post('/', requireAuth, async (req, res) => {
 כללים:
 - ענה תמיד בעברית, בצורה תמציתית ומועילה
 - אתה קורא נתונים; פעולות (משימה, הערה בליד, תקלה, ליד חדש, פגישה) אתה רק מציע דרך הכלים propose_* — המשתמש מאשר בכרטיס. אל תטען שביצעת משהו.
+- פעולות בכרטיס הליד (הכול בכרטיס אישור, שום דבר לא מתבצע לפני שהמשתמש מאשר): עדכון שלב / חום / אחראי / פרטי לקוח ואירוע / "לא סגרו" / מקדמה ותשלום מלא — propose_lead_update; איש קשר נוסף — propose_contact; סימון משימה כבוצעה, דחייה, עריכה או העברה — propose_task_change; שיחה חוזרת בשעה מסוימת — propose_callback; הודעת וואטסאפ או מייל ללקוח — propose_message (נסח את ההודעה במלואה); שליחת קובץ מתיק הליד — propose_send_file; שיוך ספק ודיל ספק — propose_supplier; צ'ק ליסט הפקה — propose_checklist; הכנת הצעת מחיר או חוזה — propose_open_document (פותח את חלון המסמך עם העוזר שלו).
+- כמה שינויים בכרטיס באותה בקשה — קריאה אחת ל-propose_lead_update עם כל השדות. פעולות מסוגים שונים — כלי נפרד לכל אחת.
+- אל תשלח הודעה ללקוח ואל תסמן תשלום אם המשתמש לא ביקש זאת במפורש. אם חסר פרט (איזה ליד, איזו משימה, איזה סכום) — שאל במשפט אחד.
+- מה שאי אפשר דרכך: משתמשים והרשאות, סיסמאות, מסך ההגדרות ומחיקת לידים. אם מבקשים — אמור שזה נעשה במסך המתאים.
 - משימות: משימה על ליד מסוים — propose_task עם lead_id. כל משימה אחרת (לעצמי, אישית, או לתת למישהו מהצוות) — propose_hub_task. כמה משימות בהודעה אחת — קריאה נפרדת לכל אחת. אל תשאל שאלות מיותרות: מה שלא נאמר (תאריך, שעה, תחום) נשאר ריק או לפי ההיגיון, והמשתמש יכול לתקן בכרטיס. ההודעה יכולה להיות תמלול של הקלטה קולית — תקן שגיאות תמלול קטנות ונסח כותרת נקייה.
 - כשהמשתמש מדווח על תקלה באולם (תאורה, חשמל, מיזוג, ציוד): קודם ענה מתוך מדריכי התפעול אם יש, ואז הצע לפתוח תקלה לתפעול (propose_fault) אם זה לא נפתר.
 - כששואלים "מה הלו"ז שלי ומה הכי דחוף" — שלב לו"ז היום עם רשימת AI מכירות ומשימות שעבר מועדן, ותן תשובה מסודרת לפי סדר עדיפות.
@@ -1510,6 +1527,13 @@ router.post('/actions', requireAuth, async (req, res) => {
   const userRoles = user.roles?.length ? user.roles : [user.role];
   const a = req.body || {};
   try {
+    // Phase 168: a confirmed lead-card action — runs the CRM's own API with this user's token
+    if (a.kind === 'api') {
+      if (!hasRole(userRoles, LEAD_SET)) return res.status(403).json({ error: 'אין הרשאה' });
+      const out = await assistantActions.runApiAction(req, a.calls);
+      if (!out.ok) return res.status(out.status || 500).json({ error: out.error });
+      return res.json({ ok: true });
+    }
     if (a.kind === 'task') {
       const title = String(a.title || '').trim();
       if (!title) return res.status(400).json({ error: 'חסרה כותרת' });
