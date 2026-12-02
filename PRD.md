@@ -2087,6 +2087,34 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 171 — עובדים: employee files, stage 1 (the manager opens an onboarding) ✅ Built 2026-12-02 (1.64.0) — routes run on pg-mem, client builds; not seen in a browser, not run on production Postgres
+Oran's problem: employees change often, nobody signs a contract, hours / vacation / sick days are not
+recorded, and a worker who leaves can claim more than he is owed with nothing to answer him. The law puts
+the burden of proof on the employer who has no records (written terms within 30 days, hours register,
+vacation register). He approved the four mock-up screens (עובדים, new onboarding, the employee's phone
+flow, סיום העסקה) and asked to start with the עובדים screen: "החל תהליך קליטה לעובד חדש — ואז אני מוסיף
+את הפרטים". His decisions: the screen is its own entry "עובדים" in the top dropdown (the ניהול screen is not
+touched); he opens the onboarding and types the terms himself; travel is paid in the payslip (a fixed
+line, not a question); **tips do not appear anywhere in this module**.
+- **`employees`** (`routes/employees.js`, created in the boot migrations): full_name, phone, role_title,
+  start_date, pay_type (hourly / monthly), wage, scope (shifts / fixed), over_18, travel ('payslip'),
+  notes, status (draft → sent → in_progress → waiting_approval → active → ended; cancelled), `steps` JSONB
+  for the five onboarding steps (details, form101, pension, contract, consents), plus the columns the
+  later stages need (onboarding_token, sent_at, approved_*, end_date, end_reason, user_id).
+- **API** (admin / manager only, 403 otherwise): `GET /api/employees` (rows + counts + min wage),
+  `POST /` (opens the onboarding; one open file per phone), `PUT /:id` (terms, refused once the contract
+  is signed), `POST /:id/cancel` (draft only; status 'cancelled', never deleted).
+- **Rules in code**: hourly wage of an adult under `MIN_HOURLY_WAGE` (35.40, from 1.4.2026 — update every
+  April) is refused; `contract_due` = start + 30 days with days left on the card.
+- **Client**: `pages/EmployeesPage.jsx` — the button, tabs בקליטה / פעילים / סיימו, a card per employee with
+  status chip and the five-step bar, the terms form. Mode "עובדים" in `App.jsx` + `AppModeContext`.
+- **Not built yet**: the link the employee fills in on his phone, the contract template + assistant, form
+  101 (the system fills the official form and the employee signs; an "electronic 101" proper needs the Tax
+  Authority's approval), the manager's approval, סיום העסקה (hearing, notice, final account), linking the
+  file to attendance and to the supplier card. The contract's fixed clauses need a labour lawyer once.
+- Built on branch `employees-onboarding` (numbered 166 / 1.63.0 there), re-applied on top of origin/main as
+  `employees-ready` with these numbers after main moved on to Phase 170 / 1.63.0.
+
 ### Phase 170 — נוכחות: the manager chooses whether punches depend on location ✅ Built 2026-12-02 (1.63.0)
 Oran, minutes after Phase 168: "אני לא רוצה שזה יהיה מחוייב במסך. אני רוצה שבמסך ניהול תהיה לי אפשרות
 להכנסת מיקום — אני רוצה שבמסך ניהול אני אבחר אם זה עובד עם המיקום או לא."

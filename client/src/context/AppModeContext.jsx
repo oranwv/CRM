@@ -18,6 +18,7 @@ export function AppModeProvider({ children }) {
       'כספים':       isAM || roles.includes('finance'),
       'רווחים':      isAM || roles.includes('sales') || roles.includes('sales_manager'),
       'מועמדים':     isAM, // candidate tracker — managers/admins only
+      'עובדים':      isAM, // Phase 171: employee files (onboarding) — managers/admins only
       'נוכחות':      roles.length > 0, // Phase 145/146: attendance — every user (managers: the team, employees: their own hours)
     };
     if (stored && permitted[stored]) return stored;

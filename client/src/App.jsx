@@ -34,6 +34,7 @@ import CandidateListPage from './pages/candidates/CandidateListPage';
 import ClockPage        from './pages/attendance/ClockPage';
 import MyHoursPage      from './pages/attendance/MyHoursPage';
 import AttendancePage   from './pages/attendance/AttendancePage';
+import EmployeesPage    from './pages/EmployeesPage';
 import AIChat           from './components/AIChat';
 import useBackGuard, { afterBackGuardsSettle } from './hooks/useBackGuard';
 import { useLeadCardNav, openCalendarOverCard, closeCalendarOverCard, closeTopLeadCard, closeAllLeadCards } from './utils/leadCardNav';
@@ -197,6 +198,7 @@ function GlobalHeader() {
     else if (m === 'רווחים') navigate('/sales-performance');
     else if (m === 'מועמדים') navigate('/candidates');
     else if (m === 'נוכחות') navigate('/attendance'); // Phase 145
+    else if (m === 'עובדים') navigate('/employees'); // Phase 171
     else navigate('/');
   }
 
@@ -325,7 +327,7 @@ function GlobalHeader() {
             >
               ✅ ניהול משימות
             </button>
-            {(isAdmin ? ['מכירות','הפקה','ספקים','אישורי הגעה','תפעול','ניהול','כספים','רווחים','מועמדים','נוכחות'] : [
+            {(isAdmin ? ['מכירות','הפקה','ספקים','אישורי הגעה','תפעול','ניהול','כספים','רווחים','מועמדים','נוכחות','עובדים'] : [
               ...(userRoles.includes('sales') || userRoles.includes('sales_manager') ? ['מכירות'] : []),
               ...(userRoles.includes('production') ? ['הפקה']         : []),
               ...(userRoles.includes('suppliers')  ? ['ספקים']        : []),
@@ -336,6 +338,7 @@ function GlobalHeader() {
               ...(isManager || userRoles.includes('sales') || userRoles.includes('sales_manager') ? ['רווחים'] : []),
               ...(isManager                        ? ['מועמדים']      : []),
               'נוכחות', // Phase 145/146: everyone — a manager gets the team screen, an employee his own hours
+              ...(isManager                        ? ['עובדים']       : []), // Phase 171: employee files — managers only
             ]).map(m => (
               <button
                 key={m}
@@ -467,8 +470,11 @@ function AppShellNav() {
   const isProfit       = mode === 'רווחים';
   const isCandidates   = mode === 'מועמדים';
   const isAttendance   = mode === 'נוכחות'; // Phase 145: נוכחות is also an entry in the top dropdown
+  const isEmployees    = mode === 'עובדים'; // Phase 171
 
-  const tabs = isAttendance
+  const tabs = isEmployees
+    ? [{ path: '/employees', icon: '🪪', label: 'עובדים' }]
+    : isAttendance
     ? (isAdmin || userRolesNav.includes('manager')
         ? [{ path: '/attendance', icon: '🕒', label: 'נוכחות', badge: att.pending }]
         : [{ path: '/my-hours', icon: '⏱️', label: 'שעות' }]) // Phase 146: an employee sees his own attendance
@@ -607,6 +613,7 @@ function RootRedirect() {
     else if (mode === 'רווחים')      navigate('/sales-performance', { replace: true });
     else if (mode === 'מועמדים')     navigate('/candidates', { replace: true });
     else if (mode === 'נוכחות')      navigate('/attendance', { replace: true });
+    else if (mode === 'עובדים')      navigate('/employees',  { replace: true });
   }, []);
   return <LeadsPage />;
 }
@@ -899,6 +906,16 @@ function AppRoutes() {
             <>
               <div className="crm-header-spacer pt-11" />
               <MyHoursPage />
+              <AppShellNav />
+              <div className="pb-28" />
+            </>
+          </PrivateRoute>
+        } />
+        <Route path="/employees" element={
+          <PrivateRoute>
+            <>
+              <div className="crm-header-spacer pt-11" />
+              <EmployeesPage />
               <AppShellNav />
               <div className="pb-28" />
             </>

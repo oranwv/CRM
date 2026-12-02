@@ -6,6 +6,12 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-02 — Phase 171 (1.64.0, branch `employees-ready`): עובדים, stage 1
+
+- New mode "עובדים" (managers): "החל תהליך קליטה לעובד חדש" → terms form → a card per employee with status and the five onboarding steps. Table `employees`, `routes/employees.js`, `pages/EmployeesPage.jsx`. Oran's decisions (no tips, travel in the payslip, he opens the onboarding himself): PRD Phase 171.
+- Committed on `employees-ready` (= origin/main + this phase). Oran said to push; push is blocked from this session (device shell and repo attach both refused), so it waits for a push from his terminal or a session that can push.
+- Next stages, in his order: the employee's phone flow (details, 101, pension, contract signing, consents) → contract template with the assistant → approval → סיום העסקה. Open: a labour lawyer for the fixed clauses; ask his accountant whether a filled-and-signed official 101 PDF is accepted.
+
 ## 2026-12-02 — Phase 170 (1.63.0): location is the manager's choice (pushed, deploying)
 
 - Switch "החתמה רק במיקום העסק" in נוכחות → הגדרות, off by default; venue set by address search or "אני עכשיו בעסק". Replaces Phase 168's mandatory location. The address search (Nominatim) was NOT testable from the sandbox — first real use is Oran's.
