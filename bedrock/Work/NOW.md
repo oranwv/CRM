@@ -6,6 +6,11 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-02 — Phase 179 (1.68.0, branch `employees-ready`): onboarding opened from the users list
+
+- The form starts with picking the employee from the system's users (name + phone come along); the send step no longer asks for a user.
+- 1.67.2, 1.67.3 and 1.68.0 wait for Oran's push.
+
 ## 2026-12-02 — Phase 178 (1.67.3, branch `employees-ready`): save draft
 
 - "שמור טיוטה והמשך אחר כך" in the onboarding form: name only is enough, the card shows what is missing; contract + send open when the terms are complete.

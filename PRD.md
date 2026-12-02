@@ -2087,6 +2087,16 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 179 — עובדים: an onboarding is opened for a user from the list ✅ Built 2026-12-02 (1.68.0) — routes run on pg-mem, client builds, eslint clean; not seen in a browser
+Oran: "בהתחל קליטה לעובד אני רוצה שזה יהיה מרשימת העובדים במערכת - אחרת איך זה ידע למי להציג את זה?".
+- `GET /api/employees/users?for=<id>` — the non-blocked users with name, phone and `taken_by` (tied to
+  another open file). The form's first field is this list; picking a user fills name and phone.
+- `user_id` is part of the terms (`TERM_COLS`): required for a full save, optional in a draft, checked by
+  `checkUser` (exists, not tied elsewhere) on create and update; fixed once the file left 'draft'.
+- `POST /:id/send` uses the file's `user_id` (a body value still works for files opened before this);
+  the end of the contract shows "הקליטה תופיע למשתמש: …" instead of a select. The list returns `user_name`.
+- The employee still sees nothing until the manager approves the contract and sends (status 'sent').
+
 ### Phase 178 — עובדים: "שמור טיוטה" for the onboarding form ✅ Built 2026-12-02 (1.67.3) — routes run on pg-mem, client builds, eslint clean; not seen in a browser
 Oran: "אני רוצה שגם יהיה שמור טיוטא לחוזה ולמה שכתבתי כבר". The contract has no text of its own — it is
 built from the terms — so the draft is a draft of the terms.

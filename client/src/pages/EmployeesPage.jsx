@@ -52,7 +52,12 @@ function globalSplit(total, hours, max125) {
 
 // ---- the terms form: a new onboarding, or editing one that was not signed yet ------------------
 function TermsModal({ employee, minWage, minMonthly, max125, onClose, onSaved }) {
+  const [users, setUsers] = useState(null);
+  useEffect(() => {
+    api.get('/employees/users', { params: { for: employee?.id } }).then(r => setUsers(r.data.users)).catch(() => setUsers([]));
+  }, [employee?.id]);
   const [f, setF] = useState(() => ({
+    user_id:    employee?.user_id ? String(employee.user_id) : '',
     full_name:  employee?.full_name || '',
     phone:      employee?.phone || '',
     role_title: employee?.role_title || '',
@@ -80,6 +85,15 @@ function TermsModal({ employee, minWage, minMonthly, max125, onClose, onSaved })
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const set = (k, v) => setF(p => ({ ...p, [k]: v }));
+  // Phase 179: the employee is picked from the system's users; his name and phone come along (still editable —
+  // the contract needs the full legal name)
+  function pickUser(id) {
+    const u = (users || []).find(x => String(x.id) === id);
+    const prev = (users || []).find(x => String(x.id) === f.user_id);
+    setF(p => ({ ...p, user_id: id,
+      full_name: u && (!p.full_name.trim() || p.full_name === prev?.name) ? u.name : p.full_name,
+      phone: u && (!p.phone.trim() || p.phone === prev?.phone) ? u.phone : p.phone }));
+  }
 
   const isGlobal = f.pay_type === 'global';
   const split = isGlobal ? globalSplit(Number(f.gross_total), Number(f.global_hours), max125) : null;
@@ -90,12 +104,12 @@ function TermsModal({ employee, minWage, minMonthly, max125, onClose, onSaved })
   // draft = "שמור טיוטה": keeps whatever is typed so far (only a name is needed), no contract yet
   async function save(e, draft = false) {
     e?.preventDefault();
-    if (draft && f.full_name.trim().length < 2) { setError('כדי לשמור טיוטה צריך לפחות שם'); return; }
+    if (draft && f.full_name.trim().length < 2) { setError('כדי לשמור טיוטה צריך לבחור עובד או לכתוב שם'); return; }
     setBusy(true); setError('');
     try {
       const body = {
         draft,
-        ...f, wage: isGlobal ? undefined : wageNum, global_amount: undefined,
+        ...f, user_id: f.user_id ? Number(f.user_id) : null, wage: isGlobal ? undefined : wageNum, global_amount: undefined,
         gross_total:      isGlobal ? Number(f.gross_total) : null,
         global_hours:     isGlobal ? Number(f.global_hours) : null,
         commission_rate: f.has_commission && f.commission_rate !== '' ? Number(f.commission_rate) : null,
@@ -114,7 +128,14 @@ function TermsModal({ employee, minWage, minMonthly, max125, onClose, onSaved })
           <button type="button" onClick={onClose} aria-label="סגירה" className="w-11 h-11 text-2xl leading-none text-slate-600">&times;</button>
         </div>
 
-        <label className={labelCls}>שם מלא
+        <label className={labelCls}>העובד/ת (משתמש במערכת)
+          <select className={inputCls} value={f.user_id} onChange={e => pickUser(e.target.value)} required disabled={!users || (employee && employee.status !== 'draft')}>
+            <option value="">{users ? 'בחירה מרשימת המשתמשים' : 'טוען…'}</option>
+            {(users || []).map(u => <option key={u.id} value={u.id} disabled={!!u.taken_by}>{u.name}{u.taken_by ? ` (כבר בקליטה: ${u.taken_by})` : ''}</option>)}
+          </select>
+        </label>
+        <div className="text-sm text-slate-600">הקליטה תופיע למשתמש הזה כשתאשר את החוזה ותשלח. העובד עוד לא ברשימה? פותחים לו משתמש במסך ההגדרות, ואפשר בהרשאת "נוכחות בלבד".</div>
+        <label className={labelCls}>שם מלא (כפי שיופיע בחוזה)
           <input className={inputCls} value={f.full_name} onChange={e => set('full_name', e.target.value)} autoComplete="off" required />
         </label>
         <div className="grid grid-cols-2 gap-2">
@@ -276,14 +297,18 @@ function SendSection({ employee, label, onSent }) {
       {!opt && !error && <div className="text-center text-slate-600 py-4">טוען…</div>}
       {opt && (
         <>
-          <label className={labelCls}>המשתמש של העובד במערכת
-            <select className={inputCls} value={userId} onChange={e => setUserId(e.target.value)} required>
-              <option value="">בחירת משתמש</option>
-              {opt.users.map(u => <option key={u.id} value={u.id} disabled={!!u.taken_by}>{u.name}{u.taken_by ? ` (מחובר ל${u.taken_by})` : ''}</option>)}
-            </select>
-          </label>
+          {opt.user_id
+            ? <div className="text-sm font-bold text-slate-900">הקליטה תופיע למשתמש: {opt.users.find(u => u.id === opt.user_id)?.name || employee.full_name}</div>
+            : (
+              <label className={labelCls}>המשתמש של העובד במערכת
+                <select className={inputCls} value={userId} onChange={e => setUserId(e.target.value)} required>
+                  <option value="">בחירת משתמש</option>
+                  {opt.users.map(u => <option key={u.id} value={u.id} disabled={!!u.taken_by}>{u.name}{u.taken_by ? ` (מחובר ל${u.taken_by})` : ''}</option>)}
+                </select>
+              </label>
+            )}
           <div className="text-sm text-slate-600 leading-relaxed">
-            כשהעובד נכנס למערכת עם המשתמש שלו, מופיע לו למעלה "קליטה להשלים": פרטים אישיים וצילום ת"ז, טופס 101, פנסיה, חתימה על החוזה והסכמות. אין לו עדיין משתמש? פותחים אחד במסך ההגדרות, ואפשר בהרשאת "נוכחות בלבד".
+            כשהעובד נכנס למערכת עם המשתמש שלו, מופיע לו למעלה "קליטה להשלים": פרטים אישיים וצילום ת"ז, טופס 101, פנסיה, חתימה על החוזה והסכמות.
           </div>
           <label className="flex items-start gap-2.5 text-sm font-bold text-slate-800 min-h-11 py-1.5">
             <input type="checkbox" className="w-5 h-5 mt-0.5 shrink-0 accent-violet-600" checked={notify} onChange={e => setNotify(e.target.checked)} />
@@ -472,6 +497,7 @@ function EmployeeCard({ e, onEdit, onContract, onCancelled, onSend, onFile }) {
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="font-black text-slate-900 truncate">{e.full_name}</div>
+          {e.user_name && e.user_name !== e.full_name && <div className="text-sm text-slate-600">משתמש: {e.user_name}</div>}
           <div className="text-sm text-slate-600">{[e.role_title, when, pay].filter(Boolean).join(' · ') || 'עוד לא מולאו פרטים'}</div>
         </div>
         <span className={`shrink-0 text-xs font-bold px-2.5 py-1 rounded-full ${partial ? 'bg-amber-100 text-amber-900' : st.cls}`}>{partial ? 'טיוטה, חסרים פרטים' : st.text}</span>

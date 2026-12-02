@@ -107,7 +107,7 @@ router.use((req, res, next) => {
 });
 
 const clean = v => (typeof v === 'string' ? v.trim() : '');
-const TERM_COLS = ['full_name', 'phone', 'role_title', 'start_date', 'pay_type', 'wage', 'scope', 'over_18', 'notes', 'job_description', 'supervisor', 'rest_day', 'work_days', 'work_hours', 'global_amount', 'global_hours', 'commission_rate', 'trial_months', 'non_compete', 'global_hours_150'];
+const TERM_COLS = ['full_name', 'phone', 'role_title', 'start_date', 'pay_type', 'wage', 'scope', 'over_18', 'notes', 'job_description', 'supervisor', 'rest_day', 'work_days', 'work_hours', 'global_amount', 'global_hours', 'commission_rate', 'trial_months', 'non_compete', 'global_hours_150', 'user_id'];
 
 // Global pay arithmetic. hours = overtime hours a month the component covers, h150 of them at 150%.
 // overtimeFactor = what those hours are worth as a fraction of the base salary (hour value = base / 182).
@@ -139,6 +139,9 @@ function readTerms(body, { draft = false } = {}) {
   const wage       = Number(pay_type === 'global' && body.gross_total ? body.gross_total : body.wage);
   const notes      = clean(body.notes) || null;
 
+  // Phase 179: the employee is picked from the system's users when the onboarding is opened (Oran:
+  // "אחרת איך זה ידע למי להציג את זה?"). The route checks that the user exists and is free (checkUser).
+  const user_id = Number.isInteger(Number(body.user_id)) && Number(body.user_id) > 0 ? Number(body.user_id) : null;
   if (full_name.length < 2)  return { error: 'חסר שם מלא' };
   // Phase 178 — "שמור טיוטה": keep whatever was typed, check nothing but the name. A value that
   // cannot be stored as typed (not a date, not a number) is left empty. The full checks below run
@@ -159,8 +162,9 @@ function readTerms(body, { draft = false } = {}) {
       job_description: t('job_description', 600), supervisor: t('supervisor', 120), rest_day: t('rest_day', 20),
       work_days: t('work_days', 80), work_hours: t('work_hours', 80), global_amount: amount, global_hours: hours,
       commission_rate: num(body.commission_rate, 50), trial_months: Number.isInteger(trial) && trial >= 0 && trial <= 6 ? trial : 3,
-      non_compete: body.non_compete === true || body.non_compete === 'true', global_hours_150: hours ? hoursAt150(hours) : null } };
+      non_compete: body.non_compete === true || body.non_compete === 'true', global_hours_150: hours ? hoursAt150(hours) : null, user_id } };
   }
+  if (!user_id) return { error: 'צריך לבחור את העובד מרשימת המשתמשים במערכת' };
   if (!phone) return { error: 'חסר מספר טלפון' };
   if (!/^(\+972|0)\d{8,9}$/.test(phone)) return { error: 'מספר הטלפון לא תקין' };
   if (!role_title)           return { error: 'חסר תפקיד' };
@@ -216,7 +220,7 @@ function readTerms(body, { draft = false } = {}) {
   }
 
   return { row: { full_name, phone, role_title, start_date, pay_type, wage: base, scope: pay_type === 'global' ? 'fixed' : scope, over_18, notes,
-    job_description, supervisor, rest_day, work_days, work_hours, global_amount, global_hours, commission_rate, trial_months, non_compete, global_hours_150 } };
+    job_description, supervisor, rest_day, work_days, work_hours, global_amount, global_hours, commission_rate, trial_months, non_compete, global_hours_150, user_id } };
 }
 
 // The contract for this employee as it stands now: his terms + the id number and address he filled
@@ -270,10 +274,32 @@ function present(e) {
   };
 }
 
+// Phase 179 — the users an onboarding can be opened for. taken_by = already tied to another open file.
+async function userList(exceptId) {
+  const { rows: all } = await pool.query(`SELECT id, username, display_name, phone FROM users WHERE NOT COALESCE(blocked, false)`);
+  const { rows: linked } = await pool.query(
+    `SELECT id, user_id, full_name FROM employees WHERE user_id IS NOT NULL AND status <> 'ended' AND status <> 'cancelled'`);
+  return all.map(u => ({ id: u.id, name: (u.display_name || '').trim() || u.username, username: u.username, phone: u.phone || '',
+    taken_by: linked.find(l => l.user_id === u.id && l.id !== exceptId)?.full_name || null }))
+    .sort((x, y) => x.name.localeCompare(y.name, 'he'));
+}
+// → Hebrew error, or null when the user can be tied to this file
+async function checkUser(userId, exceptId) {
+  if (!userId) return null;
+  const u = (await userList(exceptId)).find(x => x.id === userId);
+  if (!u) return 'המשתמש לא נמצא';
+  return u.taken_by ? `המשתמש הזה כבר מחובר לעובד אחר: ${u.taken_by}` : null;
+}
+router.get('/users', async (req, res) => {
+  try { res.json({ users: await userList(Number(req.query.for) || null) }); }
+  catch (err) { console.error('[Employees] users:', err.message); res.status(500).json({ error: 'טעינת המשתמשים נכשלה' }); }
+});
+
 router.get('/', async (req, res) => {
   try {
     const { rows } = await pool.query(`SELECT * FROM employees WHERE status <> 'cancelled' ORDER BY created_at DESC`);
-    const list = rows.map(present);
+    const users = await userList(null);
+    const list = rows.map(e => ({ ...present(e), user_name: users.find(u => u.id === e.user_id)?.name || null }));
     res.json({
       employees: list,
       counts: {
@@ -296,9 +322,11 @@ router.post('/', async (req, res) => {
     const { rows: [dup] } = row.phone ? await pool.query(
       `SELECT id, full_name FROM employees WHERE phone = $1 AND status NOT IN ('ended','cancelled') LIMIT 1`, [row.phone]) : { rows: [] };
     if (dup) return res.status(409).json({ error: `כבר קיים עובד עם הטלפון הזה: ${dup.full_name}` });
+    const userError = await checkUser(row.user_id, null);
+    if (userError) return res.status(409).json({ error: userError });
     const { rows: [e] } = await pool.query(
-      `INSERT INTO employees (full_name, phone, role_title, start_date, pay_type, wage, scope, over_18, notes, job_description, supervisor, rest_day, work_days, work_hours, global_amount, global_hours, commission_rate, trial_months, non_compete, global_hours_150, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING *`,
+      `INSERT INTO employees (full_name, phone, role_title, start_date, pay_type, wage, scope, over_18, notes, job_description, supervisor, rest_day, work_days, work_hours, global_amount, global_hours, commission_rate, trial_months, non_compete, global_hours_150, user_id, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING *`,
       [...TERM_COLS.map(c => row[c]), req.user.id]);
     res.status(201).json(present(e));
   } catch (err) { console.error('[Employees] create:', err.message); res.status(500).json({ error: 'פתיחת הקליטה נכשלה' }); }
@@ -306,17 +334,21 @@ router.post('/', async (req, res) => {
 
 router.put('/:id', async (req, res) => {
   try {
-    const { rows: [cur] } = await pool.query(`SELECT id, steps, status FROM employees WHERE id = $1 AND status <> 'cancelled'`, [req.params.id]);
+    const { rows: [cur] } = await pool.query(`SELECT id, steps, status, user_id FROM employees WHERE id = $1 AND status <> 'cancelled'`, [req.params.id]);
     if (!cur) return res.status(404).json({ error: 'העובד לא נמצא' });
     // Once the employee signed, the terms he signed on are not edited here (a change of terms will
     // be its own signed notice in a later stage).
     if (cur.steps?.contract?.done) return res.status(409).json({ error: 'החוזה כבר נחתם, אי אפשר לשנות את התנאים מכאן' });
     // a draft save is only for a file that was not sent yet — what the employee already sees stays complete
-    const { row, error } = readTerms(req.body || {}, { draft: req.body?.draft === true && cur.status === 'draft' });
+    const body = cur.status === 'draft' ? (req.body || {}) : { ...(req.body || {}), user_id: cur.user_id };
+    const { row, error } = readTerms(body, { draft: req.body?.draft === true && cur.status === 'draft' });
     if (error) return res.status(400).json({ error });
     const { rows: [dup] } = row.phone ? await pool.query(
       `SELECT id, full_name FROM employees WHERE phone = $1 AND id <> $2 AND status NOT IN ('ended','cancelled') LIMIT 1`, [row.phone, cur.id]) : { rows: [] };
     if (dup) return res.status(409).json({ error: `כבר קיים עובד עם הטלפון הזה: ${dup.full_name}` });
+    // the user can be changed only before the onboarding was sent; afterwards it stays as it is
+    if (cur.status !== 'draft') row.user_id = cur.user_id;
+    else { const userError = await checkUser(row.user_id, cur.id); if (userError) return res.status(409).json({ error: userError }); }
     const { rows: [e] } = await pool.query(
       `UPDATE employees SET ${TERM_COLS.map((c, i) => `${c}=$${i + 2}`).join(', ')}, updated_at=NOW() WHERE id=$1 RETURNING *`,
       [cur.id, ...TERM_COLS.map(c => row[c])]);
@@ -354,21 +386,17 @@ router.get('/:id/send-options', async (req, res) => {
   try {
     const { rows: [e] } = await pool.query(`SELECT * FROM employees WHERE id = $1 AND status <> 'cancelled'`, [req.params.id]);
     if (!e) return res.status(404).json({ error: 'העובד לא נמצא' });
-    const { rows: all } = await pool.query(`SELECT id, username, display_name FROM users WHERE NOT COALESCE(blocked, false)`);
-    const { rows: linked } = await pool.query(
-      `SELECT user_id, full_name FROM employees WHERE user_id IS NOT NULL AND id <> $1 AND status <> 'ended' AND status <> 'cancelled'`, [e.id]);
-    const users = all.map(u => ({ id: u.id, name: (u.display_name || '').trim() || u.username, username: u.username,
-      taken_by: linked.find(l => l.user_id === u.id)?.full_name || null }))
-      .sort((x, y) => x.name.localeCompare(y.name, 'he'));
+    const users = await userList(e.id);
     res.json({ users, user_id: e.user_id, message: inviteText(e, originOf(req)) });
   } catch (err) { console.error('[Employees] send-options:', err.message); res.status(500).json({ error: 'הטעינה נכשלה' }); }
 });
 
 router.post('/:id/send', async (req, res) => {
-  const userId = Number(req.body?.user_id);
-  if (!Number.isInteger(userId)) return res.status(400).json({ error: 'צריך לבחור את המשתמש של העובד' });
   try {
     const { rows: [e] } = await pool.query(`SELECT * FROM employees WHERE id = $1`, [req.params.id]);
+    // the user chosen when the onboarding was opened (Phase 179); a body value is for files opened before that
+    const userId = Number(req.body?.user_id) || e?.user_id;
+    if (!Number.isInteger(userId)) return res.status(400).json({ error: 'צריך לבחור את המשתמש של העובד' });
     if (!e || !['draft', 'sent', 'in_progress'].includes(e.status)) return res.status(409).json({ error: 'אי אפשר לשלוח קליטה במצב הזה' });
     if (present(e).terms_error) return res.status(409).json({ error: `אי אפשר לשלוח טיוטה שלא הושלמה: ${present(e).terms_error}` });
     if (e.user_id && e.user_id !== userId && e.status !== 'draft') return res.status(409).json({ error: 'העובד כבר התחיל למלא, אי אפשר להחליף משתמש' });
