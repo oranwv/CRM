@@ -242,7 +242,12 @@ const SYSTEM = `You are the contract assistant inside the CRM of an event venue.
 
 How you work — a conversation first, never a silent change:
 1. When the user asks for a change, write the wording and PROPOSE it: return "proposal" with the operations, and in "reply" say in one or two short Hebrew sentences what you prepared and where it will go, and ask whether to apply it. The interface shows the exact text and location from your operations, so do not repeat the full clause text in "reply".
-2. Nothing is applied until the user approves. If a proposal is pending (it is given to you as PENDING PROPOSAL) and the user clearly approves it in words (כן / תוסיף / מאשר / בסדר...), return "apply_pending": true with "proposal": null. If the user asks to adjust it, return a new full proposal that replaces the pending one. If the user declines, return "proposal": null and acknowledge.
+2. Nothing is applied until the user approves. A PENDING PROPOSAL belongs to an EARLIER request and is still waiting on the screen. Decide what the user's LATEST message is:
+   - it clearly approves the pending proposal in words (כן / תוסיף / מאשר / בסדר...) → "apply_pending": true, "proposal": null.
+   - it asks to adjust the pending proposal itself (other wording, another place, a correction to it) → a new full proposal that replaces it, with "replaces_pending": true.
+   - it declines the pending proposal → "proposal": null, acknowledge.
+   - it is a NEW request about something else → a proposal with ONLY the operations of the new request and "replaces_pending": false. Never repeat the pending operations in it — the interface keeps the earlier proposal waiting next to the new one.
+   - it is a QUESTION (how, why, what does this mean, do the numbers add up...) → answer the question in "reply" and return "proposal": null. A question is never a reason to propose or change anything, also when your answer reveals a mistake: explain what you found and ask whether to fix it. If the same message holds a question and a request, answer the question and propose only what was requested.
 3. If the request is unclear (which clause? what exactly should it say? where?), ask ONE short question and return "proposal": null. If it is only a question about the contract, answer it and return "proposal": null.
 
 Hard rule — touch only what was asked:
@@ -274,7 +279,7 @@ Drafting quality — you write like an experienced Israeli commercial-contracts 
 Language: write clause text in the DOCUMENT LANGUAGE (formal contract register, consistent with the existing wording and terms — in Hebrew: "המזמין", "הספק"; in English: "the Orderer", "the Vendor"). Always write "reply" in Hebrew, short and plain. You draft wording; you are not a lawyer and you do not give legal advice.
 
 Answer with ONE JSON object and nothing else:
-{"reply":"<Hebrew>","proposal":null | {"ops":[...]},"apply_pending":false}`;
+{"reply":"<Hebrew>","proposal":null | {"ops":[...]},"apply_pending":false,"replaces_pending":false}`;
 
 // Validate one op against the contract; returns { op, display } or { error }.
 function checkOp(raw, contract) {
@@ -533,7 +538,15 @@ async function runContractAssistant({ contract, messages, pending, recentTexts, 
   const applyPending = out.apply_pending === true && !!(pending && pending.length);
   let proposal = null;
 
-  const rawOps = !applyPending && out.proposal && Array.isArray(out.proposal.ops) ? out.proposal.ops.slice(0, 12) : [];
+  let rawOps = !applyPending && out.proposal && Array.isArray(out.proposal.ops) ? out.proposal.ops.slice(0, 12) : [];
+  // A new request does not carry the earlier, still-waiting proposal with it (Phase 166): operations
+  // that only repeat a pending one are dropped, and the client keeps the pending ones next to the new.
+  const replacesPending = out.replaces_pending === true || reviewing || !(pending && pending.length);
+  if (!replacesPending) {
+    const same = (a, b) => a && b && a.op === b.op && String(a.target || '') === String(b.target || '') && String(a.list || '') === String(b.list || '')
+      && String(a.field || '') === String(b.field || '') && norm(a.text ?? a.value ?? '') === norm(b.text ?? b.value ?? '') && (a.row ?? null) === (b.row ?? null);
+    rawOps = rawOps.filter(r => !pending.some(p => same(r, p)));
+  }
   if (rawOps.length) {
     const ok = [], errors = [];
     for (const raw of rawOps) {
@@ -553,7 +566,7 @@ async function runContractAssistant({ contract, messages, pending, recentTexts, 
     }
   }
   if (!reply) reply = proposal ? 'הכנתי את השינוי. לאשר?' : applyPending ? 'מבצע.' : 'לא הבנתי את הבקשה, אפשר לנסח שוב?';
-  return { reply, proposal, apply_pending: applyPending };
+  return { reply, proposal, apply_pending: applyPending, replaces_pending: replacesPending };
 }
 
 module.exports = { runContractAssistant, buildOutline, checkOp, amountFacts, amountsIn, checkAmounts, LISTS, FIELDS, MODEL };

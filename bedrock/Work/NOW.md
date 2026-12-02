@@ -6,6 +6,12 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-02 — Phase 166 (1.60.4): GPT-6.2 Sol for gpt-4.1 / gpt-4o features; pending-proposal rules; mini pricing fix
+
+- `openaiClient.js` `UPGRADES` + `createWithUpgrade` (safe fallback). After deploy check Railway logs for `[openai] … refused the call`.
+- OPEN (Oran to decide): general assistant + other gpt-4o-mini features stay cheap for now; his idea of routing by difficulty. Numbers given to him (general assistant ≈ $0.03 → ≈ $0.45 a month on Sol at November volume).
+- `ai_usage` costs of dated mini models repriced (were ~17× too high).
+
 ## 2026-12-02 — Phase 165 (1.60.3): contract assistant wrote the balance on the wrong VAT basis
 
 - Outline now gives every amount before / including VAT (`amountFacts`); `checkAmounts` verifies drafted amounts, one retry, then a warning note on the proposal.

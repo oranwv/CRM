@@ -1149,6 +1149,15 @@ migrate(`
   );
 `).catch(err => console.error('[DB] production screen migration error:', err.message));
 
+// Phase 166 (2026-12-02): dated gpt-4o-mini / gpt-4.1-mini calls were priced as gpt-4o / gpt-4.1 in ai_usage
+// (see priceFor in services/openaiClient.js). Recomputed from the stored tokens; running it again changes nothing.
+migrate(`
+  UPDATE ai_usage SET cost_usd = ROUND(((input_tokens / 1e6) * 0.15 + (output_tokens / 1e6) * 0.60)::numeric, 6)
+   WHERE provider = 'openai' AND model LIKE 'gpt-4o-mini-20%';
+  UPDATE ai_usage SET cost_usd = ROUND(((input_tokens / 1e6) * 0.40 + (output_tokens / 1e6) * 1.60)::numeric, 6)
+   WHERE provider = 'openai' AND model LIKE 'gpt-4.1-mini-20%';
+`).catch(err => console.error('[DB] ai_usage mini repricing error:', err.message));
+
 // Phase 101 (2026-11-18): "שיחה חוזרת" — a lead task of kind 'callback' (customer asked to be called at a set time)
 migrate(`
   ALTER TABLE tasks ADD COLUMN IF NOT EXISTS kind TEXT;

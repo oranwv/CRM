@@ -93,7 +93,16 @@ export default function ContractAssistant({ leadId, visible, getContract, onAppl
       if (isReview) setPending(null);
       if (data.apply_pending && pending && !isReview) applyPending(pending);
       else if (data.proposal) {
-        setPending(data.proposal);
+        // A new request does not throw away an earlier proposal that is still waiting: its items stay
+        // in the card, marked, unless the new proposal touches the same piece or replaces it (Phase 166).
+        const touched = (o) => o.target || (o.op === 'set_field' ? `field:${o.field}` : o.op === 'set_row' || o.op === 'delete_row' ? `row:${o.row}` : o.op === 'standard_payment' ? 'standard_payment' : null);
+        const fresh = new Set(data.proposal.ops.map(touched).filter(Boolean));
+        const keep = pending && !isReview && data.replaces_pending === false
+          ? pending.ops.map((o, i) => ({ o, it: { ...pending.items[i], earlier: true } })).filter(x => !fresh.has(touched(x.o)))
+          : [];
+        setPending(keep.length
+          ? { ...data.proposal, ops: [...data.proposal.ops, ...keep.map(x => x.o)], items: [...data.proposal.items, ...keep.map(x => x.it)] }
+          : data.proposal);
         setRecent(r => [...r, ...data.proposal.ops.map(o => o.text).filter(Boolean)].slice(-6));
       }
     } catch (e) {
@@ -143,6 +152,7 @@ export default function ContractAssistant({ leadId, visible, getContract, onAppl
                   <div key={i} className="space-y-1">
                     <div className="flex items-start gap-1.5 flex-wrap">
                       <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded-full border ${k.cls}`}>{k.label}</span>
+                      {it.earlier && <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-full border bg-slate-100 text-slate-500 border-slate-200">מבקשה קודמת</span>}
                       <span className="text-xs font-bold text-slate-600 flex-1 min-w-0">{it.where}</span>
                       {pending.items.length > 1 && (
                         <button type="button" disabled={busy} title="להשאיר את הסעיף הזה כמו שהוא"

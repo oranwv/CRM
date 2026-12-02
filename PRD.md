@@ -2057,6 +2057,36 @@ VAT (54,280 − 10,856); before VAT it is 36,800. Cause: the outline's COMPUTED 
 Verified with a stubbed model on the reported numbers (caught, retried, corrected; warning when
 still wrong; clean drafts need no extra call). Not run against the real model.
 
+### Phase 166 — GPT-6.2 Sol for the gpt-4.1 / gpt-4o features; assistant no longer drags a pending proposal; usage pricing fix ✅ Built 2026-12-02 (1.60.4)
+Oran: the contract assistant "feels too dumb", and when he asked it a question ("how do these
+amounts make sense?") it also changed another clause. He chose GPT-6.2 Sol (prices read from
+OpenAI's pricing page 2.12.2026: $2 / $10 per 1M tokens; gpt-4.1 was $2 / $8) and asked to move
+all assistants.
+- `openaiClient.js` `createWithUpgrade`: callers keep the model they name; `UPGRADES` swaps
+  `gpt-4.1` and `gpt-4o` → `gpt-6.2-sol` for every chat completion (contract / offer assistant
+  and builders, event brief, production highlights, meeting summaries, call analysis, …). A
+  parameter the new model refuses (temperature, max_tokens → max_completion_tokens ×4, …) is
+  dropped / converted and remembered; if the model refuses the call (400 / 403 / 404) the call
+  runs on the caller's model and the upgrade is skipped for 10 minutes. `OPENAI_MODEL_UPGRADES=off`
+  disables it; `FEATURE_UPGRADES` can move a single feature. GPT-6.2 is a reasoning model: its
+  thinking is billed as output tokens and answers are slower.
+- NOT moved (owner's decision pending, they run on gpt-4o-mini): the general assistant
+  (`assistant-chat`), lead summaries / briefings, open asks, invoice classifier, WhatsApp bot.
+  November usage of the general assistant: 26 calls, ~196K input tokens = $0.03; on Sol ≈ $0.45.
+  Oran's idea — route by difficulty (simple requests on the cheap model, complex on Sol) — open.
+- Contract assistant, pending proposals: rule 2 of the prompt rewritten (approve / adjust /
+  decline / NEW request / QUESTION). The answer carries `replaces_pending`; operations that only
+  repeat a pending one are dropped server-side; the client keeps the earlier items in the card
+  marked "מבקשה קודמת" unless the new proposal touches the same piece.
+- `priceFor` bug: dated ids such as `gpt-4o-mini-2024-07-18` matched the first prefix (`gpt-4o`)
+  and were priced ~17× too high (November: lead-summary, open-asks, invoice-classifier,
+  event-cost shown as ≈ $5.8 instead of ≈ $0.35). Longest match now; stored `ai_usage` rows of
+  dated mini models are repriced by an idempotent boot migration.
+Verified with stubs: the upgrade wrapper (swap, refused parameters, fallback, 429 passed on,
+metering), the pending-proposal rules, the pricing function. NOT verified against the real
+OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
+the call` if the fallback kicked in.
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"
