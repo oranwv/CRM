@@ -1,0 +1,199 @@
+// Phase 173 — the employee's own side of the onboarding ("קליטה להשלים").
+//
+// Oran, 2.12.2026: the onboarding is for employees who have a user. So there is no public link and
+// no token: the manager ties the employee file to a user (routes/employees.js → POST /:id/send) and
+// that user, once logged in, sees the five steps here. Every route works only on the caller's own
+// file (employees.user_id = req.user.id) — an id is never taken from the request.
+//
+//   1 details   personal details, bank account, photo of the id card (+ its appendix)
+//   2 form101   the answers of tax form 101 + the employee's signature on its declaration.
+//               The answers are kept as data; printing them onto the official form is the next stage.
+//   3 pension   does he already have an active fund (decides from when the employer deposits)
+//   4 contract  reads the contract built from his terms and signs with a finger. What he signed is
+//               frozen in contract_snapshot, with the time, the user, the IP and the browser.
+//   5 consents  two separate ones: location at the moment of the punch only (he may refuse), and the
+//               sexual-harassment policy.
+// When all five are done the file moves to 'waiting_approval' and is read-only for the employee.
+const router = require('express').Router();
+const multer = require('multer');
+const pool   = require('../db/pool');
+const { biz } = require('../services/businessProfile');
+const { uploadBuffer } = require('../services/storageService');
+const { STEPS, contractFor } = require('./employees');
+
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024, files: 2 } });
+const clean = (v, max = 120) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+
+// Israeli id number: 9 digits with a check digit
+function validId(id) {
+  if (!/^\d{5,9}$/.test(id)) return false;
+  const d = id.padStart(9, '0');
+  let sum = 0;
+  for (let i = 0; i < 9; i++) { let n = Number(d[i]) * ((i % 2) + 1); if (n > 9) n -= 9; sum += n; }
+  return sum % 10 === 0;
+}
+
+const mine = userId => pool.query(
+  `SELECT * FROM employees WHERE user_id = $1 AND status IN ('sent','in_progress','waiting_approval','active')
+    ORDER BY created_at DESC LIMIT 1`, [userId]).then(r => r.rows[0] || null);
+const isOpen = e => e.status === 'sent' || e.status === 'in_progress';
+const stepsState = e => Object.fromEntries(STEPS.map(k => [k, !!e.steps?.[k]?.done]));
+
+// A finger signature arrives as a PNG data URL → stored file name
+async function storeSignature(dataUrl, name) {
+  const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
+  if (!m || m[1].length < 800 || m[1].length > 600000) return null;
+  return (await uploadBuffer(Buffer.from(m[1], 'base64'), name, 'image/png')).storedName;
+}
+
+// Save one step: its columns, the step mark, and — when it was the last one — hand over to the manager.
+async function finishStep(e, key, cols) {
+  const steps = { ...(e.steps || {}), [key]: { done: true, at: new Date().toISOString() } };
+  const all = STEPS.every(k => steps[k]?.done);
+  const names = Object.keys(cols);
+  const { rows: [row] } = await pool.query(
+    `UPDATE employees SET ${names.map((c, i) => `${c} = $${i + 4}${c === 'contract_signed_at' ? '::timestamptz' : '::jsonb'}, `).join('')}
+            steps = $2::jsonb, status = $3::text, completed_at = CASE WHEN $3::text = 'waiting_approval' THEN NOW() ELSE completed_at END, updated_at = NOW()
+      WHERE id = $1 RETURNING *`,
+    [e.id, JSON.stringify(steps), all ? 'waiting_approval' : 'in_progress',
+      ...names.map(c => (c === 'contract_signed_at' ? cols[c] : JSON.stringify(cols[c])))]);
+  return { ok: true, steps: stepsState(row), status: row.status };
+}
+
+// For the "קליטה להשלים" badge at the top of the system
+router.get('/status', async (req, res) => {
+  try {
+    const e = await mine(req.user.id);
+    if (!e || !isOpen(e)) return res.json({ open: false });
+    res.json({ open: true, done: STEPS.filter(k => e.steps?.[k]?.done).length, total: STEPS.length });
+  } catch (err) { console.error('[MyOnboarding] status:', err.message); res.json({ open: false }); }
+});
+
+router.get('/', async (req, res) => {
+  try {
+    let e = await mine(req.user.id);
+    if (!e) return res.json({ employee: null });
+    if (e.status === 'sent') { // first time he opens it
+      ({ rows: [e] } = await pool.query(`UPDATE employees SET status='in_progress', opened_at=NOW(), updated_at=NOW() WHERE id=$1 RETURNING *`, [e.id]));
+    }
+    const start = e.start_date instanceof Date ? e.start_date.toISOString().slice(0, 10) : String(e.start_date).slice(0, 10);
+    const { signature_file, ...f101 } = e.form101 || {}; // eslint-disable-line no-unused-vars
+    res.json({
+      employee: { full_name: e.full_name, phone: e.phone, role_title: e.role_title, start_date: start, business: biz().name, status: e.status },
+      open: isOpen(e),
+      steps: stepsState(e),
+      personal: e.personal || null,
+      has_id_photo: !!e.files?.id_front,
+      form101: e.form101 ? f101 : null,
+      pension: e.pension || null,
+      consents: e.consents || null,
+      contract: e.contract_snapshot || await contractFor(e),
+      contract_signed_at: e.contract_signed_at,
+    });
+  } catch (err) { console.error('[MyOnboarding] get:', err.message); res.status(500).json({ error: 'טעינת הקליטה נכשלה' }); }
+});
+
+// Every write goes through here: the caller's own file, and only while it is still his to fill
+async function own(req, res) {
+  const e = await mine(req.user.id);
+  if (!e) { res.status(404).json({ error: 'לא נמצא תהליך קליטה למשתמש שלך' }); return null; }
+  if (!isOpen(e)) { res.status(409).json({ error: 'הקליטה כבר הושלמה. לשינוי פרטים פונים למנהל.' }); return null; }
+  return e;
+}
+
+// 1 — personal details + photo of the id card
+router.post('/details', upload.fields([{ name: 'id_front', maxCount: 1 }, { name: 'id_appendix', maxCount: 1 }]), async (req, res) => {
+  try {
+    const e = await own(req, res); if (!e) return;
+    let b = {}; try { b = JSON.parse(req.body?.data || '{}'); } catch { /* handled below */ }
+    const p = {
+      first_name: clean(b.first_name, 60), last_name: clean(b.last_name, 60),
+      id_number: clean(b.id_number, 9).replace(/\D/g, ''), birth_date: clean(b.birth_date, 10),
+      street: clean(b.street), city: clean(b.city, 60), zip: clean(b.zip, 7).replace(/\D/g, ''),
+      email: clean(b.email), bank_name: clean(b.bank_name, 40), bank_branch: clean(b.bank_branch, 6).replace(/\D/g, ''),
+      bank_account: clean(b.bank_account, 12).replace(/\D/g, ''),
+    };
+    if (!p.first_name || !p.last_name) return res.status(400).json({ error: 'חסר שם פרטי או שם משפחה' });
+    if (!validId(p.id_number)) return res.status(400).json({ error: 'מספר תעודת הזהות לא תקין' });
+    if (!isDate(p.birth_date) || p.birth_date > new Date().toISOString().slice(0, 10)) return res.status(400).json({ error: 'חסר תאריך לידה' });
+    if (!p.street || !p.city) return res.status(400).json({ error: 'חסרה כתובת מלאה' });
+    if (p.email && !/^\S+@\S+\.\S+$/.test(p.email)) return res.status(400).json({ error: 'כתובת המייל לא תקינה' });
+    if (!p.bank_name || !p.bank_branch || p.bank_account.length < 4) return res.status(400).json({ error: 'חסרים פרטי חשבון הבנק' });
+
+    const files = { ...(e.files || {}) };
+    for (const key of ['id_front', 'id_appendix']) {
+      const f = req.files?.[key]?.[0];
+      if (!f) continue;
+      if (!/^image\/|^application\/pdf$/.test(f.mimetype)) return res.status(400).json({ error: 'אפשר לצרף תמונה או PDF בלבד' });
+      files[key] = (await uploadBuffer(f.buffer, f.originalname || `${key}.jpg`, f.mimetype)).storedName;
+    }
+    if (!files.id_front) return res.status(400).json({ error: 'חסר צילום של תעודת הזהות' });
+    res.json(await finishStep(e, 'details', { personal: p, files }));
+  } catch (err) { console.error('[MyOnboarding] details:', err.message); res.status(500).json({ error: 'השמירה נכשלה' }); }
+});
+
+// 2 — form 101: the answers, as data, and the signature on the declaration (part י of the form)
+const INCOME_TYPES = ['monthly', 'additional', 'partial', 'daily', 'pension', 'grant'];
+router.post('/form101', async (req, res) => {
+  try {
+    const e = await own(req, res); if (!e) return;
+    const a = req.body?.answers;
+    if (!a || typeof a !== 'object' || Array.isArray(a) || JSON.stringify(a).length > 20000) return res.status(400).json({ error: 'הטופס לא תקין' });
+    if (!['male', 'female'].includes(a.gender)) return res.status(400).json({ error: 'חסר: מין' });
+    if (!['single', 'married', 'divorced', 'widowed', 'separated'].includes(a.marital)) return res.status(400).json({ error: 'חסר: מצב משפחתי' });
+    if (typeof a.resident !== 'boolean') return res.status(400).json({ error: 'חסר: תושב/ת ישראל' });
+    if (!INCOME_TYPES.includes(a.income_type)) return res.status(400).json({ error: 'חסר: סוג ההכנסה מהמעסיק הזה' });
+    if (!['none', 'has'].includes(a.other_income)) return res.status(400).json({ error: 'חסר: הכנסות אחרות' });
+    if (a.other_income === 'has' && !['here', 'elsewhere'].includes(a.credit_points)) return res.status(400).json({ error: 'חסר: היכן מתקבלות נקודות הזיכוי' });
+    for (const c of Array.isArray(a.children) ? a.children : []) {
+      if (!clean(c?.name) || !isDate(c?.birth_date)) return res.status(400).json({ error: 'חסרים שם או תאריך לידה של אחד הילדים' });
+    }
+    if (a.marital === 'married' && !clean(a.spouse?.first_name)) return res.status(400).json({ error: 'חסרים פרטי בן/בת הזוג' });
+    if (req.body?.declare !== true) return res.status(400).json({ error: 'צריך לאשר את ההצהרה' });
+    const sig = await storeSignature(req.body?.signature, 'form101-signature.png');
+    if (!sig) return res.status(400).json({ error: 'חסרה חתימה' });
+    const now = new Date();
+    const form101 = { ...a, tax_year: Number(now.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).slice(0, 4)),
+      signed_at: now.toISOString(), signed_ip: req.ip, signature_file: sig };
+    res.json(await finishStep(e, 'form101', { form101, files: { ...(e.files || {}), sig101: sig } }));
+  } catch (err) { console.error('[MyOnboarding] form101:', err.message); res.status(500).json({ error: 'השמירה נכשלה' }); }
+});
+
+// 3 — pension
+router.post('/pension', async (req, res) => {
+  try {
+    const e = await own(req, res); if (!e) return;
+    const has_fund = req.body?.has_fund;
+    if (!['yes', 'no', 'unsure'].includes(has_fund)) return res.status(400).json({ error: 'צריך לבחור תשובה' });
+    const fund_name = has_fund === 'yes' ? clean(req.body?.fund_name) : '';
+    res.json(await finishStep(e, 'pension', { pension: { has_fund, fund_name, at: new Date().toISOString() } }));
+  } catch (err) { console.error('[MyOnboarding] pension:', err.message); res.status(500).json({ error: 'השמירה נכשלה' }); }
+});
+
+// 4 — the contract: read, tick, sign. Signed once.
+router.post('/contract', async (req, res) => {
+  try {
+    const e = await own(req, res); if (!e) return;
+    if (e.steps?.contract?.done) return res.status(409).json({ error: 'החוזה כבר נחתם' });
+    if (!e.steps?.details?.done) return res.status(409).json({ error: 'קודם ממלאים את הפרטים האישיים, כדי שיופיעו בחוזה' });
+    if (req.body?.read !== true) return res.status(400).json({ error: 'צריך לאשר שקראת את החוזה' });
+    const sig = await storeSignature(req.body?.signature, 'contract-signature.png');
+    if (!sig) return res.status(400).json({ error: 'חסרה חתימה' });
+    const at = new Date().toISOString();
+    const snapshot = { ...(await contractFor(e)), signed: { at, user_id: req.user.id, name: e.full_name, ip: req.ip, ua: clean(req.headers['user-agent'], 300) } };
+    res.json(await finishStep(e, 'contract', { contract_snapshot: snapshot, contract_signed_at: at, files: { ...(e.files || {}), sig_contract: sig } }));
+  } catch (err) { console.error('[MyOnboarding] contract:', err.message); res.status(500).json({ error: 'החתימה נכשלה' }); }
+});
+
+// 5 — consents. Location is a real choice (attendance works without it); the policy is an acknowledgment.
+router.post('/consents', async (req, res) => {
+  try {
+    const e = await own(req, res); if (!e) return;
+    if (req.body?.harassment !== true) return res.status(400).json({ error: 'צריך לאשר שקראת את התקנון למניעת הטרדה מינית' });
+    if (typeof req.body?.location !== 'boolean') return res.status(400).json({ error: 'צריך לבחור: מסכים/ה או לא מסכים/ה לרישום מיקום' });
+    res.json(await finishStep(e, 'consents', { consents: { location: req.body.location, harassment: true, at: new Date().toISOString(), ip: req.ip } }));
+  } catch (err) { console.error('[MyOnboarding] consents:', err.message); res.status(500).json({ error: 'השמירה נכשלה' }); }
+});
+
+module.exports = router;

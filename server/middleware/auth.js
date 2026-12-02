@@ -73,8 +73,9 @@ async function requireAuth(req, res, next) {
     if (state !== 'ok') return authFail(req, res, state);
   }
   // Phase 84: a clock-only user (roles = ['attendance']) may use the attendance API and nothing else.
+  // Phase 173: ...and his own onboarding (/api/my-onboarding), which is what a new employee fills in.
   const roles = req.user.roles?.length ? req.user.roles : [];
-  if (roles.length && roles.every(r => r === 'attendance') && !req.originalUrl.startsWith('/api/attendance')) {
+  if (roles.length && roles.every(r => r === 'attendance') && !/^\/api\/(attendance|my-onboarding)(\/|\?|$)/.test(req.originalUrl)) {
     return res.status(403).json({ error: 'אין הרשאה' });
   }
   try {

@@ -2087,6 +2087,41 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 173 — עובדים: the onboarding goes to the employee's own user (five steps, signing, approval) ✅ Built 2026-12-02 (1.66.0) — routes run on pg-mem end to end, client builds, eslint clean; not seen in a browser, not run on production Postgres / Supabase storage / Green API
+Oran, 2.12.2026 19:21: "אני הולך לעשות את זה לעובדים עם משתמש" — the onboarding is for employees who have
+a user in the system. So there is no public link and no token: "sending" ties the employee file to a user,
+and that user fills everything in while logged in. He also asked that it "appears at the top" for him.
+- **Sending** (`routes/employees.js`): `GET /:id/send-options` (users, who is already tied to another open
+  file, and the WhatsApp text), `POST /:id/send {user_id, notify}` → `user_id`, draft → `sent`. One open
+  file per user. The WhatsApp message (`waOutbound.sendTextToPhones`) is optional and shown on screen
+  before it goes out. Sending again = a reminder.
+- **The employee's side** (`routes/myOnboarding.js`, mounted at `/api/my-onboarding`): every route works
+  only on the caller's own file (`employees.user_id = req.user.id`), never on an id from the request.
+  `GET /status` (for the badge), `GET /` (first open: `sent` → `in_progress`), and one POST per step:
+  `details` (multipart: personal details, bank account, photo of the id card and its appendix; Israeli id
+  check digit), `form101` (the answers of form 0101/130 as data + signature on the declaration),
+  `pension` (active fund yes / no / unsure), `contract` (read + finger signature; refused before step 1 and
+  after it was signed once), `consents` (location at the punch only — a real choice; harassment policy —
+  required). The last step moves the file to `waiting_approval`, after which it is read-only for him.
+- **What is frozen at signing:** `contract_snapshot` = the contract exactly as built at that moment (now
+  with his id number and address from step 1) + `signed {at, user_id, name, ip, ua}`. The manager's
+  "הצג חוזה" shows the snapshot once it exists. Terms cannot be edited after signing (already so in 172).
+- **Manager** (`EmployeesPage.jsx`): "שלח קליטה לעובד" (SendModal), "שליחת תזכורת", "תיק עובד" (FileModal:
+  everything he filled in, signed links to the photos and signatures, the pension rule that applies) and
+  "עברתי על הפרטים, אשר קליטה" → `POST /:id/approve` → `active`. The list never carries the personal
+  answers (id number, bank account); they are loaded one employee at a time (`GET /:id/file`).
+- **"למעלה":** `useOnboardingStatus` + a "🪪 קליטה להשלים · 2/5" button in the header's badge row
+  (`GlobalHeader`), route `/my-onboarding` (`MyOnboardingPage.jsx`, built after the mock-up he approved).
+  Clock-only users (roles = ['attendance']): `middleware/auth.js` now lets them reach `/api/my-onboarding`
+  as well as `/api/attendance`; they get the page and a bar above "השעות שלי".
+- **Schema:** `employees` + `personal`, `form101`, `pension`, `consents`, `contract_snapshot` (JSONB),
+  `contract_signed_at`, `files` (JSONB of stored names: id_front, id_appendix, sig101, sig_contract),
+  `opened_at`. Files go to the private bucket through `storageService.uploadBuffer`.
+- **Not in this phase:** printing the 101 answers onto the official PDF and "שלח לרואה החשבון" (next —
+  needs the deductions file number, תיק ניכויים); a PDF copy of the signed contract; a way for the manager
+  to send one step back for correction; the full text of a harassment policy (the step shows a short
+  statement and "פונים למנהל/ת העסק"); "סיום העסקה". Tips stay out of the module.
+
 ### Phase 172 — עובדים: the employment contract, built from the employee's terms ✅ Built 2026-12-02 (1.65.0) — routes run on pg-mem, client builds; not seen in a browser; wording is a draft no lawyer has reviewed
 Oran asked for the contract "by a standard employment contract", to see commission clauses and a global
 contract with overtime, and gave a writing rule: wherever the text said "לפי החוק" it must name the law or

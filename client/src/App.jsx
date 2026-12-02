@@ -35,6 +35,8 @@ import ClockPage        from './pages/attendance/ClockPage';
 import MyHoursPage      from './pages/attendance/MyHoursPage';
 import AttendancePage   from './pages/attendance/AttendancePage';
 import EmployeesPage    from './pages/EmployeesPage';
+import MyOnboardingPage from './pages/MyOnboardingPage';
+import useOnboardingStatus from './useOnboardingStatus';
 import AIChat           from './components/AIChat';
 import useBackGuard, { afterBackGuardsSettle } from './hooks/useBackGuard';
 import { useLeadCardNav, openCalendarOverCard, closeCalendarOverCard, closeTopLeadCard, closeAllLeadCards } from './utils/leadCardNav';
@@ -175,7 +177,8 @@ function GlobalHeader() {
     }
   }, [location.search, isManager, navigate, location.pathname]);
 
-  const hasBadges = myCallbacks.length > 0 || overdueTasks > 0 || (isManager && pendingCount > 0) || (isProduction && unreadyCount > 0) || (isFinanceUser && paymentCount > 0);
+  const onboarding = useOnboardingStatus(!isPublic); // Phase 173: an employee with an onboarding to finish
+  const hasBadges = onboarding.open || myCallbacks.length > 0 || overdueTasks > 0 || (isManager && pendingCount > 0) || (isProduction && unreadyCount > 0) || (isFinanceUser && paymentCount > 0);
 
   // Phones (< sm): when there are badges the bar is two rows (brand + mode on top, badges below)
   // and the page spacers (.crm-header-spacer) grow to match — see index.css. Desktop stays one row.
@@ -215,6 +218,12 @@ function GlobalHeader() {
 
       {hasBadges && (
       <div className="order-3 basis-full h-8 sm:order-2 sm:basis-auto sm:flex-1 sm:min-w-0 sm:h-11 sm:mr-2 flex items-center gap-2 overflow-x-auto whitespace-nowrap" style={{ scrollbarWidth: 'none' }}>
+        {onboarding.open && (
+          <button onClick={() => navigate('/my-onboarding')}
+            className="shrink-0 bg-white text-violet-800 text-xs font-black rounded-full px-3 py-1 leading-none cursor-pointer">
+            🪪 קליטה להשלים · {onboarding.done}/{onboarding.total}
+          </button>
+        )}
         <CallbackBadge items={myCallbacks} onClick={() => setShowCallbacks(true)} />
         {overdueTasks > 0 && (
           <button
@@ -636,6 +645,7 @@ function isClockOnlyUser() {
 }
 function ClockOnlyRoutes() {
   const navigate = useNavigate();
+  const onboarding = useOnboardingStatus(); // Phase 173
   function logout() {
     localStorage.removeItem('crm_token'); localStorage.removeItem('crm_user'); localStorage.removeItem('crm_att');
     navigate('/login', { replace: true });
@@ -652,7 +662,24 @@ function ClockOnlyRoutes() {
               <span className="font-black">ProEvent CRM</span>
               <button onClick={logout} className="min-h-11 px-2 text-sm font-bold text-white/90">יציאה מהמערכת</button>
             </div>
+            {onboarding.open && (
+              <button onClick={() => navigate('/my-onboarding')} dir="rtl"
+                className="w-full min-h-12 px-5 text-right font-black text-violet-900 bg-violet-100">
+                🪪 קליטה להשלים · {onboarding.done}/{onboarding.total} · לחצו כאן
+              </button>
+            )}
             <MyHoursPage />
+          </>
+        </PrivateRoute>
+      } />
+      <Route path="/my-onboarding" element={
+        <PrivateRoute>
+          <>
+            <div className="flex items-center justify-between px-5 py-2 text-white" dir="rtl" style={{ background: 'linear-gradient(135deg, #7c3aed, #4f46e5)' }}>
+              <span className="font-black">ProEvent CRM</span>
+              <button onClick={() => navigate('/my-hours')} className="min-h-11 px-2 text-sm font-bold text-white/90">לשעות שלי</button>
+            </div>
+            <MyOnboardingPage />
           </>
         </PrivateRoute>
       } />
@@ -906,6 +933,16 @@ function AppRoutes() {
             <>
               <div className="crm-header-spacer pt-11" />
               <MyHoursPage />
+              <AppShellNav />
+              <div className="pb-28" />
+            </>
+          </PrivateRoute>
+        } />
+        <Route path="/my-onboarding" element={
+          <PrivateRoute>
+            <>
+              <div className="crm-header-spacer pt-11" />
+              <MyOnboardingPage />
               <AppShellNav />
               <div className="pb-28" />
             </>

@@ -173,13 +173,14 @@ function buildContract(employee, business = {}) {
   if (!e.rest_day) missing.push('יום המנוחה השבועי');
   if (e.pay_type !== 'hourly' && !e.work_days) missing.push('ימי העבודה');
   if (e.pay_type === 'monthly' && e.scope !== 'shifts' && !e.work_hours) missing.push('שעות העבודה');
-  missing.push('תעודת זהות וכתובת של העובד (ימלא בעצמו בקליטה)');
+  // Phase 173: the employee fills these in himself in his onboarding (step 1)
+  if (!e.id_number || !e.address) missing.push('תעודת זהות וכתובת של העובד (ימלא בעצמו בקליטה)');
 
   return {
     title: 'הסכם עבודה אישי',
     parties: [
       `בין: ${v(b.name)}, ח.פ./ע.מ. ${v(b.companyId)}, כתובת: ${v(b.address)} (להלן: "המעסיק")`,
-      `לבין: ${v(e.full_name)}, ת"ז ${BLANK}, כתובת: ${BLANK} (להלן: "העובד")`,
+      `לבין: ${v(e.full_name)}, ת"ז ${v(e.id_number)}, כתובת: ${v(e.address)} (להלן: "העובד")`,
     ],
     recitals: [
       `הואיל והמעסיק מעוניין להעסיק את העובד בתפקיד ${v(e.role_title)};`,

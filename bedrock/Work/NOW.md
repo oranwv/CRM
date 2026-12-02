@@ -6,6 +6,13 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-02 — Phase 173 (1.66.0, branch `employees-ready`): onboarding sent to the employee's user
+
+- Oran: the onboarding is only for employees who have a user. "שלח קליטה לעובד" ties the file to a user (optional WhatsApp, text shown first); that user sees "קליטה להשלים" in the header badge row and fills five steps at `/my-onboarding` (details + id photo, form 101 answers + signature, pension, read & sign the contract, consents). Signed contract is frozen as a snapshot. Manager: "תיק עובד" + approve → active.
+- Verified on pg-mem end to end (send → five steps → waiting_approval → approve; other users see nothing), client build, eslint. Not seen in a browser; storage and WhatsApp were mocked.
+- Three commits now wait on `employees-ready` (1.64.0, 1.65.0, 1.66.0). Push is blocked from this session.
+- Next: print the 101 answers onto the official form and "שלח לרואה החשבון" (needs תיק ניכויים); then "סיום העסקה".
+
 ## 2026-12-02 — Phase 172 (1.65.0, branch `employees-ready`): the employment contract
 
 - "הצג חוזה" on every employee card: `services/employmentContract.js` builds a personal employment agreement from the terms (hourly / monthly / global with a separate overtime component; commissions appendix; optional non-solicitation). Every "by law" names the law or order and the entitlement (Oran's rule). Assumes the event-halls extension order applies. Details and the lawyer's list: PRD Phase 172.

@@ -71,6 +71,15 @@ const SCHEMA_SQL = `
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2);
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS trial_months INT NOT NULL DEFAULT 3;
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS non_compete BOOLEAN NOT NULL DEFAULT FALSE;
+  -- Phase 173: what the employee fills in himself (his user is employees.user_id)
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS personal JSONB;
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS form101 JSONB;
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS pension JSONB;
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS consents JSONB;
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS contract_snapshot JSONB;
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS contract_signed_at TIMESTAMPTZ;
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS files JSONB NOT NULL DEFAULT '{}'::jsonb;
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS opened_at TIMESTAMPTZ;
   ALTER TABLE employees DROP CONSTRAINT IF EXISTS employees_pay_type_check;
   ALTER TABLE employees ADD CONSTRAINT employees_pay_type_check CHECK (pay_type IN ('hourly','monthly','global'));
 `;
@@ -148,6 +157,20 @@ function readTerms(body) {
     job_description, supervisor, rest_day, work_days, work_hours, global_amount, global_hours, commission_rate, trial_months, non_compete } };
 }
 
+// The contract for this employee as it stands now: his terms + the id number and address he filled
+// in himself (Phase 173). Business id number: settings key biz_company_id.
+async function contractFor(e) {
+  let companyId = '';
+  try {
+    const { rows: [st] } = await pool.query(`SELECT value FROM settings WHERE key = 'biz_company_id'`);
+    companyId = (st?.value || '').trim();
+  } catch { /* no settings row yet */ }
+  const b = biz(), p = e.personal || {};
+  return buildContract(
+    { ...present(e), id_number: p.id_number, address: [p.street, p.city].filter(Boolean).join(', ') },
+    { name: b.name, address: b.venueAddress || b.address, city: b.city, companyId });
+}
+
 // What the screen needs on top of the row: progress and the contract deadline.
 function present(e) {
   const steps = e.steps || {};
@@ -163,6 +186,9 @@ function present(e) {
     global_hours: e.global_hours == null ? null : Number(e.global_hours),
     commission_rate: e.commission_rate == null ? null : Number(e.commission_rate),
     onboarding_token: undefined,
+    // Phase 173: the employee's answers hold his id number and bank account — the list never
+    // carries them; the manager opens them one employee at a time (GET /:id/file).
+    personal: undefined, form101: undefined, pension: undefined, consents: undefined, contract_snapshot: undefined, files: undefined,
     steps_done: done,
     steps_total: STEPS.length,
     steps_state: STEPS.map(k => !!steps[k]?.done),
@@ -229,14 +255,86 @@ router.get('/:id/contract', async (req, res) => {
   try {
     const { rows: [e] } = await pool.query(`SELECT * FROM employees WHERE id = $1 AND status <> 'cancelled'`, [req.params.id]);
     if (!e) return res.status(404).json({ error: 'העובד לא נמצא' });
-    let companyId = '';
-    try {
-      const { rows: [st] } = await pool.query(`SELECT value FROM settings WHERE key = 'biz_company_id'`);
-      companyId = (st?.value || '').trim();
-    } catch { /* no settings row yet */ }
-    const b = biz();
-    res.json(buildContract(present(e), { name: b.name, address: b.venueAddress || b.address, city: b.city, companyId }));
+    res.json(e.contract_snapshot || await contractFor(e)); // once signed: exactly what he signed
   } catch (err) { console.error('[Employees] contract:', err.message); res.status(500).json({ error: 'בניית החוזה נכשלה' }); }
+});
+
+// ---- Phase 173: sending the onboarding to the employee's own user, his file, approval ----------
+// The employee fills everything in while logged in with his user (Oran, 2.12.2026: "אני הולך לעשות
+// את זה לעובדים עם משתמש"), so "sending" = tying the file to a user. From then on that user sees
+// "קליטה להשלים" at the top of the system until he finishes. The WhatsApp message is optional and
+// the screen shows its text before anything goes out.
+const { sendTextToPhones } = require('../services/waOutbound');
+const { getSignedUrl } = require('../services/storageService');
+const waPhone = p => String(p).replace(/\D/g, '').replace(/^0/, '972');
+function inviteText(e, origin) {
+  return `היי ${e.full_name.split(' ')[0]}, נפתח לך תהליך קליטה לעבודה ב${biz().name}.\n` +
+    `נכנסים למערכת עם המשתמש שלך, ולמעלה יופיע "קליטה להשלים". חמישה שלבים קצרים, כ-7 דקות:\n${origin}/my-onboarding`;
+}
+const originOf = req => (req.headers.origin || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+
+// Users the file can be tied to, and the message that would be sent
+router.get('/:id/send-options', async (req, res) => {
+  try {
+    const { rows: [e] } = await pool.query(`SELECT * FROM employees WHERE id = $1 AND status <> 'cancelled'`, [req.params.id]);
+    if (!e) return res.status(404).json({ error: 'העובד לא נמצא' });
+    const { rows: all } = await pool.query(`SELECT id, username, display_name FROM users WHERE NOT COALESCE(blocked, false)`);
+    const { rows: linked } = await pool.query(
+      `SELECT user_id, full_name FROM employees WHERE user_id IS NOT NULL AND id <> $1 AND status <> 'ended' AND status <> 'cancelled'`, [e.id]);
+    const users = all.map(u => ({ id: u.id, name: (u.display_name || '').trim() || u.username, username: u.username,
+      taken_by: linked.find(l => l.user_id === u.id)?.full_name || null }))
+      .sort((x, y) => x.name.localeCompare(y.name, 'he'));
+    res.json({ users, user_id: e.user_id, message: inviteText(e, originOf(req)) });
+  } catch (err) { console.error('[Employees] send-options:', err.message); res.status(500).json({ error: 'הטעינה נכשלה' }); }
+});
+
+router.post('/:id/send', async (req, res) => {
+  const userId = Number(req.body?.user_id);
+  if (!Number.isInteger(userId)) return res.status(400).json({ error: 'צריך לבחור את המשתמש של העובד' });
+  try {
+    const { rows: [e] } = await pool.query(`SELECT * FROM employees WHERE id = $1`, [req.params.id]);
+    if (!e || !['draft', 'sent', 'in_progress'].includes(e.status)) return res.status(409).json({ error: 'אי אפשר לשלוח קליטה במצב הזה' });
+    if (e.user_id && e.user_id !== userId && e.status !== 'draft') return res.status(409).json({ error: 'העובד כבר התחיל למלא, אי אפשר להחליף משתמש' });
+    const { rows: [u] } = await pool.query(`SELECT id FROM users WHERE id = $1 AND NOT COALESCE(blocked, false)`, [userId]);
+    if (!u) return res.status(400).json({ error: 'המשתמש לא נמצא' });
+    const { rows: [taken] } = await pool.query(
+      `SELECT full_name FROM employees WHERE user_id = $1 AND id <> $2 AND status <> 'ended' AND status <> 'cancelled' LIMIT 1`, [userId, e.id]);
+    if (taken) return res.status(409).json({ error: `המשתמש הזה כבר מחובר לעובד אחר: ${taken.full_name}` });
+    const { rows: [row] } = await pool.query(
+      `UPDATE employees SET user_id = $2, status = CASE WHEN status = 'draft' THEN 'sent' ELSE status END,
+              sent_at = COALESCE(sent_at, NOW()), updated_at = NOW() WHERE id = $1 RETURNING *`, [e.id, userId]);
+    let whatsapp = null;
+    if (req.body?.notify) {
+      try { whatsapp = (await sendTextToPhones([waPhone(e.phone)], inviteText(e, originOf(req)))).length > 0; }
+      catch (err) { console.error('[Employees] invite WhatsApp:', err.message); whatsapp = false; }
+    }
+    res.json({ ...present(row), whatsapp });
+  } catch (err) { console.error('[Employees] send:', err.message); res.status(500).json({ error: 'השליחה נכשלה' }); }
+});
+
+// Everything the employee filled in, for the manager who has to approve it. Files are short links.
+router.get('/:id/file', async (req, res) => {
+  try {
+    const { rows: [e] } = await pool.query(`SELECT * FROM employees WHERE id = $1 AND status <> 'cancelled'`, [req.params.id]);
+    if (!e) return res.status(404).json({ error: 'העובד לא נמצא' });
+    const files = {};
+    for (const [k, name] of Object.entries(e.files || {})) {
+      try { files[k] = await getSignedUrl(name, 600); } catch { files[k] = null; }
+    }
+    res.json({ personal: e.personal, form101: e.form101, pension: e.pension, consents: e.consents,
+      contract_signed_at: e.contract_signed_at, files, steps: e.steps || {} });
+  } catch (err) { console.error('[Employees] file:', err.message); res.status(500).json({ error: 'טעינת התיק נכשלה' }); }
+});
+
+// The manager went over the file → the employee is active
+router.post('/:id/approve', async (req, res) => {
+  try {
+    const { rows: [e] } = await pool.query(
+      `UPDATE employees SET status='active', approved_by=$2, approved_at=NOW(), updated_at=NOW()
+        WHERE id=$1 AND status='waiting_approval' RETURNING *`, [req.params.id, req.user.id]);
+    if (!e) return res.status(409).json({ error: 'אפשר לאשר רק אחרי שהעובד סיים את כל השלבים' });
+    res.json(present(e));
+  } catch (err) { console.error('[Employees] approve:', err.message); res.status(500).json({ error: 'האישור נכשל' }); }
 });
 
 // An onboarding opened by mistake. Only before anything was sent to the employee.
@@ -253,3 +351,5 @@ module.exports = router;
 module.exports.SCHEMA_SQL = SCHEMA_SQL;
 module.exports.readTerms = readTerms;
 module.exports.present = present;
+module.exports.STEPS = STEPS;
+module.exports.contractFor = contractFor;
