@@ -6,6 +6,11 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-02 — Phase 177 (1.67.2, branch `employees-ready`): send from the contract
+
+- Flow is now: fill details → "שמור והצג חוזה" → read → "אשר חוזה ושלח לעובד את תהליך הקליטה" (user + optional WhatsApp at the end of the contract). The separate send button is gone.
+- 1.67.1 and 1.67.2 wait for Oran's push (`cd ~/Projects/CRM && git push origin employees-ready:main`).
+
 ## 2026-12-02 — Phase 176 (1.67.1, branch `employees-ready`): 125/150 split derived automatically
 
 - Global pay: no "hours at 150%" field. All overtime hours at 125% up to 43 a month, the rest at 150% (Oran's rule). Screen says the assumption (two overtime hours a day at most).

@@ -2087,6 +2087,15 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 177 — עובדים: the contract is the way to send (details → "הצג חוזה" → "אשר חוזה ושלח") ✅ Built 2026-12-02 (1.67.2) — client builds, eslint clean; not seen in a browser
+Oran: "זה מבלבל שלח קליטה לעובד, אני רוצה שאחרי שאני ממלא את הפרטים יהיה כתוב הצג חוזה ואז בסוף התהליך
+אשר חוזה ושלח לעובד את תהליך הקליטה". Client only (`EmployeesPage.jsx`); the server routes are unchanged.
+- The terms form saves with "שמור והצג חוזה" and opens the contract straight away (for a file not sent yet).
+- `ContractModal` for a draft ends with "משהו לא נכון? חזרה לעריכת הפרטים" and `SendSection` (the
+  employee's user, optional WhatsApp with its text) whose button is "אשר חוזה ושלח לעובד את תהליך הקליטה".
+- The separate "שלח קליטה לעובד" button and the tick box of Phase 175 are gone; the draft card's button
+  reads "הצג חוזה ושלח לעובד". `SendModal` remains only for "שליחת תזכורת לעובד".
+
 ### Phase 176 — עובדים: the 125% / 150% split of global pay is derived, not asked ✅ Built 2026-12-02 (1.67.1) — routes run on pg-mem, client builds
 Oran: "אם אני שם סכום מסויים לברוטו תשים את המקס שעות של 125 ואז אם נכנס עוד תעלה ל150". The
 "מתוכן ב-150%" field of Phase 175 is removed. `hoursAt150(hours) = max(0, hours − 43)`: 125% covers the

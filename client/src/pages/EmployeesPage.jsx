@@ -236,20 +236,72 @@ function TermsModal({ employee, minWage, minMonthly, max125, onClose, onSaved })
         {error && <div className="text-center text-red-700 font-bold text-sm" role="alert">{error}</div>}
         <button type="submit" disabled={busy || belowMin || splitLow}
           className="min-h-12 rounded-2xl bg-violet-600 text-white font-black disabled:opacity-60">
-          {busy ? 'שומר…' : employee ? 'שמור' : 'פתח קליטה'}
+          {busy ? 'שומר…' : !employee || employee.status === 'draft' ? 'שמור והצג חוזה' : 'שמור'}
         </button>
       </form>
     </div>
   );
 }
 
-// ---- the contract as it stands for this employee (preview; signing by the employee comes later) ----
-function ContractModal({ employee, onClose }) {
+// ---- Phase 177: who the onboarding goes to — the employee's user, and the optional WhatsApp message.
+// Used at the end of the contract ("אשר חוזה ושלח…") and on its own for a reminder.
+function SendSection({ employee, label, onSent }) {
+  const [opt, setOpt] = useState(null);
+  const [userId, setUserId] = useState('');
+  const [notify, setNotify] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    api.get(`/employees/${employee.id}/send-options`)
+      .then(r => { setOpt(r.data); setUserId(r.data.user_id ? String(r.data.user_id) : ''); })
+      .catch(err => setError(err.response?.data?.error || 'הטעינה נכשלה'));
+  }, [employee.id]);
+  async function send(e) {
+    e.preventDefault();
+    setBusy(true); setError('');
+    try { const r = await api.post(`/employees/${employee.id}/send`, { user_id: Number(userId), notify }); onSent(r.data); }
+    catch (err) { setError(err.response?.data?.error || 'השליחה נכשלה'); setBusy(false); }
+  }
+  return (
+    <form onSubmit={send} className="flex flex-col gap-3">
+      {!opt && !error && <div className="text-center text-slate-600 py-4">טוען…</div>}
+      {opt && (
+        <>
+          <label className={labelCls}>המשתמש של העובד במערכת
+            <select className={inputCls} value={userId} onChange={e => setUserId(e.target.value)} required>
+              <option value="">בחירת משתמש</option>
+              {opt.users.map(u => <option key={u.id} value={u.id} disabled={!!u.taken_by}>{u.name}{u.taken_by ? ` (מחובר ל${u.taken_by})` : ''}</option>)}
+            </select>
+          </label>
+          <div className="text-sm text-slate-600 leading-relaxed">
+            כשהעובד נכנס למערכת עם המשתמש שלו, מופיע לו למעלה "קליטה להשלים": פרטים אישיים וצילום ת"ז, טופס 101, פנסיה, חתימה על החוזה והסכמות. אין לו עדיין משתמש? פותחים אחד במסך ההגדרות, ואפשר בהרשאת "נוכחות בלבד".
+          </div>
+          <label className="flex items-start gap-2.5 text-sm font-bold text-slate-800 min-h-11 py-1.5">
+            <input type="checkbox" className="w-5 h-5 mt-0.5 shrink-0 accent-violet-600" checked={notify} onChange={e => setNotify(e.target.checked)} />
+            <span>לשלוח לו גם הודעת וואטסאפ ל-<span dir="ltr">{employee.phone}</span></span>
+          </label>
+          {notify && <div className="text-sm text-slate-800 bg-slate-100 rounded-xl p-3 whitespace-pre-wrap break-words">{opt.message}</div>}
+        </>
+      )}
+      {error && <div className="text-center text-red-700 font-bold text-sm" role="alert">{error}</div>}
+      <button type="submit" disabled={busy || !opt || !userId} className="min-h-12 rounded-2xl bg-violet-600 text-white font-black px-3 disabled:opacity-60">
+        {busy ? 'שולח…' : label}
+      </button>
+    </form>
+  );
+}
+
+// ---- the contract for this employee. For an onboarding that was not sent yet this is also where it
+// is sent from (Oran, 2.12.2026: fill the details → "הצג חוזה" → at the end "אשר חוזה ושלח לעובד את
+// תהליך הקליטה"), so the manager always reads the contract before the employee gets it.
+function ContractModal({ employee, onClose, onSent, onEdit }) {
   const [c, setC] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => {
     api.get(`/employees/${employee.id}/contract`).then(r => setC(r.data)).catch(err => setError(err.response?.data?.error || 'טעינת החוזה נכשלה'));
   }, [employee.id]);
+  const draft = employee.status === 'draft';
+  const missing = c ? c.missing.filter(m => !m.includes('ימלא בעצמו')) : [];
   return (
     <div className="fixed inset-0 z-[70] bg-black/40 flex items-end sm:items-center justify-center" dir="rtl" onClick={onClose}>
       <div className="bg-white w-full sm:max-w-2xl max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-4 flex flex-col gap-3" onClick={e => e.stopPropagation()}>
@@ -265,12 +317,17 @@ function ContractModal({ employee, onClose }) {
               ? <div className="text-sm text-emerald-900 bg-emerald-50 rounded-xl p-3 font-bold">נחתם על ידי {c.signed.name} ב-{dmy(c.signed.at)}. זה הנוסח שעליו חתם.</div>
               : (
                 <div className="text-sm text-amber-900 bg-amber-50 rounded-xl p-3">
-                  תצוגה מקדימה. העובד עוד לא חתם. הנוסח הוא טיוטה שלא עברה עורך דין.
-                  {c.missing.length > 0 && <div className="pt-1.5 font-bold">חסר להשלמה: {c.missing.join(' · ')}</div>}
+                  {draft ? 'זה החוזה שהעובד יקרא ויחתום עליו. עוברים עליו, ובסוף מאשרים ושולחים.' : 'העובד עוד לא חתם.'} הנוסח הוא טיוטה שלא עברה עורך דין. תעודת הזהות והכתובת של העובד ריקות כאן עד שהוא ממלא אותן בעצמו, לפני החתימה.
+                  {missing.length > 0 && <div className="pt-1.5 font-bold">חסר להשלמה: {missing.join(' · ')}</div>}
                 </div>
               )}
             <ContractText c={c} />
-            {!c.signed && <p className="pt-3 text-sm font-bold">חתימת המעסיק: ____________ · חתימת העובד: ____________ · תאריך: ____________</p>}
+            {draft && (
+              <div className="flex flex-col gap-3 pt-3 border-t border-slate-200">
+                <button type="button" onClick={onEdit} className="min-h-11 rounded-xl border-2 border-violet-600 text-violet-700 font-black">משהו לא נכון? חזרה לעריכת הפרטים</button>
+                <SendSection employee={employee} label="אשר חוזה ושלח לעובד את תהליך הקליטה" onSent={onSent} />
+              </div>
+            )}
           </>
         )}
       </div>
@@ -278,71 +335,17 @@ function ContractModal({ employee, onClose }) {
   );
 }
 
-// ---- Phase 174: "שלח קליטה" — tie the file to the employee's user; he fills it in logged in ----
+// ---- a reminder to an employee who already got his onboarding ---------------------------------
 function SendModal({ employee, onClose, onSent }) {
-  const [opt, setOpt] = useState(null);
-  const [userId, setUserId] = useState('');
-  const [notify, setNotify] = useState(true);
-  const [contract, setContract] = useState(null);
-  const [checked, setChecked] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    api.get(`/employees/${employee.id}/contract`).then(r => setContract(r.data)).catch(() => setError('טעינת החוזה נכשלה'));
-    api.get(`/employees/${employee.id}/send-options`)
-      .then(r => { setOpt(r.data); setUserId(r.data.user_id ? String(r.data.user_id) : ''); })
-      .catch(err => setError(err.response?.data?.error || 'הטעינה נכשלה'));
-  }, [employee.id]);
-  async function send(e) {
-    e.preventDefault();
-    setBusy(true); setError('');
-    try { const r = await api.post(`/employees/${employee.id}/send`, { user_id: Number(userId), notify }); onSent(r.data); }
-    catch (err) { setError(err.response?.data?.error || 'השליחה נכשלה'); setBusy(false); }
-  }
   return (
     <div className="fixed inset-0 z-[70] bg-black/40 flex items-end sm:items-center justify-center" dir="rtl" onClick={onClose}>
-      <form onSubmit={send} className="bg-white w-full sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-4 flex flex-col gap-3" onClick={e => e.stopPropagation()}>
+      <div className="bg-white w-full sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-4 flex flex-col gap-3" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-black text-slate-900">שליחת קליטה · {employee.full_name}</h2>
+          <h2 className="text-lg font-black text-slate-900">תזכורת · {employee.full_name}</h2>
           <button type="button" onClick={onClose} aria-label="סגירה" className="w-11 h-11 text-2xl leading-none text-slate-600">&times;</button>
         </div>
-        {!opt && !error && <div className="text-center text-slate-600 py-6">טוען…</div>}
-        {opt && (
-          <>
-            {contract && !contract.signed && (
-              <>
-                <div className="text-sm font-black text-slate-900">זה החוזה שהעובד יקרא ויחתום עליו. עוברים עליו לפני השליחה:</div>
-                {contract.missing.filter(m => !m.includes('ימלא בעצמו')).length > 0 && (
-                  <div className="text-sm text-amber-900 bg-amber-50 rounded-xl p-3 font-bold">חסר בחוזה: {contract.missing.filter(m => !m.includes('ימלא בעצמו')).join(' · ')}. אפשר להשלים ב"עריכת פרטים".</div>
-                )}
-                <div className="max-h-[45vh] overflow-y-auto rounded-xl border border-slate-300 p-3" tabIndex={0}><ContractText c={contract} /></div>
-                <label className="flex items-start gap-2.5 text-sm font-bold text-slate-800 min-h-11 py-1.5">
-                  <input type="checkbox" className="w-5 h-5 mt-0.5 shrink-0 accent-violet-600" checked={checked} onChange={e => setChecked(e.target.checked)} />
-                  <span>עברתי על החוזה, והפרטים והתנאים נכונים</span>
-                </label>
-              </>
-            )}
-            <label className={labelCls}>המשתמש של העובד במערכת
-              <select className={inputCls} value={userId} onChange={e => setUserId(e.target.value)} required>
-                <option value="">בחירת משתמש</option>
-                {opt.users.map(u => <option key={u.id} value={u.id} disabled={!!u.taken_by}>{u.name}{u.taken_by ? ` (מחובר ל${u.taken_by})` : ''}</option>)}
-              </select>
-            </label>
-            <div className="text-sm text-slate-600 leading-relaxed">
-              אחרי השליחה, כשהעובד נכנס למערכת עם המשתמש שלו, מופיע לו למעלה "קליטה להשלים". שם הוא ממלא חמישה שלבים: פרטים אישיים וצילום ת"ז, טופס 101, פנסיה, חתימה על החוזה והסכמות. אין לו עדיין משתמש? פותחים אחד במסך ההגדרות, ואפשר בהרשאת "נוכחות בלבד".
-            </div>
-            <label className="flex items-start gap-2.5 text-sm font-bold text-slate-800 min-h-11 py-1.5">
-              <input type="checkbox" className="w-5 h-5 mt-0.5 shrink-0 accent-violet-600" checked={notify} onChange={e => setNotify(e.target.checked)} />
-              <span>לשלוח לו גם הודעת וואטסאפ ל-<span dir="ltr">{employee.phone}</span></span>
-            </label>
-            {notify && <div className="text-sm text-slate-800 bg-slate-100 rounded-xl p-3 whitespace-pre-wrap break-words">{opt.message}</div>}
-          </>
-        )}
-        {error && <div className="text-center text-red-700 font-bold text-sm" role="alert">{error}</div>}
-        <button type="submit" disabled={busy || !opt || !userId || !contract || (!contract.signed && !checked)} className="min-h-12 rounded-2xl bg-violet-600 text-white font-black disabled:opacity-60">
-          {busy ? 'שולח…' : notify ? 'שלח קליטה והודעת וואטסאפ' : 'שלח קליטה'}
-        </button>
-      </form>
+        <SendSection employee={employee} label="שלח תזכורת" onSent={onSent} />
+      </div>
     </div>
   );
 }
@@ -486,10 +489,9 @@ function EmployeeCard({ e, onEdit, onContract, onCancelled, onSend, onFile }) {
       {e.notes && <div className="text-sm text-slate-600 whitespace-pre-wrap">{e.notes}</div>}
       {error && <div className="text-red-700 font-bold text-sm" role="alert">{error}</div>}
 
-      {e.status === 'draft' && <button onClick={onSend} className="min-h-11 rounded-xl bg-violet-600 text-white font-black">שלח קליטה לעובד</button>}
       {e.status === 'waiting_approval' && <button onClick={onFile} className="min-h-11 rounded-xl bg-violet-600 text-white font-black">מעבר על התיק ואישור</button>}
       <div className="flex gap-2">
-        <button onClick={onContract} className={`flex-1 min-h-11 rounded-xl font-black ${['draft', 'waiting_approval'].includes(e.status) ? 'border-2 border-violet-600 text-violet-700' : 'bg-violet-600 text-white'}`}>הצג חוזה</button>
+        <button onClick={onContract} className={`flex-1 min-h-11 rounded-xl font-black ${e.status === 'waiting_approval' ? 'border-2 border-violet-600 text-violet-700' : 'bg-violet-600 text-white'}`}>{e.status === 'draft' ? 'הצג חוזה ושלח לעובד' : 'הצג חוזה'}</button>
         {e.status !== 'draft' && e.status !== 'waiting_approval' && <button onClick={onFile} className="flex-1 min-h-11 rounded-xl border-2 border-violet-600 text-violet-700 font-black">תיק עובד</button>}
       </div>
       {(e.status === 'sent' || e.status === 'in_progress') && (
@@ -523,6 +525,10 @@ export default function EmployeesPage() {
       .catch(err => setError(err.response?.status === 403 ? 'המסך הזה פתוח למנהלים בלבד' : 'טעינת העובדים נכשלה'));
   }
   useEffect(load, []);
+  function afterSend(r) {
+    load();
+    setNotice(r.whatsapp === false ? 'הקליטה נשלחה למשתמש, אבל הודעת הוואטסאפ לא יצאה' : r.whatsapp ? 'הקליטה נשלחה לעובד, וגם הודעת וואטסאפ' : 'הקליטה נשלחה למשתמש של העובד');
+  }
 
   const tabs = [
     { key: 'onboarding', label: 'בקליטה', match: e => ONBOARDING.includes(e.status) },
@@ -560,13 +566,17 @@ export default function EmployeesPage() {
 
       {sendOf && (
         <SendModal employee={sendOf} onClose={() => setSendOf(null)}
-          onSent={r => { setSendOf(null); load(); setNotice(r.whatsapp === false ? 'הקליטה נשלחה למשתמש, אבל הודעת הוואטסאפ לא יצאה' : r.whatsapp ? 'הקליטה נשלחה, וגם הודעת וואטסאפ' : 'הקליטה נשלחה למשתמש של העובד'); }} />
+          onSent={r => { setSendOf(null); afterSend(r); }} />
       )}
       {fileOf && <FileModal employee={fileOf} onClose={() => setFileOf(null)} onApproved={() => { setFileOf(null); setTab('active'); load(); setNotice('הקליטה אושרה, העובד פעיל'); }} />}
-      {contractOf && <ContractModal employee={contractOf} onClose={() => setContractOf(null)} />}
+      {contractOf && (
+        <ContractModal employee={contractOf} onClose={() => setContractOf(null)}
+          onEdit={() => { setForm(contractOf); setContractOf(null); }}
+          onSent={r => { setContractOf(null); afterSend(r); }} />
+      )}
       {form && (
         <TermsModal employee={form === 'new' ? null : form} minWage={data?.min_hourly_wage || 0} minMonthly={data?.min_monthly_wage || 0} max125={data?.max_hours_125 || 43}
-          onClose={() => setForm(null)} onSaved={() => { setForm(null); setTab('onboarding'); load(); }} />
+          onClose={() => setForm(null)} onSaved={saved => { setForm(null); setTab('onboarding'); load(); if (saved.status === 'draft') setContractOf(saved); }} />
       )}
     </div>
   );
