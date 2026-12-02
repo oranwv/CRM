@@ -6,6 +6,11 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-02 — Phase 178 (1.67.3, branch `employees-ready`): save draft
+
+- "שמור טיוטה והמשך אחר כך" in the onboarding form: name only is enough, the card shows what is missing; contract + send open when the terms are complete.
+- 1.67.2 and 1.67.3 wait for Oran's push.
+
 ## 2026-12-02 — Phase 177 (1.67.2, branch `employees-ready`): send from the contract
 
 - Flow is now: fill details → "שמור והצג חוזה" → read → "אשר חוזה ושלח לעובד את תהליך הקליטה" (user + optional WhatsApp at the end of the contract). The separate send button is gone.

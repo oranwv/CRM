@@ -80,6 +80,11 @@ const SCHEMA_SQL = `
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS contract_signed_at TIMESTAMPTZ;
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS files JSONB NOT NULL DEFAULT '{}'::jsonb;
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS opened_at TIMESTAMPTZ;
+  -- Phase 178: "שמור טיוטה" — a file can be saved with only a name; the rest is filled in later
+  ALTER TABLE employees ALTER COLUMN phone DROP NOT NULL;
+  ALTER TABLE employees ALTER COLUMN role_title DROP NOT NULL;
+  ALTER TABLE employees ALTER COLUMN start_date DROP NOT NULL;
+  ALTER TABLE employees ALTER COLUMN wage DROP NOT NULL;
   -- Phase 175: of the global overtime hours, how many are paid at 150% (third overtime hour of a day onward)
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS global_hours_150 NUMERIC(5,1);
   ALTER TABLE employees DROP CONSTRAINT IF EXISTS employees_pay_type_check;
@@ -122,7 +127,7 @@ function splitGlobal(total, hours, h150 = 0) {
 }
 
 // The manager's form → a validated row, or { error } in Hebrew for the screen.
-function readTerms(body) {
+function readTerms(body, { draft = false } = {}) {
   const full_name  = clean(body.full_name);
   const phone      = clean(body.phone).replace(/[^\d+]/g, '');
   const role_title = clean(body.role_title);
@@ -135,6 +140,28 @@ function readTerms(body) {
   const notes      = clean(body.notes) || null;
 
   if (full_name.length < 2)  return { error: 'חסר שם מלא' };
+  // Phase 178 — "שמור טיוטה": keep whatever was typed, check nothing but the name. A value that
+  // cannot be stored as typed (not a date, not a number) is left empty. The full checks below run
+  // when the manager saves for real, and termsError() tells the screen what a stored draft still lacks.
+  if (draft) {
+    const t = (k, max = 300) => clean(body[k]).slice(0, max) || null;
+    const num = (x, max) => (x !== '' && x !== null && x !== undefined && Number.isFinite(Number(x)) && Number(x) > 0 && Number(x) <= max ? Number(x) : null);
+    const isGlobal = pay_type === 'global';
+    const hours = isGlobal ? num(body.global_hours, 60) : null;
+    const total = isGlobal ? num(body.gross_total, 1e7) : null;
+    let w = num(body.wage, 1e7), amount = isGlobal ? num(body.global_amount, 1e7) : null;
+    if (total && hours) ({ base: w, amount } = splitGlobal(total, hours, hoursAt150(hours)));
+    else if (total) { w = total; amount = null; } // hours not typed yet: the total is kept as it is
+    const trial = Number(body.trial_months);
+    return { row: { full_name, phone: phone || null, role_title: role_title || null,
+      start_date: /^\d{4}-\d{2}-\d{2}$/.test(start_date) && !Number.isNaN(Date.parse(start_date)) ? start_date : null,
+      pay_type, wage: w, scope: isGlobal ? 'fixed' : scope, over_18, notes,
+      job_description: t('job_description', 600), supervisor: t('supervisor', 120), rest_day: t('rest_day', 20),
+      work_days: t('work_days', 80), work_hours: t('work_hours', 80), global_amount: amount, global_hours: hours,
+      commission_rate: num(body.commission_rate, 50), trial_months: Number.isInteger(trial) && trial >= 0 && trial <= 6 ? trial : 3,
+      non_compete: body.non_compete === true || body.non_compete === 'true', global_hours_150: hours ? hoursAt150(hours) : null } };
+  }
+  if (!phone) return { error: 'חסר מספר טלפון' };
   if (!/^(\+972|0)\d{8,9}$/.test(phone)) return { error: 'מספר הטלפון לא תקין' };
   if (!role_title)           return { error: 'חסר תפקיד' };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start_date) || Number.isNaN(Date.parse(start_date))) return { error: 'חסר תאריך תחילת עבודה' };
@@ -206,17 +233,24 @@ async function contractFor(e) {
     { name: b.name, address: b.venueAddress || b.address, city: b.city, companyId });
 }
 
+// A stored row put through the full checks of the form → the first thing missing, or null.
+function termsError(e) {
+  const n = x => (x == null ? '' : Number(x));
+  return readTerms({ ...e, start_date: e.start_date || '', phone: e.phone || '', role_title: e.role_title || '', wage: n(e.wage),
+    global_amount: n(e.global_amount), global_hours: n(e.global_hours), commission_rate: n(e.commission_rate), gross_total: undefined }).error || null;
+}
+
 // What the screen needs on top of the row: progress and the contract deadline.
 function present(e) {
   const steps = e.steps || {};
   const done = STEPS.filter(k => steps[k]?.done).length;
-  const start = e.start_date instanceof Date ? e.start_date.toISOString().slice(0, 10) : String(e.start_date).slice(0, 10);
-  const due = new Date(Date.parse(start) + CONTRACT_DAYS * 86400000).toISOString().slice(0, 10);
+  const start = !e.start_date ? null : e.start_date instanceof Date ? e.start_date.toISOString().slice(0, 10) : String(e.start_date).slice(0, 10);
+  const due = start ? new Date(Date.parse(start) + CONTRACT_DAYS * 86400000).toISOString().slice(0, 10) : null;
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
   return {
     ...e,
     start_date: start,
-    wage: Number(e.wage),
+    wage: e.wage == null ? null : Number(e.wage),
     global_amount: e.global_amount == null ? null : Number(e.global_amount),
     global_hours: e.global_hours == null ? null : Number(e.global_hours),
     global_hours_150: e.global_hours_150 == null ? null : Number(e.global_hours_150),
@@ -230,7 +264,9 @@ function present(e) {
     steps_state: STEPS.map(k => !!steps[k]?.done),
     contract_signed: !!steps.contract?.done,
     contract_due: due,
-    contract_days_left: Math.round((Date.parse(due) - Date.parse(today)) / 86400000),
+    contract_days_left: due ? Math.round((Date.parse(due) - Date.parse(today)) / 86400000) : null,
+    // Phase 178: what a saved draft still lacks before a contract can be built from it (null = complete)
+    terms_error: e.status === 'draft' ? termsError({ ...e, start_date: start }) : null,
   };
 }
 
@@ -254,11 +290,11 @@ router.get('/', async (req, res) => {
 
 // "החל תהליך קליטה לעובד חדש"
 router.post('/', async (req, res) => {
-  const { row, error } = readTerms(req.body || {});
+  const { row, error } = readTerms(req.body || {}, { draft: req.body?.draft === true });
   if (error) return res.status(400).json({ error });
   try {
-    const { rows: [dup] } = await pool.query(
-      `SELECT id, full_name FROM employees WHERE phone = $1 AND status NOT IN ('ended','cancelled') LIMIT 1`, [row.phone]);
+    const { rows: [dup] } = row.phone ? await pool.query(
+      `SELECT id, full_name FROM employees WHERE phone = $1 AND status NOT IN ('ended','cancelled') LIMIT 1`, [row.phone]) : { rows: [] };
     if (dup) return res.status(409).json({ error: `כבר קיים עובד עם הטלפון הזה: ${dup.full_name}` });
     const { rows: [e] } = await pool.query(
       `INSERT INTO employees (full_name, phone, role_title, start_date, pay_type, wage, scope, over_18, notes, job_description, supervisor, rest_day, work_days, work_hours, global_amount, global_hours, commission_rate, trial_months, non_compete, global_hours_150, created_by)
@@ -269,16 +305,17 @@ router.post('/', async (req, res) => {
 });
 
 router.put('/:id', async (req, res) => {
-  const { row, error } = readTerms(req.body || {});
-  if (error) return res.status(400).json({ error });
   try {
-    const { rows: [cur] } = await pool.query(`SELECT id, steps FROM employees WHERE id = $1 AND status <> 'cancelled'`, [req.params.id]);
+    const { rows: [cur] } = await pool.query(`SELECT id, steps, status FROM employees WHERE id = $1 AND status <> 'cancelled'`, [req.params.id]);
     if (!cur) return res.status(404).json({ error: 'העובד לא נמצא' });
     // Once the employee signed, the terms he signed on are not edited here (a change of terms will
     // be its own signed notice in a later stage).
     if (cur.steps?.contract?.done) return res.status(409).json({ error: 'החוזה כבר נחתם, אי אפשר לשנות את התנאים מכאן' });
-    const { rows: [dup] } = await pool.query(
-      `SELECT id, full_name FROM employees WHERE phone = $1 AND id <> $2 AND status NOT IN ('ended','cancelled') LIMIT 1`, [row.phone, cur.id]);
+    // a draft save is only for a file that was not sent yet — what the employee already sees stays complete
+    const { row, error } = readTerms(req.body || {}, { draft: req.body?.draft === true && cur.status === 'draft' });
+    if (error) return res.status(400).json({ error });
+    const { rows: [dup] } = row.phone ? await pool.query(
+      `SELECT id, full_name FROM employees WHERE phone = $1 AND id <> $2 AND status NOT IN ('ended','cancelled') LIMIT 1`, [row.phone, cur.id]) : { rows: [] };
     if (dup) return res.status(409).json({ error: `כבר קיים עובד עם הטלפון הזה: ${dup.full_name}` });
     const { rows: [e] } = await pool.query(
       `UPDATE employees SET ${TERM_COLS.map((c, i) => `${c}=$${i + 2}`).join(', ')}, updated_at=NOW() WHERE id=$1 RETURNING *`,
@@ -293,6 +330,7 @@ router.get('/:id/contract', async (req, res) => {
   try {
     const { rows: [e] } = await pool.query(`SELECT * FROM employees WHERE id = $1 AND status <> 'cancelled'`, [req.params.id]);
     if (!e) return res.status(404).json({ error: 'העובד לא נמצא' });
+    if (e.status === 'draft' && present(e).terms_error) return res.status(409).json({ error: `הטיוטה עוד לא מלאה: ${present(e).terms_error}` });
     res.json(e.contract_snapshot || await contractFor(e)); // once signed: exactly what he signed
   } catch (err) { console.error('[Employees] contract:', err.message); res.status(500).json({ error: 'בניית החוזה נכשלה' }); }
 });
@@ -332,6 +370,7 @@ router.post('/:id/send', async (req, res) => {
   try {
     const { rows: [e] } = await pool.query(`SELECT * FROM employees WHERE id = $1`, [req.params.id]);
     if (!e || !['draft', 'sent', 'in_progress'].includes(e.status)) return res.status(409).json({ error: 'אי אפשר לשלוח קליטה במצב הזה' });
+    if (present(e).terms_error) return res.status(409).json({ error: `אי אפשר לשלוח טיוטה שלא הושלמה: ${present(e).terms_error}` });
     if (e.user_id && e.user_id !== userId && e.status !== 'draft') return res.status(409).json({ error: 'העובד כבר התחיל למלא, אי אפשר להחליף משתמש' });
     const { rows: [u] } = await pool.query(`SELECT id FROM users WHERE id = $1 AND NOT COALESCE(blocked, false)`, [userId]);
     if (!u) return res.status(400).json({ error: 'המשתמש לא נמצא' });

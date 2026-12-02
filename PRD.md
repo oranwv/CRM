@@ -2087,6 +2087,19 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 178 — עובדים: "שמור טיוטה" for the onboarding form ✅ Built 2026-12-02 (1.67.3) — routes run on pg-mem, client builds, eslint clean; not seen in a browser
+Oran: "אני רוצה שגם יהיה שמור טיוטא לחוזה ולמה שכתבתי כבר". The contract has no text of its own — it is
+built from the terms — so the draft is a draft of the terms.
+- `POST /api/employees` and `PUT /:id` accept `draft: true` (PUT: only while the file is still 'draft'):
+  `readTerms(body, { draft: true })` needs only a name and keeps whatever else was typed; a value that
+  cannot be stored as typed is left empty. `phone`, `role_title`, `start_date`, `wage` are now nullable.
+- `present()` adds `terms_error` for a draft: the stored row put through the full checks (`termsError`) →
+  the first thing missing, or null. `GET /:id/contract` and `POST /:id/send` refuse (409) while it is set.
+- Screen: second button in the form "שמור טיוטה והמשך אחר כך"; the card shows "טיוטה, חסרים פרטים", what
+  is missing, and "המשך מילוי הפרטים". Cards are null-safe for a missing date / wage.
+- Not built: saving the form by itself while typing (closing the window without pressing a save button
+  still loses what was typed).
+
 ### Phase 177 — עובדים: the contract is the way to send (details → "הצג חוזה" → "אשר חוזה ושלח") ✅ Built 2026-12-02 (1.67.2) — client builds, eslint clean; not seen in a browser
 Oran: "זה מבלבל שלח קליטה לעובד, אני רוצה שאחרי שאני ממלא את הפרטים יהיה כתוב הצג חוזה ואז בסוף התהליך
 אשר חוזה ושלח לעובד את תהליך הקליטה". Client only (`EmployeesPage.jsx`); the server routes are unchanged.

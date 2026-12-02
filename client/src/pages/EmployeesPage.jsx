@@ -60,7 +60,7 @@ function TermsModal({ employee, minWage, minMonthly, max125, onClose, onSaved })
     pay_type:   employee?.pay_type || 'hourly',
     wage:       employee?.wage != null ? String(employee.wage) : '',
     // Phase 175 — global pay is entered as the total gross; the split is computed (see globalSplit)
-    gross_total: employee?.pay_type === 'global' && employee.global_amount != null ? String(Math.round((employee.wage + employee.global_amount) * 100) / 100) : '',
+    gross_total: employee?.pay_type === 'global' && employee.wage != null ? String(Math.round((employee.wage + (employee.global_amount || 0)) * 100) / 100) : '',
     scope:      employee?.scope || 'shifts',
     over_18:    employee ? !!employee.over_18 : true,
     notes:      employee?.notes || '',
@@ -87,11 +87,14 @@ function TermsModal({ employee, minWage, minMonthly, max125, onClose, onSaved })
   const wageNum = Number(f.wage);
   const belowMin = f.pay_type === 'hourly' && f.over_18 && f.wage !== '' && wageNum > 0 && wageNum < minWage;
 
-  async function save(e) {
-    e.preventDefault();
+  // draft = "שמור טיוטה": keeps whatever is typed so far (only a name is needed), no contract yet
+  async function save(e, draft = false) {
+    e?.preventDefault();
+    if (draft && f.full_name.trim().length < 2) { setError('כדי לשמור טיוטה צריך לפחות שם'); return; }
     setBusy(true); setError('');
     try {
       const body = {
+        draft,
         ...f, wage: isGlobal ? undefined : wageNum, global_amount: undefined,
         gross_total:      isGlobal ? Number(f.gross_total) : null,
         global_hours:     isGlobal ? Number(f.global_hours) : null,
@@ -99,7 +102,7 @@ function TermsModal({ employee, minWage, minMonthly, max125, onClose, onSaved })
         trial_months: Number(f.trial_months),
       };
       const r = employee ? await api.put(`/employees/${employee.id}`, body) : await api.post('/employees', body);
-      onSaved(r.data);
+      onSaved(r.data, draft);
     } catch (err) { setError(err.response?.data?.error || 'השמירה נכשלה'); setBusy(false); }
   }
 
@@ -238,6 +241,12 @@ function TermsModal({ employee, minWage, minMonthly, max125, onClose, onSaved })
           className="min-h-12 rounded-2xl bg-violet-600 text-white font-black disabled:opacity-60">
           {busy ? 'שומר…' : !employee || employee.status === 'draft' ? 'שמור והצג חוזה' : 'שמור'}
         </button>
+        {(!employee || employee.status === 'draft') && (
+          <button type="button" onClick={() => save(null, true)} disabled={busy}
+            className="min-h-12 rounded-2xl border-2 border-violet-600 text-violet-700 font-black disabled:opacity-60">
+            שמור טיוטה והמשך אחר כך
+          </button>
+        )}
       </form>
     </div>
   );
@@ -447,8 +456,9 @@ function EmployeeCard({ e, onEdit, onContract, onCancelled, onSend, onFile }) {
   const st = STATUS[e.status] || STATUS.draft;
   const onboarding = ONBOARDING.includes(e.status);
   const left = STEP_NAMES.filter((_, i) => !e.steps_state[i]);
-  const pay = `${e.wage.toLocaleString('he-IL')} ₪ ${e.pay_type === 'hourly' ? 'לשעה' : e.pay_type === 'global' ? 'יסוד + גלובלי' : 'לחודש'}`;
-  const started = e.start_date <= todayIL();
+  const pay = e.wage == null ? null : `${e.wage.toLocaleString('he-IL')} ₪ ${e.pay_type === 'hourly' ? 'לשעה' : e.pay_type === 'global' ? 'יסוד + גלובלי' : 'לחודש'}`;
+  const when = e.start_date ? `${e.start_date <= todayIL() ? 'התחיל/ה' : 'מתחיל/ה'} ${dmy(e.start_date)}` : null;
+  const partial = !!e.terms_error; // Phase 178: a saved draft that still lacks details
 
   async function cancel() {
     if (!window.confirm(`לבטל את הקליטה של ${e.full_name}?`)) return;
@@ -462,12 +472,13 @@ function EmployeeCard({ e, onEdit, onContract, onCancelled, onSend, onFile }) {
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="font-black text-slate-900 truncate">{e.full_name}</div>
-          <div className="text-sm text-slate-600">{e.role_title} · {started ? 'התחיל/ה' : 'מתחיל/ה'} {dmy(e.start_date)} · {pay}</div>
+          <div className="text-sm text-slate-600">{[e.role_title, when, pay].filter(Boolean).join(' · ') || 'עוד לא מולאו פרטים'}</div>
         </div>
-        <span className={`shrink-0 text-xs font-bold px-2.5 py-1 rounded-full ${st.cls}`}>{st.text}</span>
+        <span className={`shrink-0 text-xs font-bold px-2.5 py-1 rounded-full ${partial ? 'bg-amber-100 text-amber-900' : st.cls}`}>{partial ? 'טיוטה, חסרים פרטים' : st.text}</span>
       </div>
 
-      {onboarding && (
+      {partial && <div className="text-sm font-bold text-amber-900">כדי להציג חוזה ולשלוח: {e.terms_error}</div>}
+      {onboarding && !partial && (
         <>
           <div className="flex gap-1" role="img" aria-label={`${e.steps_done} מתוך ${e.steps_total} שלבים הושלמו`}>
             {e.steps_state.map((done, i) => <div key={i} className={`flex-1 h-1.5 rounded-full ${done ? 'bg-violet-600' : 'bg-slate-300'}`} />)}
@@ -475,7 +486,7 @@ function EmployeeCard({ e, onEdit, onContract, onCancelled, onSend, onFile }) {
           <div className="text-sm text-slate-700">
             {e.steps_done} מתוך {e.steps_total}{left.length ? ` · נשאר: ${left.join(', ')}` : ' · העובד סיים הכול'}
           </div>
-          {!e.contract_signed && (
+          {!e.contract_signed && e.contract_due && (
             <div className={`text-sm font-bold ${e.contract_days_left < 0 ? 'text-red-700' : 'text-amber-900'}`}>
               {e.contract_days_left < 0
                 ? `החוזה היה צריך להיחתם עד ${dmy(e.contract_due)}`
@@ -490,16 +501,17 @@ function EmployeeCard({ e, onEdit, onContract, onCancelled, onSend, onFile }) {
       {error && <div className="text-red-700 font-bold text-sm" role="alert">{error}</div>}
 
       {e.status === 'waiting_approval' && <button onClick={onFile} className="min-h-11 rounded-xl bg-violet-600 text-white font-black">מעבר על התיק ואישור</button>}
-      <div className="flex gap-2">
+      {partial && <button onClick={onEdit} className="min-h-11 rounded-xl bg-violet-600 text-white font-black">המשך מילוי הפרטים</button>}
+      {!partial && <div className="flex gap-2">
         <button onClick={onContract} className={`flex-1 min-h-11 rounded-xl font-black ${e.status === 'waiting_approval' ? 'border-2 border-violet-600 text-violet-700' : 'bg-violet-600 text-white'}`}>{e.status === 'draft' ? 'הצג חוזה ושלח לעובד' : 'הצג חוזה'}</button>
         {e.status !== 'draft' && e.status !== 'waiting_approval' && <button onClick={onFile} className="flex-1 min-h-11 rounded-xl border-2 border-violet-600 text-violet-700 font-black">תיק עובד</button>}
-      </div>
+      </div>}
       {(e.status === 'sent' || e.status === 'in_progress') && (
         <button onClick={onSend} className="min-h-11 text-sm font-bold text-violet-700 underline">שליחת תזכורת לעובד</button>
       )}
       {!e.contract_signed && onboarding && (
         <div className="flex gap-2">
-          <button onClick={onEdit} className="flex-1 min-h-11 rounded-xl border-2 border-violet-600 text-violet-700 font-black">עריכת פרטים</button>
+          {!partial && <button onClick={onEdit} className="flex-1 min-h-11 rounded-xl border-2 border-violet-600 text-violet-700 font-black">עריכת פרטים</button>}
           {e.status === 'draft' && (
             <button onClick={cancel} disabled={busy} className="min-h-11 px-4 rounded-xl border-2 border-slate-300 bg-white text-slate-700 font-black disabled:opacity-60">ביטול</button>
           )}
@@ -576,7 +588,7 @@ export default function EmployeesPage() {
       )}
       {form && (
         <TermsModal employee={form === 'new' ? null : form} minWage={data?.min_hourly_wage || 0} minMonthly={data?.min_monthly_wage || 0} max125={data?.max_hours_125 || 43}
-          onClose={() => setForm(null)} onSaved={saved => { setForm(null); setTab('onboarding'); load(); if (saved.status === 'draft') setContractOf(saved); }} />
+          onClose={() => setForm(null)} onSaved={(saved, draft) => { setForm(null); setTab('onboarding'); load(); if (draft) setNotice('הטיוטה נשמרה. אפשר להמשיך אותה מהכרטיס של העובד'); else if (saved.status === 'draft') setContractOf(saved); }} />
       )}
     </div>
   );
