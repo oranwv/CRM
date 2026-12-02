@@ -2109,6 +2109,14 @@ Oran, minutes after Phase 168: "אני לא רוצה שזה יהיה מחויי�
   punch). NOT verified: the Nominatim search itself (not reachable from the build sandbox), the
   server against a database, and a real phone.
 
+### Phase 171 — Leads list: "התקבל ב" sorts by arrival date only ✅ Built 2026-12-02 (1.63.1)
+Owner: clicking "התקבל ב" should list the leads by the day they arrived, not urgent/hot first.
+`LeadsPage.jsx`: a `dateOnlySort` flag, set when the "התקבל ב" header is clicked, skips the
+priority-first comparison; first click = newest first, second = oldest first. Clicking another
+sortable header (פעילות אחרונה, תאריך אירוע) clears the flag — those, and the list as it opens,
+keep urgent → hot → the rest (unchanged; owner asked only about this column). Not persisted:
+re-entering the page starts with the default order. Verified in headless Chromium, phone + desktop.
+
 ### Phase 168 — נוכחות: clock screen redesign + punch only at the venue ✅ Built 2026-12-02 (1.61.0)
 Oran: "אני רוצה לשפר את הנראות של הכניסה יציאה… בהשראת הצבעים והלוגו שלנו… גם הפונטים משהו יפה יותר".
 Shown two mock-ups (dark / light, entry and exit each); he chose: "הכהה טוב יותר תעשה אותו. ותכניס גם

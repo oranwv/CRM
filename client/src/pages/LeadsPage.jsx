@@ -308,9 +308,15 @@ export default function LeadsPage() {
     return () => clearInterval(interval);
   }, [loadLeads]);
 
+  // Phase 171 — clicking "התקבל ב" sorts purely by the day the lead arrived: hot / urgent leads are
+  // not pulled to the top any more. The list as it opens, and the other two sortable columns,
+  // keep hot → urgent → the rest.
+  const [dateOnlySort, setDateOnlySort] = useState(false);
   function handleSort(col) {
-    if (sortCol === col) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
+    const explicitDate = col === 'received_at';
+    if (sortCol === col && dateOnlySort === explicitDate) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
     else { setSortCol(col); setSortDir('desc'); }
+    setDateOnlySort(explicitDate);
   }
 
   // Apply current section's filter client-side
@@ -325,9 +331,11 @@ export default function LeadsPage() {
     // don't re-sort by priority/column or the best match could sink down the list.
     if (debouncedSearch) return filteredLeads;
     return [...filteredLeads].sort((a, b) => {
-      const pa = PRIORITY_ORDER[a.priority] ?? 2;
-      const pb = PRIORITY_ORDER[b.priority] ?? 2;
-      if (pa !== pb) return pa - pb;
+      if (!dateOnlySort) {
+        const pa = PRIORITY_ORDER[a.priority] ?? 2;
+        const pb = PRIORITY_ORDER[b.priority] ?? 2;
+        if (pa !== pb) return pa - pb;
+      }
       if (!sortCol) return 0;
       const av = a[sortCol], bv = b[sortCol];
       if (!av && !bv) return 0;
@@ -336,7 +344,7 @@ export default function LeadsPage() {
       const cmp = av < bv ? -1 : av > bv ? 1 : 0;
       return sortDir === 'asc' ? cmp : -cmp;
     });
-  }, [filteredLeads, sortCol, sortDir, debouncedSearch]);
+  }, [filteredLeads, sortCol, sortDir, debouncedSearch, dateOnlySort]);
 
   function SortIcon({ col }) {
     if (sortCol !== col) return <span className="opacity-30 ml-0.5">↕</span>;

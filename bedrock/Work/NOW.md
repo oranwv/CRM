@@ -6,6 +6,10 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-02 — Phase 171 (1.63.1): leads list — "התקבל ב" sorts by date only
+
+- `dateOnlySort` in `LeadsPage.jsx`; other columns and the default order still put urgent/hot first.
+
 ## 2026-12-02 — Phase 170 (1.63.0): location is the manager's choice (pushed, deploying)
 
 - Switch "החתמה רק במיקום העסק" in נוכחות → הגדרות, off by default; venue set by address search or "אני עכשיו בעסק". Replaces Phase 168's mandatory location. The address search (Nominatim) was NOT testable from the sandbox — first real use is Oran's.
