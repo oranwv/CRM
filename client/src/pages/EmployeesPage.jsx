@@ -37,8 +37,20 @@ function Pills({ value, onChange, options }) {
   );
 }
 
+// Phase 175 — global pay: total gross → base salary + overtime component. Same arithmetic as the
+// server (routes/employees.js, splitGlobal): hour value = base / 182; first two overtime hours of a
+// day at 125%, from the third at 150%; the component is rounded up to a whole shekel.
+const nis = n => Number(n).toLocaleString('he-IL', { maximumFractionDigits: 2 });
+function globalSplit(total, hours, h150) {
+  if (!(total > 0) || !(hours > 0) || h150 < 0 || h150 > hours) return null;
+  const factor = (1.25 * (hours - h150) + 1.5 * h150) / 182;
+  const amount = Math.ceil(total - total / (1 + factor));
+  const base = Math.round((total - amount) * 100) / 100;
+  return { base, amount, hour: base / 182, h125: hours - h150, h150, needTotal: min => Math.ceil(min * (1 + factor)) };
+}
+
 // ---- the terms form: a new onboarding, or editing one that was not signed yet ------------------
-function TermsModal({ employee, minWage, onClose, onSaved }) {
+function TermsModal({ employee, minWage, minMonthly, onClose, onSaved }) {
   const [f, setF] = useState(() => ({
     full_name:  employee?.full_name || '',
     phone:      employee?.phone || '',
@@ -46,6 +58,9 @@ function TermsModal({ employee, minWage, onClose, onSaved }) {
     start_date: employee?.start_date || todayIL(),
     pay_type:   employee?.pay_type || 'hourly',
     wage:       employee?.wage != null ? String(employee.wage) : '',
+    // Phase 175 — global pay is entered as the total gross; the split is computed (see globalSplit)
+    gross_total: employee?.pay_type === 'global' && employee.global_amount != null ? String(Math.round((employee.wage + employee.global_amount) * 100) / 100) : '',
+    global_hours_150: employee?.global_hours_150 ? String(employee.global_hours_150) : '',
     scope:      employee?.scope || 'shifts',
     over_18:    employee ? !!employee.over_18 : true,
     notes:      employee?.notes || '',
@@ -66,6 +81,9 @@ function TermsModal({ employee, minWage, onClose, onSaved }) {
   const [error, setError] = useState('');
   const set = (k, v) => setF(p => ({ ...p, [k]: v }));
 
+  const isGlobal = f.pay_type === 'global';
+  const split = isGlobal ? globalSplit(Number(f.gross_total), Number(f.global_hours), Number(f.global_hours_150) || 0) : null;
+  const splitLow = !!split && f.over_18 && split.base < minMonthly;
   const wageNum = Number(f.wage);
   const belowMin = f.pay_type === 'hourly' && f.over_18 && f.wage !== '' && wageNum > 0 && wageNum < minWage;
 
@@ -74,9 +92,10 @@ function TermsModal({ employee, minWage, onClose, onSaved }) {
     setBusy(true); setError('');
     try {
       const body = {
-        ...f, wage: wageNum,
-        global_amount: f.pay_type === 'global' ? Number(f.global_amount) : null,
-        global_hours:  f.pay_type === 'global' ? Number(f.global_hours) : null,
+        ...f, wage: isGlobal ? undefined : wageNum, global_amount: undefined,
+        gross_total:      isGlobal ? Number(f.gross_total) : null,
+        global_hours:     isGlobal ? Number(f.global_hours) : null,
+        global_hours_150: isGlobal ? Number(f.global_hours_150) || 0 : null,
         commission_rate: f.has_commission && f.commission_rate !== '' ? Number(f.commission_rate) : null,
         trial_months: Number(f.trial_months),
       };
@@ -111,25 +130,44 @@ function TermsModal({ employee, minWage, onClose, onSaved }) {
         <div className={labelCls}>סוג שכר
           <Pills value={f.pay_type} onChange={v => set('pay_type', v)} options={[{ value: 'hourly', label: 'לפי שעה' }, { value: 'monthly', label: 'חודשי' }, { value: 'global', label: 'גלובלי' }]} />
         </div>
-        <label className={labelCls}>{f.pay_type === 'hourly' ? 'שכר לשעה (₪)' : f.pay_type === 'global' ? 'שכר יסוד חודשי ברוטו (₪)' : 'שכר חודשי ברוטו (₪)'}
-          <input className={inputCls} value={f.wage} onChange={e => set('wage', e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" dir="ltr" required />
-        </label>
+        {!isGlobal && (
+          <label className={labelCls}>{f.pay_type === 'hourly' ? 'שכר לשעה (₪)' : 'שכר חודשי ברוטו (₪)'}
+            <input className={inputCls} value={f.wage} onChange={e => set('wage', e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" dir="ltr" required />
+          </label>
+        )}
         {f.pay_type === 'hourly' && f.over_18 && (
           <div className={`text-sm font-bold ${belowMin ? 'text-red-700' : 'text-slate-600'}`}>
             {belowMin ? `נמוך משכר המינימום לשעה (${minWage.toFixed(2)} ₪)` : `שכר המינימום לשעה: ${minWage.toFixed(2)} ₪`}
           </div>
         )}
 
-        {f.pay_type === 'global' && (
+        {isGlobal && (
           <>
+            <label className={labelCls}>שכר ברוטו כולל לחודש, כולל השעות הנוספות (₪)
+              <input className={inputCls} value={f.gross_total} onChange={e => set('gross_total', e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" dir="ltr" required />
+            </label>
             <div className="grid grid-cols-2 gap-2">
-              <label className={labelCls}>גמול שעות נוספות (₪ לחודש)
-                <input className={inputCls} value={f.global_amount} onChange={e => set('global_amount', e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" dir="ltr" required />
-              </label>
-              <label className={labelCls}>עבור כמה שעות נוספות
+              <label className={labelCls}>שעות נוספות בחודש
                 <input className={inputCls} value={f.global_hours} onChange={e => set('global_hours', e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" dir="ltr" required />
               </label>
+              <label className={labelCls}>מתוכן ב-150%
+                <input className={inputCls} value={f.global_hours_150} onChange={e => set('global_hours_150', e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" dir="ltr" placeholder="0" />
+              </label>
             </div>
+            <div className="text-sm text-slate-600 leading-relaxed">
+              לפי סעיף 16 לחוק שעות עבודה ומנוחה: שתי השעות הנוספות הראשונות בכל יום משולמות ב-125%, ומהשעה הנוספת השלישית באותו יום ב-150%. אם העובד נשאר לפעמים יותר משעתיים נוספות ביום, מזינים כמה מהשעות האלה בחודש.
+            </div>
+            {split && (
+              <div className={`rounded-xl p-3 text-sm flex flex-col gap-1 ${splitLow ? 'bg-red-50 text-red-800' : 'bg-violet-50 text-slate-900'}`} role="status">
+                <div className="font-black">כך המערכת מפרקת את השכר</div>
+                <div className="flex justify-between"><span>שכר יסוד (משרה מלאה, 182 שעות)</span><span className="font-bold" dir="ltr">{nis(split.base)} ₪</span></div>
+                <div className="flex justify-between"><span>ערך שעה רגילה</span><span className="font-bold" dir="ltr">{nis(split.hour)} ₪</span></div>
+                {split.h125 > 0 && <div className="flex justify-between"><span>{split.h125} שעות ב-125% ({nis(split.hour * 1.25)} ₪ לשעה)</span><span className="font-bold" dir="ltr">{nis(split.hour * 1.25 * split.h125)} ₪</span></div>}
+                {split.h150 > 0 && <div className="flex justify-between"><span>{split.h150} שעות ב-150% ({nis(split.hour * 1.5)} ₪ לשעה)</span><span className="font-bold" dir="ltr">{nis(split.hour * 1.5 * split.h150)} ₪</span></div>}
+                <div className="flex justify-between border-t border-slate-300 pt-1"><span>גמול שעות נוספות גלובלי (מעוגל למעלה)</span><span className="font-bold" dir="ltr">{nis(split.amount)} ₪</span></div>
+                {splitLow && <div className="font-bold pt-1">שכר היסוד יוצא נמוך משכר המינימום ({nis(minMonthly)} ₪). כדי לכסות את השעות האלה צריך ברוטו כולל של {nis(split.needTotal(minMonthly))} ₪ לפחות, או פחות שעות.</div>}
+              </div>
+            )}
             <div className="text-sm text-slate-600">שכר היסוד והגמול מופיעים בנפרד בחוזה ובתלוש. שעות מעבר למכסה משולמות בנוסף, ולכן גם עובד גלובלי מחתים נוכחות.</div>
           </>
         )}
@@ -201,7 +239,7 @@ function TermsModal({ employee, minWage, onClose, onSaved }) {
         </label>
 
         {error && <div className="text-center text-red-700 font-bold text-sm" role="alert">{error}</div>}
-        <button type="submit" disabled={busy || belowMin}
+        <button type="submit" disabled={busy || belowMin || splitLow}
           className="min-h-12 rounded-2xl bg-violet-600 text-white font-black disabled:opacity-60">
           {busy ? 'שומר…' : employee ? 'שמור' : 'פתח קליטה'}
         </button>
@@ -250,9 +288,12 @@ function SendModal({ employee, onClose, onSent }) {
   const [opt, setOpt] = useState(null);
   const [userId, setUserId] = useState('');
   const [notify, setNotify] = useState(true);
+  const [contract, setContract] = useState(null);
+  const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
+    api.get(`/employees/${employee.id}/contract`).then(r => setContract(r.data)).catch(() => setError('טעינת החוזה נכשלה'));
     api.get(`/employees/${employee.id}/send-options`)
       .then(r => { setOpt(r.data); setUserId(r.data.user_id ? String(r.data.user_id) : ''); })
       .catch(err => setError(err.response?.data?.error || 'הטעינה נכשלה'));
@@ -273,6 +314,19 @@ function SendModal({ employee, onClose, onSent }) {
         {!opt && !error && <div className="text-center text-slate-600 py-6">טוען…</div>}
         {opt && (
           <>
+            {contract && !contract.signed && (
+              <>
+                <div className="text-sm font-black text-slate-900">זה החוזה שהעובד יקרא ויחתום עליו. עוברים עליו לפני השליחה:</div>
+                {contract.missing.filter(m => !m.includes('ימלא בעצמו')).length > 0 && (
+                  <div className="text-sm text-amber-900 bg-amber-50 rounded-xl p-3 font-bold">חסר בחוזה: {contract.missing.filter(m => !m.includes('ימלא בעצמו')).join(' · ')}. אפשר להשלים ב"עריכת פרטים".</div>
+                )}
+                <div className="max-h-[45vh] overflow-y-auto rounded-xl border border-slate-300 p-3" tabIndex={0}><ContractText c={contract} /></div>
+                <label className="flex items-start gap-2.5 text-sm font-bold text-slate-800 min-h-11 py-1.5">
+                  <input type="checkbox" className="w-5 h-5 mt-0.5 shrink-0 accent-violet-600" checked={checked} onChange={e => setChecked(e.target.checked)} />
+                  <span>עברתי על החוזה, והפרטים והתנאים נכונים</span>
+                </label>
+              </>
+            )}
             <label className={labelCls}>המשתמש של העובד במערכת
               <select className={inputCls} value={userId} onChange={e => setUserId(e.target.value)} required>
                 <option value="">בחירת משתמש</option>
@@ -290,7 +344,7 @@ function SendModal({ employee, onClose, onSent }) {
           </>
         )}
         {error && <div className="text-center text-red-700 font-bold text-sm" role="alert">{error}</div>}
-        <button type="submit" disabled={busy || !opt || !userId} className="min-h-12 rounded-2xl bg-violet-600 text-white font-black disabled:opacity-60">
+        <button type="submit" disabled={busy || !opt || !userId || !contract || (!contract.signed && !checked)} className="min-h-12 rounded-2xl bg-violet-600 text-white font-black disabled:opacity-60">
           {busy ? 'שולח…' : notify ? 'שלח קליטה והודעת וואטסאפ' : 'שלח קליטה'}
         </button>
       </form>
@@ -516,7 +570,7 @@ export default function EmployeesPage() {
       {fileOf && <FileModal employee={fileOf} onClose={() => setFileOf(null)} onApproved={() => { setFileOf(null); setTab('active'); load(); setNotice('הקליטה אושרה, העובד פעיל'); }} />}
       {contractOf && <ContractModal employee={contractOf} onClose={() => setContractOf(null)} />}
       {form && (
-        <TermsModal employee={form === 'new' ? null : form} minWage={data?.min_hourly_wage || 0}
+        <TermsModal employee={form === 'new' ? null : form} minWage={data?.min_hourly_wage || 0} minMonthly={data?.min_monthly_wage || 0}
           onClose={() => setForm(null)} onSaved={() => { setForm(null); setTab('onboarding'); load(); }} />
       )}
     </div>

@@ -6,6 +6,12 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-02 — Phase 175 (1.67.0, branch `employees-ready`): global pay from the total gross; contract shown before sending
+
+- 1.64.0–1.66.0 are on GitHub main (a621f80, pushed by Oran from `~/Projects/CRM`; the worktree folder cannot push — its .git points at a VM path).
+- Global pay: he enters the total gross + overtime hours (optionally how many at 150%), the system splits into base + component and shows the arithmetic; blocked under the monthly minimum. Send window shows the contract and requires a tick.
+- Waiting: his push of 1.67.0 (`cd ~/Projects/CRM && git push origin employees-ready:main`). Next: form 101 printed on the official PDF + send to accountant (needs תיק ניכויים).
+
 ## 2026-12-02 — Phase 174 (1.66.0, branch `employees-ready`): onboarding sent to the employee's user
 
 - Oran: the onboarding is only for employees who have a user. "שלח קליטה לעובד" ties the file to a user (optional WhatsApp, text shown first); that user sees "קליטה להשלים" in the header badge row and fills five steps at `/my-onboarding` (details + id photo, form 101 answers + signature, pension, read & sign the contract, consents). Signed contract is frozen as a snapshot. Manager: "תיק עובד" + approve → active.

@@ -80,6 +80,8 @@ const SCHEMA_SQL = `
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS contract_signed_at TIMESTAMPTZ;
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS files JSONB NOT NULL DEFAULT '{}'::jsonb;
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS opened_at TIMESTAMPTZ;
+  -- Phase 175: of the global overtime hours, how many are paid at 150% (third overtime hour of a day onward)
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS global_hours_150 NUMERIC(5,1);
   ALTER TABLE employees DROP CONSTRAINT IF EXISTS employees_pay_type_check;
   ALTER TABLE employees ADD CONSTRAINT employees_pay_type_check CHECK (pay_type IN ('hourly','monthly','global'));
 `;
@@ -100,7 +102,17 @@ router.use((req, res, next) => {
 });
 
 const clean = v => (typeof v === 'string' ? v.trim() : '');
-const TERM_COLS = ['full_name', 'phone', 'role_title', 'start_date', 'pay_type', 'wage', 'scope', 'over_18', 'notes', 'job_description', 'supervisor', 'rest_day', 'work_days', 'work_hours', 'global_amount', 'global_hours', 'commission_rate', 'trial_months', 'non_compete'];
+const TERM_COLS = ['full_name', 'phone', 'role_title', 'start_date', 'pay_type', 'wage', 'scope', 'over_18', 'notes', 'job_description', 'supervisor', 'rest_day', 'work_days', 'work_hours', 'global_amount', 'global_hours', 'commission_rate', 'trial_months', 'non_compete', 'global_hours_150'];
+
+// Global pay arithmetic. hours = overtime hours a month the component covers, h150 of them at 150%.
+// overtimeFactor = what those hours are worth as a fraction of the base salary (hour value = base / 182).
+const overtimeFactor = (hours, h150 = 0) => (1.25 * (hours - h150) + 1.5 * h150) / FULL_TIME_HOURS;
+// total gross → base + component. The component is rounded up to a whole shekel, so it is never
+// worth less than the hours it covers.
+function splitGlobal(total, hours, h150 = 0) {
+  const amount = Math.ceil(total - total / (1 + overtimeFactor(hours, h150)));
+  return { base: Math.round((total - amount) * 100) / 100, amount };
+}
 
 // The manager's form → a validated row, or { error } in Hebrew for the screen.
 function readTerms(body) {
@@ -111,7 +123,8 @@ function readTerms(body) {
   const pay_type   = ['monthly', 'global'].includes(body.pay_type) ? body.pay_type : 'hourly';
   const scope      = body.scope === 'fixed' ? 'fixed' : 'shifts';
   const over_18    = body.over_18 !== false && body.over_18 !== 'false';
-  const wage       = Number(body.wage);
+  // global pay given as a total gross: the base is computed below (splitGlobal), so the total stands in here
+  const wage       = Number(pay_type === 'global' && body.gross_total ? body.gross_total : body.wage);
   const notes      = clean(body.notes) || null;
 
   if (full_name.length < 2)  return { error: 'חסר שם מלא' };
@@ -141,20 +154,36 @@ function readTerms(body) {
   }
 
   // Global pay = base salary for a full-time job + a separate overtime component for an agreed
-  // number of hours. The component may not be worth less than those hours at the legal premium
-  // (checked at 125%, the lowest the law allows) — otherwise the arrangement does not hold.
-  let global_amount = null, global_hours = null;
+  // number of hours. Phase 175 (Oran: "תעשה את החישוב אוטומטי כשאני מזין שכר ברוטו שאני רוצה לתת"):
+  // the manager gives the total gross he wants to pay and the hours; the split is computed here
+  // (splitGlobal) so that the component is exactly worth those hours at the legal premium —
+  // 125% for the first two overtime hours of a day, 150% from the third (חוק שעות עבודה ומנוחה, s.16).
+  // A body with wage + global_amount (the 1.65.0 form) is still accepted and checked the same way.
+  let global_amount = null, global_hours = null, global_hours_150 = null;
+  let base = wage;
   if (pay_type === 'global') {
-    global_amount = Number(body.global_amount); global_hours = Number(body.global_hours);
-    if (over_18 && wage < MIN_MONTHLY_WAGE) return { error: `שכר היסוד נמוך משכר המינימום החודשי (${MIN_MONTHLY_WAGE.toLocaleString('he-IL')} ₪)` };
-    if (!Number.isFinite(global_hours) || global_hours <= 0 || global_hours > 60) return { error: 'חסר מספר השעות הנוספות שהגמול הגלובלי מכסה' };
-    if (!Number.isFinite(global_amount) || global_amount <= 0) return { error: 'חסר סכום הגמול הגלובלי' };
-    const floor = Math.ceil((wage / FULL_TIME_HOURS) * 1.25 * global_hours);
+    global_hours = Number(body.global_hours);
+    global_hours_150 = body.global_hours_150 === undefined || body.global_hours_150 === null || body.global_hours_150 === '' ? 0 : Number(body.global_hours_150);
+    if (!Number.isFinite(global_hours) || global_hours <= 0 || global_hours > 60) return { error: 'חסר מספר השעות הנוספות שהגמול הגלובלי מכסה (עד 60 בחודש)' };
+    if (!Number.isFinite(global_hours_150) || global_hours_150 < 0 || global_hours_150 > global_hours) return { error: 'מספר השעות ב-150% לא יכול לעלות על סך השעות הנוספות' };
+    if (body.gross_total !== undefined && body.gross_total !== null && body.gross_total !== '') {
+      const total = Number(body.gross_total);
+      if (!Number.isFinite(total) || total <= 0) return { error: 'חסר שכר הברוטו הכולל' };
+      ({ base, amount: global_amount } = splitGlobal(total, global_hours, global_hours_150));
+    } else {
+      global_amount = Number(body.global_amount);
+      if (!Number.isFinite(global_amount) || global_amount <= 0) return { error: 'חסר סכום הגמול הגלובלי' };
+    }
+    if (over_18 && base < MIN_MONTHLY_WAGE) {
+      const need = Math.ceil(MIN_MONTHLY_WAGE * (1 + overtimeFactor(global_hours, global_hours_150)));
+      return { error: `שכר היסוד יוצא נמוך משכר המינימום החודשי (${MIN_MONTHLY_WAGE.toLocaleString('he-IL')} ₪). כדי לכסות ${global_hours} שעות נוספות צריך ברוטו כולל של ${need.toLocaleString('he-IL')} ₪ לפחות` };
+    }
+    const floor = Math.ceil(base * overtimeFactor(global_hours, global_hours_150));
     if (global_amount < floor) return { error: `הגמול הגלובלי נמוך מהמינימום עבור ${global_hours} שעות נוספות (${floor.toLocaleString('he-IL')} ₪ לפחות)` };
   }
 
-  return { row: { full_name, phone, role_title, start_date, pay_type, wage, scope: pay_type === 'global' ? 'fixed' : scope, over_18, notes,
-    job_description, supervisor, rest_day, work_days, work_hours, global_amount, global_hours, commission_rate, trial_months, non_compete } };
+  return { row: { full_name, phone, role_title, start_date, pay_type, wage: base, scope: pay_type === 'global' ? 'fixed' : scope, over_18, notes,
+    job_description, supervisor, rest_day, work_days, work_hours, global_amount, global_hours, commission_rate, trial_months, non_compete, global_hours_150 } };
 }
 
 // The contract for this employee as it stands now: his terms + the id number and address he filled
@@ -184,6 +213,7 @@ function present(e) {
     wage: Number(e.wage),
     global_amount: e.global_amount == null ? null : Number(e.global_amount),
     global_hours: e.global_hours == null ? null : Number(e.global_hours),
+    global_hours_150: e.global_hours_150 == null ? null : Number(e.global_hours_150),
     commission_rate: e.commission_rate == null ? null : Number(e.commission_rate),
     onboarding_token: undefined,
     // Phase 174: the employee's answers hold his id number and bank account — the list never
@@ -210,6 +240,7 @@ router.get('/', async (req, res) => {
         ended:      list.filter(e => e.status === 'ended').length,
       },
       min_hourly_wage: MIN_HOURLY_WAGE,
+      min_monthly_wage: MIN_MONTHLY_WAGE,
     });
   } catch (err) { console.error('[Employees] list:', err.message); res.status(500).json({ error: 'טעינת העובדים נכשלה' }); }
 });
@@ -223,8 +254,8 @@ router.post('/', async (req, res) => {
       `SELECT id, full_name FROM employees WHERE phone = $1 AND status NOT IN ('ended','cancelled') LIMIT 1`, [row.phone]);
     if (dup) return res.status(409).json({ error: `כבר קיים עובד עם הטלפון הזה: ${dup.full_name}` });
     const { rows: [e] } = await pool.query(
-      `INSERT INTO employees (full_name, phone, role_title, start_date, pay_type, wage, scope, over_18, notes, job_description, supervisor, rest_day, work_days, work_hours, global_amount, global_hours, commission_rate, trial_months, non_compete, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING *`,
+      `INSERT INTO employees (full_name, phone, role_title, start_date, pay_type, wage, scope, over_18, notes, job_description, supervisor, rest_day, work_days, work_hours, global_amount, global_hours, commission_rate, trial_months, non_compete, global_hours_150, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING *`,
       [...TERM_COLS.map(c => row[c]), req.user.id]);
     res.status(201).json(present(e));
   } catch (err) { console.error('[Employees] create:', err.message); res.status(500).json({ error: 'פתיחת הקליטה נכשלה' }); }

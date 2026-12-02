@@ -2087,6 +2087,26 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 175 — עובדים: global pay computed from the total gross; the contract is shown before sending ✅ Built 2026-12-02 (1.67.0) — routes run on pg-mem, client builds, eslint clean; not seen in a browser
+Oran, 2.12.2026: "את השעות הנוספות תעשה את החישוב אוטומטי כשאני מזין שכר ברוטו שאני רוצה לתת", and
+"אתה מראה לי את החוזה לפני שאני שולח נכון? צריך לוודא את הפרטים". He also asked to check online when
+125% and 150% are paid: first two overtime hours of a day 125%, from the third 150% (חוק שעות עבודה
+ומנוחה, s.16); overtime is counted per day first (private sector, 5-day week: beyond 8.6 hours, 7.6 on
+the short day; 6-day week: beyond 8, 7 on Friday) and then beyond 42 regular hours a week (kolzchut).
+- **Form** (`TermsModal`): for global pay the manager enters the total gross, the overtime hours a
+  month, and optionally how many of them are at 150%. `globalSplit` shows the breakdown live: base,
+  hour value (base / 182), hours × rate, component. Saving is blocked when the base falls under the
+  monthly minimum, with the total gross that would be needed.
+- **Server** (`readTerms`): `gross_total` → `splitGlobal(total, hours, h150)`: component =
+  ceil(total − total / (1 + (1.25·h125 + 1.5·h150) / 182)), base = total − component, so the component
+  is never worth less than its hours. New column `global_hours_150`. The older body (wage +
+  global_amount) is still accepted, and its floor now uses the same 125/150 split.
+- **Contract** 7.1 states the split ("מתוכן 10 שעות לפי 125% ו-10 שעות לפי 150%").
+- **Send window**: the full contract and what is missing in it are shown inside "שלח קליטה לעובד"; the
+  send button opens only after "עברתי על החוזה, והפרטים והתנאים נכונים".
+- Not covered: work on the weekly rest day / holidays (150% from the first hour) is outside the global
+  component and is paid separately (contract 6.5).
+
 ### Phase 174 — עובדים: the onboarding goes to the employee's own user (five steps, signing, approval) ✅ Built 2026-12-02 (1.66.0) — routes run on pg-mem end to end, client builds, eslint clean; not seen in a browser, not run on production Postgres / Supabase storage / Green API
 Oran, 2.12.2026 19:21: "אני הולך לעשות את זה לעובדים עם משתמש" — the onboarding is for employees who have
 a user in the system. So there is no public link and no token: "sending" ties the employee file to a user,
