@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
+import { textHasDate } from '../utils/clauseDate';
 
 const API = import.meta.env.VITE_API_URL || '/api';
 
@@ -228,7 +229,7 @@ function ContractDisplay({ data }) {
           ]).map((item, i) => (
             <li key={i}>
               {`5.${i + 1} `}{item}
-              {i === 0 && (texts?.cancellationDateLabel ?? cancellationDate) ? <strong> {texts?.cancellationDateLabel ?? cancellationDate}</strong> : null}
+              {i === 0 && (texts?.cancellationDateLabel ?? cancellationDate) && !textHasDate(item, texts?.cancellationDateLabel ?? cancellationDate) ? <strong> {texts?.cancellationDateLabel ?? cancellationDate}</strong> : null}
             </li>
           ))}
         </ul>

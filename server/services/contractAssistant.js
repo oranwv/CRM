@@ -225,7 +225,7 @@ function buildOutline(contract) {
   }
   list('paymentExtras');
   L.push('-- 5. --'); scalar('cancellationHeader'); list('cancellationItems');
-  L.push(`   (item 5.1 is followed automatically by the date ${texts.cancellationDateLabel || calculated.cancellationDate || ''})`);
+  L.push(`   (item 5.1 is followed automatically by the date ${texts.cancellationDateLabel || calculated.cancellationDate || ''}. When you reword 5.1, end it so that this date completes the sentence and do NOT write the date yourself. Only if the sentence must go on after the date, write the date once inside the text — the automatic one is then left out.)`);
   L.push('-- 6. --'); scalar('obligationsHeader'); list('obligations');
   L.push('-- closing paragraphs --'); list('legalParagraphs');
   return L.join('\n');

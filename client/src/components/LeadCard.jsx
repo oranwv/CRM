@@ -24,6 +24,7 @@ import FileActions from './FileActions';
 import ContractAssistant from './ContractAssistant';
 import OfferBuilder, { CONTRACT_COPY } from './OfferBuilder';
 import { applyContractSpec } from '../utils/contractSpec';
+import { textHasDate } from '../utils/clauseDate';
 import { ReviewActions, ReviewNote, LeadReviewBanners, closeReviewOnSend } from './ShareForReview';
 import { applyOfferSpec } from '../utils/offerSpec';
 import { openFileViewer, leadFileRef } from '../files/fileBox';
@@ -3041,7 +3042,7 @@ function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLab
                     <li key={i}>
                       {`5.${i + 1} `}
                       <EditableCell value={item} onChange={v => setCancelItem(i, v)} multiline />
-                      {i === 0 && (cancellationDate || contractTexts.cancellationDateLabel) ? (
+                      {i === 0 && (cancellationDate || contractTexts.cancellationDateLabel) && !textHasDate(item, contractTexts.cancellationDateLabel ?? cancellationDate) ? (
                         <strong> <EditableCell value={contractTexts.cancellationDateLabel ?? cancellationDate} onChange={v => setTxt('cancellationDateLabel', v)} /></strong>
                       ) : null}
                     </li>

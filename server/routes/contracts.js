@@ -19,6 +19,18 @@ function esc(s) {
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 function fmt(n) { return Number(n || 0).toLocaleString('he-IL'); }
+// Clause 5.1 is followed automatically by the free-cancellation date; when its text already states
+// that date the automatic one is left out, so it never shows twice (same rule: client/src/utils/clauseDate.js).
+function textHasDate(text, date) {
+  const RE = /(\d{1,2})[./](\d{1,2})[./](\d{2,4})/g;
+  const key = (m) => `${Number(m[1])}.${Number(m[2])}.${Number(m[3]) % 100}`;
+  const t = String(text || ''), d = String(date || '').trim();
+  if (!t || !d) return false;
+  const want = [...d.matchAll(RE)].map(key);
+  if (!want.length) return t.includes(d);
+  const have = new Set([...t.matchAll(RE)].map(key));
+  return want.some(k => have.has(k));
+}
 
 function buildContractHtml({ contractData, signingData, staffSignature }) {
   const { fields, rows, calculated } = contractData;
@@ -218,7 +230,7 @@ ${tArr('paymentExtras').map(l => (l && l.trim()) ? `<p>${esc(l)}</p>` : '').join
 <h3>5. ${t('cancellationHeader')}</h3>
 <ul>
   ${tArr('cancellationItems').map((item, i) =>
-    i === 0
+    i === 0 && !textHasDate(item, texts.cancellationDateLabel != null ? texts.cancellationDateLabel : cancellationDate)
       ? `<li>5.${i + 1} ${esc(item)} <strong>${texts.cancellationDateLabel != null ? esc(texts.cancellationDateLabel) : esc(cancellationDate)}</strong></li>`
       : `<li>5.${i + 1} ${esc(item)}</li>`
   ).join('\n  ')}

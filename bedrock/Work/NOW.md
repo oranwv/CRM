@@ -1,10 +1,14 @@
 ---
 note_type: work-now
 project: CRM
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 # Now
+
+## 2026-12-02 — Phase 164 (1.60.2): contract 5.1 date shown twice
+
+- `textHasDate` skips the automatic date after 5.1 when the clause text already states it (preview, signing page, PDF); assistant outline tells how to word 5.1.
 
 ## 2026-12-01 — Phase 163 (1.60.1): PDFs open inside the app on phones
 

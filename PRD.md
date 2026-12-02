@@ -2027,6 +2027,20 @@ viewer blank with Chrome's "Download file again? viewer" prompt.
 - Verified: client build + headless Chromium in phone emulation with a 2-page PDF (both pages
   drawn, no request to Google). NOT verified on a real Android / iPhone or with the real file.
 
+### Phase 164 — Contract clause 5.1: the date no longer shows twice ✅ Fixed 2026-12-02 (1.60.2)
+Oran (screenshot while editing a contract): in clause 5.1 the date appeared twice. Cause: 5.1 is
+always followed by the free-cancellation date (`cancellationDateLabel ?? cancellationDate`),
+and the assistant had reworded 5.1 with that date inside the sentence ("… תיעשה עד לתאריך
+27.7.2027. למען הסר ספק …"), so it was printed in the text and again at the end.
+Fix: `textHasDate` (`client/src/utils/clauseDate.js`, same function in `routes/contracts.js`) —
+when the text of 5.1 already states the date (any of 27.7.2027 / 27/07/2027 / 27.07.27), the
+automatic one is left out, in the modal preview, `SignaturePage` and the PDF. The assistant's
+outline now says how to word 5.1 so the automatic date completes the sentence.
+Note: a date written inside the clause text does not follow a later change of the event date —
+the automatic one then appears again next to the old one, which makes the mismatch visible.
+Verified: the helper on the reported sentence and formats; the server PDF HTML. The preview and
+the signing page were built, not opened.
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"
