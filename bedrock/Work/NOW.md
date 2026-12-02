@@ -6,6 +6,12 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-02 — Phase 172 (1.65.0, branch `employees-ready`): the employment contract
+
+- "הצג חוזה" on every employee card: `services/employmentContract.js` builds a personal employment agreement from the terms (hourly / monthly / global with a separate overtime component; commissions appendix; optional non-solicitation). Every "by law" names the law or order and the entitlement (Oran's rule). Assumes the event-halls extension order applies. Details and the lawyer's list: PRD Phase 172.
+- Two commits wait on `employees-ready` (1.64.0, 1.65.0), not on GitHub: push is blocked from this session and Oran's own push did not arrive (checked with ls-remote).
+- Next (his 19:11 message): sending the onboarding to the employee and form 101 filled inside the system for his accountant — he attached the official 101 PDF.
+
 ## 2026-12-02 — Phase 171 (1.64.0, branch `employees-ready`): עובדים, stage 1
 
 - New mode "עובדים" (managers): "החל תהליך קליטה לעובד חדש" → terms form → a card per employee with status and the five onboarding steps. Table `employees`, `routes/employees.js`, `pages/EmployeesPage.jsx`. Oran's decisions (no tips, travel in the payslip, he opens the onboarding himself): PRD Phase 171.

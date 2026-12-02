@@ -24,7 +24,7 @@ const todayIL = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/J
 
 function Pills({ value, onChange, options }) {
   return (
-    <div className="grid grid-cols-2 gap-2">
+    <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
       {options.map(o => (
         <button key={String(o.value)} type="button" onClick={() => onChange(o.value)} aria-pressed={value === o.value}
           className={`min-h-11 rounded-xl px-2 text-sm font-bold ${value === o.value ? 'bg-violet-600 text-white' : 'bg-white border border-slate-400 text-slate-800'}`}>
@@ -47,6 +47,18 @@ function TermsModal({ employee, minWage, onClose, onSaved }) {
     scope:      employee?.scope || 'shifts',
     over_18:    employee ? !!employee.over_18 : true,
     notes:      employee?.notes || '',
+    // Phase 172 — what the contract needs
+    job_description: employee?.job_description || '',
+    supervisor:      employee?.supervisor || '',
+    rest_day:        employee?.rest_day || '',
+    work_days:       employee?.work_days || '',
+    work_hours:      employee?.work_hours || '',
+    global_amount:   employee?.global_amount != null ? String(employee.global_amount) : '',
+    global_hours:    employee?.global_hours != null ? String(employee.global_hours) : '',
+    has_commission:  employee?.commission_rate != null,
+    commission_rate: employee?.commission_rate != null ? String(employee.commission_rate) : '',
+    trial_months:    employee?.trial_months != null ? String(employee.trial_months) : '3',
+    non_compete:     !!employee?.non_compete,
   }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -59,7 +71,13 @@ function TermsModal({ employee, minWage, onClose, onSaved }) {
     e.preventDefault();
     setBusy(true); setError('');
     try {
-      const body = { ...f, wage: wageNum };
+      const body = {
+        ...f, wage: wageNum,
+        global_amount: f.pay_type === 'global' ? Number(f.global_amount) : null,
+        global_hours:  f.pay_type === 'global' ? Number(f.global_hours) : null,
+        commission_rate: f.has_commission && f.commission_rate !== '' ? Number(f.commission_rate) : null,
+        trial_months: Number(f.trial_months),
+      };
       const r = employee ? await api.put(`/employees/${employee.id}`, body) : await api.post('/employees', body);
       onSaved(r.data);
     } catch (err) { setError(err.response?.data?.error || 'השמירה נכשלה'); setBusy(false); }
@@ -89,9 +107,9 @@ function TermsModal({ employee, minWage, onClose, onSaved }) {
         </label>
 
         <div className={labelCls}>סוג שכר
-          <Pills value={f.pay_type} onChange={v => set('pay_type', v)} options={[{ value: 'hourly', label: 'לפי שעה' }, { value: 'monthly', label: 'חודשי' }]} />
+          <Pills value={f.pay_type} onChange={v => set('pay_type', v)} options={[{ value: 'hourly', label: 'לפי שעה' }, { value: 'monthly', label: 'חודשי' }, { value: 'global', label: 'גלובלי' }]} />
         </div>
-        <label className={labelCls}>{f.pay_type === 'hourly' ? 'שכר לשעה (₪)' : 'שכר חודשי ברוטו (₪)'}
+        <label className={labelCls}>{f.pay_type === 'hourly' ? 'שכר לשעה (₪)' : f.pay_type === 'global' ? 'שכר יסוד חודשי ברוטו (₪)' : 'שכר חודשי ברוטו (₪)'}
           <input className={inputCls} value={f.wage} onChange={e => set('wage', e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" dir="ltr" required />
         </label>
         {f.pay_type === 'hourly' && f.over_18 && (
@@ -100,9 +118,35 @@ function TermsModal({ employee, minWage, onClose, onSaved }) {
           </div>
         )}
 
-        <div className={labelCls}>היקף העבודה
-          <Pills value={f.scope} onChange={v => set('scope', v)} options={[{ value: 'shifts', label: 'לפי משמרות' }, { value: 'fixed', label: 'משרה קבועה' }]} />
-        </div>
+        {f.pay_type === 'global' && (
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              <label className={labelCls}>גמול שעות נוספות (₪ לחודש)
+                <input className={inputCls} value={f.global_amount} onChange={e => set('global_amount', e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" dir="ltr" required />
+              </label>
+              <label className={labelCls}>עבור כמה שעות נוספות
+                <input className={inputCls} value={f.global_hours} onChange={e => set('global_hours', e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" dir="ltr" required />
+              </label>
+            </div>
+            <div className="text-sm text-slate-600">שכר היסוד והגמול מופיעים בנפרד בחוזה ובתלוש. שעות מעבר למכסה משולמות בנוסף, ולכן גם עובד גלובלי מחתים נוכחות.</div>
+          </>
+        )}
+
+        {f.pay_type !== 'global' && (
+          <div className={labelCls}>היקף העבודה
+            <Pills value={f.scope} onChange={v => set('scope', v)} options={[{ value: 'shifts', label: 'לפי משמרות' }, { value: 'fixed', label: 'משרה קבועה' }]} />
+          </div>
+        )}
+        {(f.pay_type === 'global' || f.scope === 'fixed') && (
+          <div className="grid grid-cols-2 gap-2">
+            <label className={labelCls}>ימי העבודה
+              <input className={inputCls} value={f.work_days} onChange={e => set('work_days', e.target.value)} placeholder="א׳ עד ה׳" />
+            </label>
+            <label className={labelCls}>שעות העבודה
+              <input className={inputCls} value={f.work_hours} onChange={e => set('work_hours', e.target.value)} placeholder="09:00 עד 17:30" />
+            </label>
+          </div>
+        )}
         <div className={labelCls}>העובד/ת מעל גיל 18?
           <Pills value={f.over_18} onChange={v => set('over_18', v)} options={[{ value: true, label: 'כן' }, { value: false, label: 'לא' }]} />
         </div>
@@ -112,6 +156,43 @@ function TermsModal({ employee, minWage, onClose, onSaved }) {
           </div>
         )}
         <div className="text-sm text-slate-600">נסיעות משולמות בתלוש השכר.</div>
+
+        <h3 className="text-base font-black text-slate-900 pt-2">פרטים לחוזה</h3>
+        <label className={labelCls}>עיקרי התפקיד (לא חובה)
+          <textarea className={`${inputCls} py-2`} rows={2} value={f.job_description} onChange={e => set('job_description', e.target.value)} />
+        </label>
+        <div className="grid grid-cols-2 gap-2">
+          <label className={labelCls}>הממונה הישיר
+            <input className={inputCls} value={f.supervisor} onChange={e => set('supervisor', e.target.value)} placeholder="שם או תפקיד" />
+          </label>
+          <label className={labelCls}>יום המנוחה השבועי
+            <select className={inputCls} value={f.rest_day} onChange={e => set('rest_day', e.target.value)}>
+              <option value="">לא נבחר</option>
+              {['יום ראשון', 'יום שני', 'יום שלישי', 'יום רביעי', 'יום חמישי', 'יום שישי', 'שבת'].map(d => <option key={d} value={d}>{d}</option>)}
+            </select>
+          </label>
+        </div>
+        <label className={labelCls}>תקופת ניסיון
+          <select className={inputCls} value={f.trial_months} onChange={e => set('trial_months', e.target.value)}>
+            <option value="0">בלי תקופת ניסיון</option>
+            {[1, 2, 3, 4, 5, 6].map(m => <option key={m} value={String(m)}>{m === 1 ? 'חודש' : `${m} חודשים`}</option>)}
+          </select>
+        </label>
+        <div className={labelCls}>זכאי/ת לעמלות מכירה?
+          <Pills value={f.has_commission} onChange={v => set('has_commission', v)} options={[{ value: false, label: 'לא' }, { value: true, label: 'כן' }]} />
+        </div>
+        {f.has_commission && (
+          <>
+            <label className={labelCls}>שיעור העמלה (% מסכום העסקה שהתקבל, לפני מע״מ)
+              <input className={inputCls} value={f.commission_rate} onChange={e => set('commission_rate', e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" dir="ltr" required />
+            </label>
+            <div className="text-sm text-slate-600">עמלות הן חלק מהשכר: מפרישים עליהן פנסיה ופיצויים, והן נכללות בדמי חופשה ומחלה.</div>
+            <label className="flex items-center gap-2.5 text-sm font-bold text-slate-700 min-h-11">
+              <input type="checkbox" className="w-5 h-5 accent-violet-600" checked={f.non_compete} onChange={e => set('non_compete', e.target.checked)} />
+              להוסיף סעיף: לא לפנות ללקוחות שטיפל בהם, שישה חודשים אחרי סיום העבודה
+            </label>
+          </>
+        )}
 
         <label className={labelCls}>הערות (לא חובה)
           <textarea className={`${inputCls} py-2`} rows={2} value={f.notes} onChange={e => set('notes', e.target.value)} />
@@ -127,14 +208,55 @@ function TermsModal({ employee, minWage, onClose, onSaved }) {
   );
 }
 
+// ---- the contract as it stands for this employee (preview; signing by the employee comes later) ----
+function ContractModal({ employee, onClose }) {
+  const [c, setC] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    api.get(`/employees/${employee.id}/contract`).then(r => setC(r.data)).catch(err => setError(err.response?.data?.error || 'טעינת החוזה נכשלה'));
+  }, [employee.id]);
+  return (
+    <div className="fixed inset-0 z-[70] bg-black/40 flex items-end sm:items-center justify-center" dir="rtl" onClick={onClose}>
+      <div className="bg-white w-full sm:max-w-2xl max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-4 flex flex-col gap-3" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-black text-slate-900">חוזה העסקה · {employee.full_name}</h2>
+          <button onClick={onClose} aria-label="סגירה" className="w-11 h-11 text-2xl leading-none text-slate-600">&times;</button>
+        </div>
+        {error && <div className="text-center text-red-700 font-bold text-sm" role="alert">{error}</div>}
+        {!c && !error && <div className="text-center text-slate-600 py-8">טוען…</div>}
+        {c && (
+          <>
+            <div className="text-sm text-amber-900 bg-amber-50 rounded-xl p-3">
+              תצוגה מקדימה. החוזה עוד לא נשלח לעובד. הנוסח הוא טיוטה שלא עברה עורך דין.
+              {c.missing.length > 0 && <div className="pt-1.5 font-bold">חסר להשלמה: {c.missing.join(' · ')}</div>}
+            </div>
+            <div className="text-slate-900 leading-relaxed flex flex-col gap-2">
+              <div className="text-center text-xl font-black">{c.title}</div>
+              {c.parties.map((t, i) => <p key={`p${i}`}>{t}</p>)}
+              {c.recitals.map((t, i) => <p key={`r${i}`} className={i === c.recitals.length - 1 ? 'font-bold' : ''}>{t}</p>)}
+              {[...c.sections, ...c.appendices].map(sec => (
+                <div key={sec.heading} className="flex flex-col gap-1.5 pt-2">
+                  <h3 className="font-black text-slate-900">{sec.heading}</h3>
+                  {sec.paragraphs.map((t, i) => <p key={i} className="text-sm text-slate-800">{t}</p>)}
+                </div>
+              ))}
+              <p className="pt-3 text-sm font-bold">חתימת המעסיק: ____________ · חתימת העובד: ____________ · תאריך: ____________</p>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ---- one employee -----------------------------------------------------------------------------
-function EmployeeCard({ e, onEdit, onCancelled }) {
+function EmployeeCard({ e, onEdit, onContract, onCancelled }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const st = STATUS[e.status] || STATUS.draft;
   const onboarding = ONBOARDING.includes(e.status);
   const left = STEP_NAMES.filter((_, i) => !e.steps_state[i]);
-  const pay = `${e.wage.toLocaleString('he-IL')} ₪ ${e.pay_type === 'hourly' ? 'לשעה' : 'לחודש'}`;
+  const pay = `${e.wage.toLocaleString('he-IL')} ₪ ${e.pay_type === 'hourly' ? 'לשעה' : e.pay_type === 'global' ? 'יסוד + גלובלי' : 'לחודש'}`;
   const started = e.start_date <= todayIL();
 
   async function cancel() {
@@ -176,6 +298,7 @@ function EmployeeCard({ e, onEdit, onCancelled }) {
       {e.notes && <div className="text-sm text-slate-600 whitespace-pre-wrap">{e.notes}</div>}
       {error && <div className="text-red-700 font-bold text-sm" role="alert">{error}</div>}
 
+      <button onClick={onContract} className="min-h-11 rounded-xl bg-violet-600 text-white font-black">הצג חוזה</button>
       {!e.contract_signed && onboarding && (
         <div className="flex gap-2">
           <button onClick={onEdit} className="flex-1 min-h-11 rounded-xl border-2 border-violet-600 text-violet-700 font-black">עריכת פרטים</button>
@@ -193,6 +316,7 @@ export default function EmployeesPage() {
   const [error, setError] = useState('');
   const [tab, setTab] = useState('onboarding');
   const [form, setForm] = useState(null); // null | 'new' | employee row
+  const [contractOf, setContractOf] = useState(null);
 
   function load() {
     api.get('/employees')
@@ -232,8 +356,9 @@ export default function EmployeesPage() {
       {error && <div className="text-center text-red-700 font-bold text-sm" role="alert">{error}</div>}
       {!data && !error && <div className="text-center text-slate-600 py-8">טוען…</div>}
       {data && list.length === 0 && <div className="bg-white rounded-2xl px-4 py-6 text-center text-slate-600">{empty}</div>}
-      {list.map(e => <EmployeeCard key={e.id} e={e} onEdit={() => setForm(e)} onCancelled={load} />)}
+      {list.map(e => <EmployeeCard key={e.id} e={e} onEdit={() => setForm(e)} onContract={() => setContractOf(e)} onCancelled={load} />)}
 
+      {contractOf && <ContractModal employee={contractOf} onClose={() => setContractOf(null)} />}
       {form && (
         <TermsModal employee={form === 'new' ? null : form} minWage={data?.min_hourly_wage || 0}
           onClose={() => setForm(null)} onSaved={() => { setForm(null); setTab('onboarding'); load(); }} />

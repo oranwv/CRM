@@ -2087,6 +2087,35 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 172 — עובדים: the employment contract, built from the employee's terms ✅ Built 2026-12-02 (1.65.0) — routes run on pg-mem, client builds; not seen in a browser; wording is a draft no lawyer has reviewed
+Oran asked for the contract "by a standard employment contract", to see commission clauses and a global
+contract with overtime, and gave a writing rule: wherever the text said "לפי החוק" it must name the law or
+the extension order and say what the employee gets. Then: "תכניס את הכל ותדחוף".
+- **`services/employmentContract.js`** — `buildContract(employee, business)` returns title, parties,
+  recitals, 14 sections and the appendices, plus `missing` (what is still blank). Structure compared on
+  2.12.2026 with three published samples (an accountants' model agreement, a law firm's field-sales
+  sample, the Hebrew University's notice to hourly staff). Variants: hourly by shifts / monthly / global.
+  Appendix ב (commissions) only when `commission_rate` is set; clause 12.4 (no approaching customers for
+  six months) only when `non_compete`.
+- **Assumption in the text (clause 2.2):** the 2008 extension order for event halls and gardens applies to
+  the business — vacation table, sick accrual of 2 days/month after two years, 9 holidays after three
+  months, convalescence 5/7/10 days, double travel on a split day, a ride home after public transport
+  hours, work clothes once a year, special leave (wedding, child's wedding, mourning). Under that order
+  tips from guests are not wages; tips are not mentioned (his decision). **Not in the text yet, amounts not
+  verified:** the order's seniority and family supplements and the 0.25% study/training fund.
+- **New terms** on `employees` (columns added with IF NOT EXISTS): job_description, supervisor, rest_day,
+  work_days, work_hours, global_amount, global_hours, commission_rate, trial_months (0–6, default 3),
+  non_compete; pay_type gains 'global'. Rules: global base ≥ monthly minimum wage (6,443.85 from
+  1.4.2026); the global component ≥ hours × base/182 × 1.25.
+- **API**: `GET /api/employees/:id/contract`; business id number from settings key `biz_company_id`.
+- **Client**: the terms form (three pay types, contract details, commissions), "הצג חוזה" on every card.
+- **Open for a labour lawyer** (list kept in the contract document in the claude.ai Project): does the
+  event-halls order apply; weekly rest day and weekend work; section 14 wording and rate; global pay for
+  which roles; commissions in the overtime base; offsetting a commission on a cancelled deal; whether a
+  finger signature on the phone is enough. Sections 16/17 of the hours law and the monthly-employee notice
+  rule were written from memory, not checked against a source.
+- **Not built:** sending the onboarding to the employee, his signing page, form 101, approval, סיום העסקה.
+
 ### Phase 171 — עובדים: employee files, stage 1 (the manager opens an onboarding) ✅ Built 2026-12-02 (1.64.0) — routes run on pg-mem, client builds; not seen in a browser, not run on production Postgres
 Oran's problem: employees change often, nobody signs a contract, hours / vacation / sick days are not
 recorded, and a worker who leaves can claim more than he is owed with nothing to answer him. The law puts

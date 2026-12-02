@@ -18,6 +18,8 @@
 // Nothing is hard-deleted: an onboarding opened by mistake becomes status 'cancelled'.
 const router = require('express').Router();
 const pool   = require('../db/pool');
+const { biz } = require('../services/businessProfile');
+const { buildContract } = require('../services/employmentContract');
 
 const SCHEMA_SQL = `
   CREATE TABLE IF NOT EXISTS employees (
@@ -26,12 +28,22 @@ const SCHEMA_SQL = `
     phone TEXT NOT NULL,
     role_title TEXT NOT NULL,
     start_date DATE NOT NULL,
-    pay_type TEXT NOT NULL DEFAULT 'hourly' CHECK (pay_type IN ('hourly','monthly')),
+    pay_type TEXT NOT NULL DEFAULT 'hourly' CHECK (pay_type IN ('hourly','monthly','global')),
     wage NUMERIC(10,2) NOT NULL,
     scope TEXT NOT NULL DEFAULT 'shifts' CHECK (scope IN ('shifts','fixed')),
     over_18 BOOLEAN NOT NULL DEFAULT TRUE,
     travel TEXT NOT NULL DEFAULT 'payslip',
     notes TEXT,
+    job_description TEXT,
+    supervisor TEXT,
+    rest_day TEXT,
+    work_days TEXT,
+    work_hours TEXT,
+    global_amount NUMERIC(10,2),
+    global_hours NUMERIC(5,1),
+    commission_rate NUMERIC(5,2),
+    trial_months INT NOT NULL DEFAULT 3,
+    non_compete BOOLEAN NOT NULL DEFAULT FALSE,
     status TEXT NOT NULL DEFAULT 'draft'
       CHECK (status IN ('draft','sent','in_progress','waiting_approval','active','ended','cancelled')),
     steps JSONB NOT NULL DEFAULT '{}'::jsonb,
@@ -48,10 +60,25 @@ const SCHEMA_SQL = `
     updated_at TIMESTAMPTZ DEFAULT NOW()
   );
   CREATE INDEX IF NOT EXISTS employees_status ON employees (status);
+  -- Phase 172: columns for the contract, for a table created by 1.64.0
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS job_description TEXT;
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS supervisor TEXT;
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS rest_day TEXT;
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS work_days TEXT;
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS work_hours TEXT;
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS global_amount NUMERIC(10,2);
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS global_hours NUMERIC(5,1);
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2);
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS trial_months INT NOT NULL DEFAULT 3;
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS non_compete BOOLEAN NOT NULL DEFAULT FALSE;
+  ALTER TABLE employees DROP CONSTRAINT IF EXISTS employees_pay_type_check;
+  ALTER TABLE employees ADD CONSTRAINT employees_pay_type_check CHECK (pay_type IN ('hourly','monthly','global'));
 `;
 
 // Minimum hourly wage for an adult, from 1.4.2026 (ביטוח לאומי). Updated every April.
 const MIN_HOURLY_WAGE = 35.40;
+const MIN_MONTHLY_WAGE = 6443.85; // full-time, from 1.4.2026
+const FULL_TIME_HOURS = 182;
 const CONTRACT_DAYS   = 30;   // חוק הודעה לעובד: written terms within 30 days of the start
 const STEPS = ['details', 'form101', 'pension', 'contract', 'consents'];
 const ONBOARDING = ['draft', 'sent', 'in_progress', 'waiting_approval'];
@@ -64,6 +91,7 @@ router.use((req, res, next) => {
 });
 
 const clean = v => (typeof v === 'string' ? v.trim() : '');
+const TERM_COLS = ['full_name', 'phone', 'role_title', 'start_date', 'pay_type', 'wage', 'scope', 'over_18', 'notes', 'job_description', 'supervisor', 'rest_day', 'work_days', 'work_hours', 'global_amount', 'global_hours', 'commission_rate', 'trial_months', 'non_compete'];
 
 // The manager's form → a validated row, or { error } in Hebrew for the screen.
 function readTerms(body) {
@@ -71,7 +99,7 @@ function readTerms(body) {
   const phone      = clean(body.phone).replace(/[^\d+]/g, '');
   const role_title = clean(body.role_title);
   const start_date = clean(body.start_date);
-  const pay_type   = body.pay_type === 'monthly' ? 'monthly' : 'hourly';
+  const pay_type   = ['monthly', 'global'].includes(body.pay_type) ? body.pay_type : 'hourly';
   const scope      = body.scope === 'fixed' ? 'fixed' : 'shifts';
   const over_18    = body.over_18 !== false && body.over_18 !== 'false';
   const wage       = Number(body.wage);
@@ -85,7 +113,39 @@ function readTerms(body) {
   if (pay_type === 'hourly' && over_18 && wage < MIN_HOURLY_WAGE) {
     return { error: `השכר לשעה נמוך משכר המינימום (${MIN_HOURLY_WAGE.toFixed(2)} ₪)` };
   }
-  return { row: { full_name, phone, role_title, start_date, pay_type, wage, scope, over_18, notes } };
+
+  // Phase 172: what the contract needs beyond the basic terms
+  const text = (k, max = 300) => clean(body[k]).slice(0, max) || null;
+  const job_description = text('job_description', 600);
+  const supervisor = text('supervisor', 120);
+  const rest_day   = text('rest_day', 20);
+  const work_days  = text('work_days', 80);
+  const work_hours = text('work_hours', 80);
+  const non_compete = body.non_compete === true || body.non_compete === 'true';
+  const trial_months = body.trial_months === undefined || body.trial_months === '' ? 3 : Number(body.trial_months);
+  if (!Number.isInteger(trial_months) || trial_months < 0 || trial_months > 6) return { error: 'תקופת ניסיון: 0 עד 6 חודשים' };
+
+  let commission_rate = null;
+  if (body.commission_rate !== undefined && body.commission_rate !== null && body.commission_rate !== '') {
+    commission_rate = Number(body.commission_rate);
+    if (!Number.isFinite(commission_rate) || commission_rate <= 0 || commission_rate > 50) return { error: 'שיעור העמלה לא תקין' };
+  }
+
+  // Global pay = base salary for a full-time job + a separate overtime component for an agreed
+  // number of hours. The component may not be worth less than those hours at the legal premium
+  // (checked at 125%, the lowest the law allows) — otherwise the arrangement does not hold.
+  let global_amount = null, global_hours = null;
+  if (pay_type === 'global') {
+    global_amount = Number(body.global_amount); global_hours = Number(body.global_hours);
+    if (over_18 && wage < MIN_MONTHLY_WAGE) return { error: `שכר היסוד נמוך משכר המינימום החודשי (${MIN_MONTHLY_WAGE.toLocaleString('he-IL')} ₪)` };
+    if (!Number.isFinite(global_hours) || global_hours <= 0 || global_hours > 60) return { error: 'חסר מספר השעות הנוספות שהגמול הגלובלי מכסה' };
+    if (!Number.isFinite(global_amount) || global_amount <= 0) return { error: 'חסר סכום הגמול הגלובלי' };
+    const floor = Math.ceil((wage / FULL_TIME_HOURS) * 1.25 * global_hours);
+    if (global_amount < floor) return { error: `הגמול הגלובלי נמוך מהמינימום עבור ${global_hours} שעות נוספות (${floor.toLocaleString('he-IL')} ₪ לפחות)` };
+  }
+
+  return { row: { full_name, phone, role_title, start_date, pay_type, wage, scope: pay_type === 'global' ? 'fixed' : scope, over_18, notes,
+    job_description, supervisor, rest_day, work_days, work_hours, global_amount, global_hours, commission_rate, trial_months, non_compete } };
 }
 
 // What the screen needs on top of the row: progress and the contract deadline.
@@ -99,6 +159,9 @@ function present(e) {
     ...e,
     start_date: start,
     wage: Number(e.wage),
+    global_amount: e.global_amount == null ? null : Number(e.global_amount),
+    global_hours: e.global_hours == null ? null : Number(e.global_hours),
+    commission_rate: e.commission_rate == null ? null : Number(e.commission_rate),
     onboarding_token: undefined,
     steps_done: done,
     steps_total: STEPS.length,
@@ -134,9 +197,9 @@ router.post('/', async (req, res) => {
       `SELECT id, full_name FROM employees WHERE phone = $1 AND status NOT IN ('ended','cancelled') LIMIT 1`, [row.phone]);
     if (dup) return res.status(409).json({ error: `כבר קיים עובד עם הטלפון הזה: ${dup.full_name}` });
     const { rows: [e] } = await pool.query(
-      `INSERT INTO employees (full_name, phone, role_title, start_date, pay_type, wage, scope, over_18, notes, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-      [row.full_name, row.phone, row.role_title, row.start_date, row.pay_type, row.wage, row.scope, row.over_18, row.notes, req.user.id]);
+      `INSERT INTO employees (full_name, phone, role_title, start_date, pay_type, wage, scope, over_18, notes, job_description, supervisor, rest_day, work_days, work_hours, global_amount, global_hours, commission_rate, trial_months, non_compete, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING *`,
+      [...TERM_COLS.map(c => row[c]), req.user.id]);
     res.status(201).json(present(e));
   } catch (err) { console.error('[Employees] create:', err.message); res.status(500).json({ error: 'פתיחת הקליטה נכשלה' }); }
 });
@@ -154,11 +217,26 @@ router.put('/:id', async (req, res) => {
       `SELECT id, full_name FROM employees WHERE phone = $1 AND id <> $2 AND status NOT IN ('ended','cancelled') LIMIT 1`, [row.phone, cur.id]);
     if (dup) return res.status(409).json({ error: `כבר קיים עובד עם הטלפון הזה: ${dup.full_name}` });
     const { rows: [e] } = await pool.query(
-      `UPDATE employees SET full_name=$2, phone=$3, role_title=$4, start_date=$5, pay_type=$6, wage=$7, scope=$8, over_18=$9, notes=$10, updated_at=NOW()
-       WHERE id=$1 RETURNING *`,
-      [cur.id, row.full_name, row.phone, row.role_title, row.start_date, row.pay_type, row.wage, row.scope, row.over_18, row.notes]);
+      `UPDATE employees SET ${TERM_COLS.map((c, i) => `${c}=$${i + 2}`).join(', ')}, updated_at=NOW() WHERE id=$1 RETURNING *`,
+      [cur.id, ...TERM_COLS.map(c => row[c])]);
     res.json(present(e));
   } catch (err) { console.error('[Employees] update:', err.message); res.status(500).json({ error: 'השמירה נכשלה' }); }
+});
+
+// The contract as it stands for this employee, built from his terms (preview for the manager; the
+// employee's own signing page is a later stage). Business id number: settings key biz_company_id.
+router.get('/:id/contract', async (req, res) => {
+  try {
+    const { rows: [e] } = await pool.query(`SELECT * FROM employees WHERE id = $1 AND status <> 'cancelled'`, [req.params.id]);
+    if (!e) return res.status(404).json({ error: 'העובד לא נמצא' });
+    let companyId = '';
+    try {
+      const { rows: [st] } = await pool.query(`SELECT value FROM settings WHERE key = 'biz_company_id'`);
+      companyId = (st?.value || '').trim();
+    } catch { /* no settings row yet */ }
+    const b = biz();
+    res.json(buildContract(present(e), { name: b.name, address: b.venueAddress || b.address, city: b.city, companyId }));
+  } catch (err) { console.error('[Employees] contract:', err.message); res.status(500).json({ error: 'בניית החוזה נכשלה' }); }
 });
 
 // An onboarding opened by mistake. Only before anything was sent to the employee.
