@@ -5,7 +5,8 @@
 // shift → clock-out (Oran: "ההחתמה מיד בהצמדה"). Because the URL can be saved and opened from
 // anywhere, a punch carries the phone's GPS position and a per-browser device id:
 //   - outside the venue radius            → refused
-//   - no position (permission refused…)   → saved, flagged 'no_location', waits for a manager
+//   - no position (permission refused…)   → refused (Phase 168; before: saved and flagged)
+//   - no venue position saved yet         → refused (Phase 168; before: accepted from anywhere)
 //   - a phone the user never punched from → saved, flagged 'new_device', waits for a manager
 // Vacation and sick days are entered by the employee and BOTH need a manager's approval (his
 // decision, 2026-11-14). Any admin / manager user approves.
@@ -238,16 +239,21 @@ router.post('/punch', async (req, res) => {
       return res.json({ action: s.clock_out_at ? 'out' : 'in', repeated: true, shift: s, tag: tag.label, name: nameOf(me) });
     }
 
-    // Location
+    // Location — Phase 168 (Oran: "כניסה ויציאה רק כשנמצאים במיקום"): a punch is accepted only with a
+    // position inside the venue radius. No venue saved yet, or the phone gave no position → refused
+    // (before this, both cases were accepted). A manager can save the venue from the refusal screen.
     let flag = null;
-    if (settings.lat !== null && settings.lng !== null) {
-      if (lat === null || lng === null) flag = 'no_location';
-      else {
-        const d = distanceM(lat, lng, settings.lat, settings.lng);
-        const slack = Math.min(accuracy || 0, 200); // a poor GPS fix must not lock out someone who is there
-        if (d - slack > settings.radius_m) {
-          return res.status(400).json({ error: `ההחתמה אפשרית רק במקום העבודה (המיקום שלך רחוק כ-${Math.round(d)} מ׳).`, code: 'too_far', distance_m: Math.round(d) });
-        }
+    if (settings.lat === null || settings.lng === null) {
+      return res.status(400).json({ error: 'מיקום העסק עוד לא הוגדר, ולכן אי אפשר להחתים.', code: 'venue_not_set', can_set: isManager(req.user) });
+    }
+    if (lat === null || lng === null) {
+      return res.status(400).json({ error: 'לא התקבל מיקום מהטלפון. ההחתמה אפשרית רק עם מיקום: מאשרים לדפדפן שיתוף מיקום, מפעילים GPS ומנסים שוב.', code: 'no_location' });
+    }
+    {
+      const d = distanceM(lat, lng, settings.lat, settings.lng);
+      const slack = Math.min(accuracy || 0, 200); // a poor GPS fix must not lock out someone who is there
+      if (d - slack > settings.radius_m) {
+        return res.status(400).json({ error: `ההחתמה אפשרית רק במקום העבודה (המיקום שלך רחוק כ-${Math.round(d)} מ׳).`, code: 'too_far', distance_m: Math.round(d) });
       }
     }
     // Device: the first phone is registered; another one waits for a manager.

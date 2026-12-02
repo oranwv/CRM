@@ -3,11 +3,59 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../../api';
 import { fmtTime, deviceId, getPosition, FLAG_LABEL } from '../../utils/attendance';
 
-// Phase 84 — the page an NFC tag opens: /clock?t=<token>. The punch happens as soon as the page
-// loads (Oran: "ההחתמה מיד בהצמדה"); the screen only confirms it and offers "ביטול" for 10 seconds.
-// The token is removed from the address right away, so a reload of this tab (Safari reloads
+// Phase 84 — the page an NFC tag opens: /nfc (or /clock?t=<token>). The punch happens as soon as
+// the page loads (Oran: "ההחתמה מיד בהצמדה"); the screen only confirms it and offers "ביטול" for
+// 10 seconds. The address becomes /clock right away, so a reload of this tab (Safari reloads
 // background tabs on its own) can never punch a second time.
+// Phase 168 — new look chosen by Oran from two mock-ups ("הכהה טוב יותר"): dark brand background,
+// the proevent logo, the logo's gradient on the status circle, Rubik for Hebrew and Manrope (the
+// logo's typeface) for the time. A punch now needs a position inside the venue radius; a manager
+// who taps before the venue was saved can save it from this screen.
 const UNDO_SECONDS = 10;
+const C = { bg: '#120c2b', panel: '#1e1640', halo: '#241a52', line: '#5d5294', soft: '#d2cefd', btn: '#2a1f5c' };
+const GRADIENT = 'linear-gradient(135deg, #7c5cff, #d946ef)';
+const HE = "'Rubik', system-ui, sans-serif";
+const NUM = "'Manrope', 'Rubik', system-ui, sans-serif";
+const FONTS = 'https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&family=Manrope:wght@700;800&display=swap';
+
+function Logo() {
+  return (
+    <div dir="ltr" className="flex items-center justify-center gap-2">
+      <svg role="img" aria-label="ProEvent" width="30" height="30" viewBox="0 0 64 64" fill="none">
+        <defs><linearGradient id="clock-mark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#7c5cff" /><stop offset="1" stopColor="#d946ef" /></linearGradient></defs>
+        <path d="M36 4 12 36h18l-4 24 26-34H34l2-22z" fill="url(#clock-mark)" stroke="url(#clock-mark)" strokeWidth="2" strokeLinejoin="round" />
+      </svg>
+      <span style={{ fontFamily: NUM, fontWeight: 700, fontSize: 25, letterSpacing: '-0.03em', color: '#fff' }}>pro<span style={{ color: C.soft }}>event</span></span>
+    </div>
+  );
+}
+
+// The big circle: filled with the brand gradient for "in" / success, an outline ring otherwise.
+function Circle({ filled, children }) {
+  return filled ? (
+    <div className="flex items-center justify-center rounded-full" style={{ width: 188, height: 188, background: C.halo }}>
+      <div className="flex items-center justify-center rounded-full" style={{ width: 152, height: 152, background: GRADIENT }}>{children}</div>
+    </div>
+  ) : (
+    <div className="flex items-center justify-center rounded-full" style={{ width: 188, height: 188, border: `4px solid ${C.line}` }}>{children}</div>
+  );
+}
+const icon = (paths, stroke = '#fff', w = 2.8) => (
+  <svg aria-hidden="true" width="84" height="84" viewBox="0 0 24 24" fill="none" stroke={stroke} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round">{paths}</svg>
+);
+const CHECK = <path d="M5 12.5l4.5 4.5L19 7.5" />;
+const EXIT = <><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" /><path d="M10 8l-4 4 4 4" /><path d="M6 12h9" /></>;
+const CROSS = <path d="M7 7l10 10M17 7L7 17" />;
+const PIN = <><path d="M12 21s-6.5-5.6-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z" /><circle cx="12" cy="10.5" r="2.3" /></>;
+const TAP = <><path d="M7 8.5a6 6 0 0 1 0 7" /><path d="M11 6a10 10 0 0 1 0 12" /><path d="M15 3.5a14 14 0 0 1 0 17" /></>;
+
+const Chip = ({ children, warn }) => (
+  <span className="rounded-full" style={{ background: warn ? '#4a3a12' : C.panel, color: warn ? '#fde68a' : C.soft, fontSize: 14, fontWeight: 500, padding: '7px 14px' }}>{children}</span>
+);
+const btnBase = { minHeight: 52, borderRadius: 16, padding: '8px 14px', lineHeight: 1.25, fontFamily: HE, fontWeight: 700, fontSize: 16, width: '100%' };
+const GhostBtn = props => <button {...props} style={{ ...btnBase, border: `2px solid ${C.line}`, background: 'transparent', color: '#fff' }} />;
+const SolidBtn = props => <button {...props} style={{ ...btnBase, border: 'none', background: C.btn, color: '#fff', fontSize: 17 }} />;
+const MainBtn = props => <button {...props} style={{ ...btnBase, border: 'none', background: GRADIENT, color: '#fff', fontSize: 17 }} />;
 
 export default function ClockPage() {
   const navigate = useNavigate();
@@ -19,6 +67,15 @@ export default function ClockPage() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [undoLeft, setUndoLeft] = useState(0);
+  const [savingVenue, setSavingVenue] = useState(false);
+
+  // The two typefaces are loaded for this screen only.
+  useEffect(() => {
+    if (document.getElementById('clock-fonts')) return;
+    const l = document.createElement('link');
+    l.id = 'clock-fonts'; l.rel = 'stylesheet'; l.href = FONTS;
+    document.head.appendChild(l);
+  }, []);
 
   async function punch() {
     setState('working'); setError(null);
@@ -55,88 +112,115 @@ export default function ClockPage() {
     }
   }
 
+  // A manager who taps before the venue position exists: save where he stands now, then punch.
+  async function saveVenueAndPunch() {
+    setSavingVenue(true);
+    const pos = await getPosition(12000);
+    if (!pos) {
+      setSavingVenue(false);
+      return setError({ ...error, error: 'לא התקבל מיקום מהטלפון. מאשרים לדפדפן שיתוף מיקום ומנסים שוב.' });
+    }
+    try {
+      await api.put('/attendance/settings', { lat: pos.lat, lng: pos.lng });
+      setSavingVenue(false);
+      punch();
+    } catch (err) {
+      setSavingVenue(false);
+      setError({ ...error, error: err.response?.data?.error || 'שמירת המיקום נכשלה' });
+    }
+  }
+
   const isIn = result?.action === 'in';
   const time = result ? fmtTime(isIn ? result.shift.clock_in_at : result.shift.clock_out_at) : '';
   const today = new Intl.DateTimeFormat('he-IL', { timeZone: 'Asia/Jerusalem', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+  const locationError = ['too_far', 'no_location', 'venue_not_set'].includes(error?.code);
+  const canRetry = error?.code !== 'not_enabled' && error?.code !== 'bad_tag';
 
   return (
-    <div className="min-h-screen flex flex-col" dir="rtl" style={{ background: '#fdf8f0' }}>
-      <div className="flex items-center justify-between px-5 py-3.5 text-white" style={{ background: 'linear-gradient(135deg, #7c3aed, #4f46e5)' }}>
-        <span className="font-black">ProEvent CRM</span>
-        <span className="font-bold text-sm">נוכחות</span>
-      </div>
-      <div className="flex-1 flex flex-col gap-5 px-5 pt-7 pb-6 max-w-md w-full mx-auto">
+    <div className="min-h-screen flex flex-col" dir="rtl" style={{ background: C.bg, color: '#fff', fontFamily: HE }}>
+      <div className="flex-1 flex flex-col w-full max-w-md mx-auto" style={{ padding: '28px 24px 24px' }}>
+        <Logo />
+
         {state === 'working' && (
           <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center">
-            <div className="w-16 h-16 rounded-full border-4 border-violet-200 border-t-violet-600 animate-spin" />
-            <p className="text-xl font-black text-slate-800">מחתים…</p>
-            <p className="text-sm text-slate-600">אם הטלפון שואל על מיקום – לאשר.</p>
+            <div className="rounded-full animate-spin" style={{ width: 72, height: 72, border: `5px solid ${C.halo}`, borderTopColor: '#d946ef' }} />
+            <p style={{ fontSize: 24, fontWeight: 800 }}>מחתים…</p>
+            <p style={{ fontSize: 15, color: C.soft }}>אם הטלפון שואל על מיקום – לאשר.</p>
           </div>
         )}
 
         {state === 'done' && result && (
           <>
-            <div className="text-center">
-              <h1 className="text-3xl font-black text-slate-900">שלום {result.name}</h1>
-              <p className="text-slate-600 mt-1">{today}</p>
+            <div className="text-center" style={{ marginTop: 26 }}>
+              <h1 style={{ fontSize: 30, fontWeight: 700, margin: 0 }}>שלום {result.name}</h1>
+              <p style={{ fontSize: 16, color: C.soft, margin: '4px 0 0' }}>{today}</p>
             </div>
-            <div className="bg-white rounded-3xl shadow px-5 py-7 flex flex-col items-center gap-3.5">
-              <div className={`w-28 h-28 rounded-full flex items-center justify-center ${isIn ? 'bg-emerald-700' : 'bg-slate-700'}`}>
-                <svg aria-hidden="true" width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-              </div>
-              <p className={`text-2xl font-black ${isIn ? 'text-emerald-800' : 'text-slate-800'}`}>
+            <div className="flex flex-col items-center" style={{ marginTop: 26, gap: 14 }}>
+              <Circle filled={isIn}>{isIn ? icon(CHECK) : icon(EXIT, C.soft, 2.2)}</Circle>
+              <p style={{ fontSize: 28, fontWeight: 800, margin: 0, color: isIn ? '#fff' : C.soft }}>
                 {result.repeated ? (isIn ? 'כבר נכנסת למשמרת' : 'כבר יצאת מהמשמרת') : (isIn ? 'נכנסת למשמרת' : 'יצאת מהמשמרת')}
               </p>
-              <p className="text-6xl font-black leading-none tabular-nums text-slate-900">{time}</p>
+              <p dir="ltr" style={{ fontFamily: NUM, fontSize: 88, fontWeight: 800, lineHeight: 1, letterSpacing: '-0.02em', margin: 0, fontVariantNumeric: 'tabular-nums' }}>{time}</p>
               {!isIn && result.shift.minutes !== null && (
-                <p className="text-slate-700 font-bold">משך המשמרת: {Math.floor(result.shift.minutes / 60)}:{String(result.shift.minutes % 60).padStart(2, '0')} שעות</p>
+                <div className="flex items-baseline" style={{ background: C.panel, borderRadius: 16, padding: '12px 20px', gap: 10 }}>
+                  <span style={{ fontSize: 15, color: C.soft }}>משך המשמרת</span>
+                  <span dir="ltr" style={{ fontFamily: NUM, fontSize: 22, fontWeight: 800 }}>{Math.floor(result.shift.minutes / 60)}:{String(result.shift.minutes % 60).padStart(2, '0')}</span>
+                  <span style={{ fontSize: 15, color: C.soft }}>שעות</span>
+                </div>
               )}
-              <div className="flex flex-wrap gap-2 justify-center">
-                {result.tag && <span className="bg-violet-100 text-violet-900 text-sm font-bold px-3 py-1.5 rounded-full">נקודת החתמה: {result.tag}</span>}
-                {result.location_checked && <span className="bg-emerald-100 text-emerald-800 text-sm font-bold px-3 py-1.5 rounded-full">המיקום אומת</span>}
-                {result.flag && <span className="bg-amber-100 text-amber-900 text-sm font-bold px-3 py-1.5 rounded-full">{FLAG_LABEL[result.flag]} – ממתין לאישור מנהל</span>}
+              <div className="flex flex-wrap justify-center" style={{ gap: 8 }}>
+                {result.location_checked && <Chip>המיקום אומת</Chip>}
+                {result.tag && <Chip>נקודת החתמה: {result.tag}</Chip>}
+                {isIn && !result.flag && <Chip>בסוף המשמרת מצמידים שוב</Chip>}
+                {result.flag && <Chip warn>{FLAG_LABEL[result.flag]} – ממתין לאישור מנהל</Chip>}
               </div>
             </div>
-            {undoLeft > 0 && (
-              <button onClick={undo} className="min-h-12 rounded-2xl border-2 border-slate-300 bg-white text-slate-700 font-bold">
-                טעות? ביטול ({undoLeft})
-              </button>
-            )}
-            {error && <p className="text-center text-red-700 font-bold text-sm">{error.error}</p>}
-            <div className="flex-1" />
-            {isIn && <p className="bg-white rounded-2xl px-4 py-3.5 text-slate-600 text-center">בסוף המשמרת מצמידים שוב את הטלפון.</p>}
-            <button onClick={() => navigate('/my-hours')} className="text-violet-700 font-bold py-3">השעות שלי</button>
+            {error && <p className="text-center" style={{ color: '#fca5a5', fontWeight: 700, fontSize: 14, marginTop: 12 }}>{error.error}</p>}
+            <div className="flex-1" style={{ minHeight: 20 }} />
+            <div className="flex flex-col" style={{ gap: 12 }}>
+              {undoLeft > 0 && <GhostBtn onClick={undo}>טעות? ביטול ({undoLeft})</GhostBtn>}
+              <SolidBtn onClick={() => navigate('/my-hours')}>השעות שלי</SolidBtn>
+            </div>
           </>
         )}
 
         {state === 'undone' && (
-          <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center">
-            <p className="text-2xl font-black text-slate-800">ההחתמה בוטלה</p>
-            <p className="text-slate-600">כדי להחתים – להצמיד שוב את הטלפון.</p>
-            <button onClick={() => navigate('/my-hours')} className="text-violet-700 font-bold py-3">השעות שלי</button>
-          </div>
+          <>
+            <div className="flex-1 flex flex-col items-center justify-center text-center" style={{ gap: 14 }}>
+              <Circle>{icon(CROSS, C.soft, 2.2)}</Circle>
+              <p style={{ fontSize: 28, fontWeight: 800, margin: 0 }}>ההחתמה בוטלה</p>
+              <p style={{ fontSize: 16, color: C.soft, margin: 0 }}>כדי להחתים – מצמידים שוב את הטלפון.</p>
+            </div>
+            <SolidBtn onClick={() => navigate('/my-hours')}>השעות שלי</SolidBtn>
+          </>
         )}
 
         {state === 'error' && (
-          <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center">
-            <div className="w-24 h-24 rounded-full bg-red-100 flex items-center justify-center">
-              <svg aria-hidden="true" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#b91c1c" strokeWidth="3" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          <>
+            <div className="flex-1 flex flex-col items-center justify-center text-center" style={{ gap: 14 }}>
+              <Circle>{icon(locationError ? PIN : CROSS, '#fca5a5', 2.2)}</Circle>
+              <p style={{ fontSize: 28, fontWeight: 800, margin: 0 }}>לא הוחתם</p>
+              <p style={{ fontSize: 17, fontWeight: 500, color: C.soft, margin: 0, lineHeight: 1.5 }}>{error?.error}</p>
+              {error?.code === 'venue_not_set' && !error?.can_set && <p style={{ fontSize: 15, color: C.soft, margin: 0 }}>מנהל צריך להגדיר את מיקום העסק.</p>}
             </div>
-            <p className="text-2xl font-black text-slate-900">לא הוחתם</p>
-            <p className="text-slate-700 font-semibold">{error?.error}</p>
-            {error?.code !== 'not_enabled' && error?.code !== 'bad_tag' && (
-              <button onClick={punch} className="min-h-12 px-8 rounded-2xl bg-violet-600 text-white font-black">נסה שוב</button>
-            )}
-            <button onClick={() => navigate('/my-hours')} className="text-violet-700 font-bold py-3">השעות שלי</button>
-          </div>
+            <div className="flex flex-col" style={{ gap: 12 }}>
+              {error?.code === 'venue_not_set' && error?.can_set
+                ? <MainBtn onClick={saveVenueAndPunch} disabled={savingVenue}>{savingVenue ? 'שומר מיקום…' : 'אני בעסק עכשיו – שמירת המיקום והחתמה'}</MainBtn>
+                : canRetry && <MainBtn onClick={punch}>נסה שוב</MainBtn>}
+              <SolidBtn onClick={() => navigate('/my-hours')}>השעות שלי</SolidBtn>
+            </div>
+          </>
         )}
 
         {state === 'idle' && (
-          <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center">
-            <p className="text-2xl font-black text-slate-800">להחתמה – מצמידים את הטלפון</p>
-            <p className="text-slate-600">לנקודת ההחתמה בכניסה או על הבר.</p>
-            <button onClick={() => navigate('/my-hours')} className="min-h-12 px-8 rounded-2xl bg-violet-600 text-white font-black">השעות שלי</button>
-          </div>
+          <>
+            <div className="flex-1 flex flex-col items-center justify-center text-center" style={{ gap: 14 }}>
+              <Circle filled>{icon(TAP, '#fff', 2.2)}</Circle>
+              <p style={{ fontSize: 28, fontWeight: 800, margin: 0 }}>להחתמה מצמידים את הטלפון</p>
+              <p style={{ fontSize: 16, color: C.soft, margin: 0 }}>לנקודת ההחתמה בכניסה, או סורקים את הקוד שעל השלט.</p>
+            </div>
+            <SolidBtn onClick={() => navigate('/my-hours')}>השעות שלי</SolidBtn>
+          </>
         )}
       </div>
     </div>

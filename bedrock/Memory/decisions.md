@@ -70,3 +70,6 @@ stable key across channels.
 - Personal tasks are visible to their owner only (not managers, not admin). Anyone can give a task to anyone; optional "requires my approval". Hierarchy by a "direct manager" field per user.
 - The hub reads the existing task tables through `routes/myTasks.js` queries; no table merge.
 - 2026-11-27 (Phase 135): the hub's main view is a kanban of all my tasks by context, showing only non-empty columns; given tasks get their own column "נתתי לאחרים" and finished-awaiting-approval ones "לאישור שלי". Tasks that belong to no lead live in `hub_tasks`; personal ones are filtered to their owner in every query (admins included).
+
+## 2026-12-02 — Attendance punches require the venue position
+- Oran: clock-in/out only when at the location. No saved venue position, or no position from the phone, means no punch (previously accepted / flagged). The clock screen uses the dark brand design he chose.

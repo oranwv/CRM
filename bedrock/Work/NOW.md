@@ -6,6 +6,11 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-02 — Phase 168 (1.61.0): clock screen in the dark brand design + punch only at the venue (pushed, deploying)
+
+- `ClockPage.jsx` redesigned (Oran chose the dark mock-up); punch refused without a position inside the radius, and refused altogether until the venue position is saved (a manager can save it from the refusal screen).
+- Not verified on a real phone or against a database. Oran still has to save the venue position (first tap as a manager offers it).
+
 ## 2026-12-02 — Phase 167 (1.60.5): general assistant on GPT-6.2 Sol
 
 - `FEATURE_UPGRADES['assistant-chat']`. November bill verified against OpenAI ($30.89 billed vs $31.64 metered). Re-check costs after a week on Sol.

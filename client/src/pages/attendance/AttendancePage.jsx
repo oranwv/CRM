@@ -246,7 +246,7 @@ function Setup({ onChanged }) {
           <h3 className="font-black text-slate-900">מיקום העסק</h3>
           <div className="bg-white rounded-2xl p-3.5 flex flex-col gap-2.5">
             {settings.lat === null
-              ? <p className="text-amber-900 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2 font-semibold text-sm">עוד לא הוגדר מיקום – כרגע אפשר להחתים מכל מקום.</p>
+              ? <p className="text-amber-900 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2 font-semibold text-sm">עוד לא הוגדר מיקום – עד שיוגדר אי אפשר להחתים כניסה או יציאה.</p>
               : <p className="text-sm text-slate-700" dir="ltr">{settings.lat.toFixed(5)}, {settings.lng.toFixed(5)}</p>}
             <button onClick={useMyLocation} className={btnNo}>אני עכשיו בעסק – שמירת המיקום הזה</button>
             <div className="grid grid-cols-2 gap-2">

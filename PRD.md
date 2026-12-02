@@ -2087,6 +2087,29 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 168 — נוכחות: clock screen redesign + punch only at the venue ✅ Built 2026-12-02 (1.61.0)
+Oran: "אני רוצה לשפר את הנראות של הכניסה יציאה… בהשראת הצבעים והלוגו שלנו… גם הפונטים משהו יפה יותר".
+Shown two mock-ups (dark / light, entry and exit each); he chose: "הכהה טוב יותר תעשה אותו. ותכניס גם
+את עניין המיקום — אני רוצה שיהיה אפשר לעשות כניסה ויציאה רק כשנמצאים במיקום."
+- `ClockPage.jsx` rewritten in the dark design: background `#120c2b`, the proevent lockup (bolt in
+  the logo gradient `#7c5cff → #d946ef` + Manrope wordmark), status circle filled with that gradient
+  for an entry and an outline ring with an exit icon for an exit, time in Manrope 800, Hebrew in
+  Rubik, chips for "המיקום אומת" etc., "ביטול" as an outline button and "השעות שלי" as a full button.
+  All five states use it (working, done, undone, error, idle). The two typefaces are loaded from
+  Google Fonts by this page only; no other screen changed.
+- Location is now mandatory (`POST /attendance/punch`): no venue position saved → `venue_not_set`
+  (400); the phone sent no position → `no_location` (400); outside the radius → `too_far` (as
+  before). Before this, the first two were accepted (the second flagged for a manager). The GPS
+  accuracy slack (up to 200 m) is unchanged. The `no_location` flag is no longer produced; old
+  flagged rows keep working in the manager screen.
+- `venue_not_set` carries `can_set` for admin / manager: the screen then offers "אני בעסק עכשיו –
+  שמירת המיקום והחתמה" (saves the current position through `PUT /attendance/settings`, then
+  punches). Everyone else is told a manager has to set it. נוכחות → הגדרות text updated to match.
+- Mock-ups: https://claude.ai/artifact/F2QYZqDAFQ7VgHZ5PEemg3 (page "מסך החתמה").
+- Verified: client build; the page opened at phone size in headless Chromium with simulated server
+  answers for entry, exit, too far, no position and venue-not-set (real fonts). NOT verified: the
+  server change against a database, and the flow on a real phone.
+
 ### Phase 167 — General assistant on GPT-6.2 Sol ✅ Built 2026-12-02 (1.60.5)
 Oran approved after seeing the numbers: `FEATURE_UPGRADES['assistant-chat'] = 'gpt-6.2-sol'`
 in `openaiClient.js` (same safety net as Phase 166: refused parameters adjusted, fallback to
