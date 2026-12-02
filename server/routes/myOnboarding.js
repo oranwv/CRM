@@ -38,7 +38,7 @@ const mine = userId => pool.query(
   `SELECT * FROM employees WHERE user_id = $1 AND status IN ('sent','in_progress','waiting_approval','active')
     ORDER BY created_at DESC LIMIT 1`, [userId]).then(r => r.rows[0] || null);
 // the employee gets the contract itself — not the manager's preview marks (which clauses came from free text, the AI's questions)
-async function contractOf(e) { const { custom, ai_notes, ai_failed, missing, ...c } = await contractFor(e); return c; } // eslint-disable-line no-unused-vars
+async function contractOf(e) { const { custom, ai_notes, ai_failed, missing, edited, stale, removed, ...c } = await contractFor(e); return c; } // eslint-disable-line no-unused-vars
 const isOpen = e => e.status === 'sent' || e.status === 'in_progress';
 const stepsState = e => Object.fromEntries(STEPS.map(k => [k, !!e.steps?.[k]?.done]));
 

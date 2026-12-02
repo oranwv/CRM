@@ -350,6 +350,14 @@ function ContractModal({ employee, onClose, onSent, onEdit }) {
   useEffect(() => {
     api.get(`/employees/${employee.id}/contract`).then(r => setC(r.data)).catch(err => setError(err.response?.data?.error || 'טעינת החוזה נכשלה'));
   }, [employee.id]);
+  // Phase 181: click any text to edit it (until the employee signs). text '' removes a clause, null restores it.
+  const [saving, setSaving] = useState(false);
+  async function editText(key, text) {
+    setSaving(true); setError('');
+    try { const r = await api.put(`/employees/${employee.id}/contract-text`, { key, text }); setC(r.data); }
+    catch (err) { setError(err.response?.data?.error || 'השמירה נכשלה'); }
+    finally { setSaving(false); }
+  }
   const draft = employee.status === 'draft';
   const missing = c ? c.missing.filter(m => !m.includes('ימלא בעצמו')) : [];
   return (
@@ -381,7 +389,37 @@ function ContractModal({ employee, onClose, onSent, onEdit }) {
                 )}
               </div>
             )}
-            <ContractText c={c} mark={c.signed ? [] : c.custom} />
+            {!c.signed && (
+              <div className="text-sm text-slate-700 text-center">
+                {saving ? 'שומר…' : 'לחץ על כל טקסט כדי לערוך אותו. מחיקת כל הטקסט מסירה את הסעיף. מה שערכת מסומן בצהוב.'}
+              </div>
+            )}
+            {!c.signed && c.stale?.length > 0 && (
+              <div className="text-sm text-red-800 bg-red-50 rounded-xl p-3 flex flex-col gap-1.5">
+                <div className="font-bold">פרטי העובד השתנו אחרי שערכת את הסעיפים האלה ביד, והנוסח שערכת לא התעדכן. בדוק אותם:</div>
+                {c.stale.map(k => (
+                  <div key={k} className="flex items-center justify-between gap-2">
+                    <span>{k.startsWith('h|') ? 'כותרת' : `סעיף ${k.split('|')[1].replace('#', 'שורה ')}`}{k.startsWith('apB') ? ' (נספח ב)' : ''}</span>
+                    <button type="button" onClick={() => editText(k, null)} className="min-h-11 px-2 font-bold underline">החזר לנוסח האוטומטי</button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <ContractText c={c} mark={c.signed ? [] : c.custom} onEdit={c.signed ? undefined : editText} />
+            {!c.signed && c.edited?.length > 0 && (
+              <button type="button" onClick={async () => { for (const k of c.edited) await editText(k, null); }} className="min-h-11 text-sm font-bold text-violet-700 underline">ביטול כל העריכות שלי וחזרה לנוסח האוטומטי</button>
+            )}
+            {!c.signed && c.removed?.length > 0 && (
+              <div className="text-sm bg-slate-100 rounded-xl p-3 flex flex-col gap-1.5">
+                <div className="font-bold text-slate-900">סעיפים שהסרת:</div>
+                {c.removed.map(r => (
+                  <div key={r.key} className="flex items-start justify-between gap-2">
+                    <span className="text-slate-700 min-w-0">{r.text.slice(0, 90)}{r.text.length > 90 ? '…' : ''}</span>
+                    <button type="button" onClick={() => editText(r.key, null)} className="shrink-0 min-h-11 px-2 font-bold text-violet-700 underline">החזר</button>
+                  </div>
+                ))}
+              </div>
+            )}
             {draft && (
               <div className="flex flex-col gap-3 pt-3 border-t border-slate-200">
                 <button type="button" onClick={onEdit} className="min-h-11 rounded-xl border-2 border-violet-600 text-violet-700 font-black">משהו לא נכון? חזרה לעריכת הפרטים</button>

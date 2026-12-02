@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { createElement, useEffect, useState } from 'react';
 import api from '../api';
 import SignaturePad from '../components/SignaturePad';
 import { GENDER, MARITAL, HEALTH_FUNDS, INCOME, CREDITS, COORDINATION } from './employees/form101';
@@ -298,18 +298,38 @@ function PensionStep({ d, onDone }) {
 }
 
 // ---- 4 ------------------------------------------------------------------------------------------
-// mark (manager's preview only) = the clauses that were worded from his free text, shown highlighted
-export function ContractText({ c, mark = [] }) {
+// One text of the contract. With onEdit (the manager's preview) a click turns it into a text box, like
+// the customer contracts; leaving the box saves. Otherwise it is plain text.
+function EditText({ as = 'p', className = '', text, k, onEdit }) {
+  const [editing, setEditing] = useState(false);
+  const [val, setVal] = useState(text);
+  if (!onEdit || !k) return createElement(as, { className }, text);
+  if (editing) {
+    return (
+      <textarea autoFocus value={val} onChange={e => setVal(e.target.value)} rows={Math.max(2, Math.ceil(val.length / 45))}
+        onBlur={() => { setEditing(false); if (val.trim() !== text) onEdit(k, val); }}
+        className="w-full rounded-lg border-2 border-violet-600 bg-white p-2 text-sm text-slate-900" />
+    );
+  }
+  return createElement(as, { className: `${className} cursor-pointer`, onClick: () => { setVal(text); setEditing(true); } }, text);
+}
+
+// mark / edited / onEdit are for the manager's preview only: clauses worded from his free text (violet),
+// texts he edited by hand (amber), and click-to-edit.
+export function ContractText({ c, mark = [], onEdit }) {
   const isMarked = t => mark.some(m => t.endsWith(m));
+  const tone = (k, t) => ((c.edited || []).includes(k) && onEdit ? 'bg-amber-100 rounded-lg px-2 py-1' : isMarked(t) ? 'bg-violet-100 rounded-lg px-2 py-1' : '');
   return (
     <div className="text-slate-900 leading-relaxed flex flex-col gap-2">
-      <div className="text-center text-lg font-black">{c.title}</div>
-      {c.parties.map((t, i) => <p key={`p${i}`} className="text-sm">{t}</p>)}
-      {c.recitals.map((t, i) => <p key={`r${i}`} className={`text-sm ${i === c.recitals.length - 1 ? 'font-bold' : ''}`}>{t}</p>)}
-      {[...c.sections, ...c.appendices].map(sec => (
-        <div key={sec.heading} className="flex flex-col gap-1.5 pt-2">
-          <h3 className="font-black text-slate-900">{sec.heading}</h3>
-          {sec.paragraphs.map((t, i) => <p key={i} className={`text-sm text-slate-800 whitespace-pre-line ${isMarked(t) ? 'bg-violet-100 rounded-lg px-2 py-1' : ''}`}>{t}</p>)}
+      <EditText as="div" className={`text-center text-lg font-black ${tone('title', c.title)}`} text={c.title} k="title" onEdit={onEdit} />
+      {c.parties.map((t, i) => <EditText key={`p${i}`} className={`text-sm ${tone(`party|${i}`, t)}`} text={t} k={`party|${i}`} onEdit={onEdit} />)}
+      {c.recitals.map((t, i) => <EditText key={`r${i}`} className={`text-sm ${i === c.recitals.length - 1 ? 'font-bold' : ''} ${tone(`recital|${i}`, t)}`} text={t} k={`recital|${i}`} onEdit={onEdit} />)}
+      {[...c.sections, ...c.appendices].map((sec, si) => (
+        <div key={sec.key || si} className="flex flex-col gap-1.5 pt-2">
+          <EditText as="h3" className={`font-black text-slate-900 ${tone(`h|${sec.key}`, sec.heading)}`} text={sec.heading} k={sec.key && `h|${sec.key}`} onEdit={onEdit} />
+          {sec.paragraphs.map((t, i) => (
+            <EditText key={sec.keys?.[i] || i} className={`text-sm text-slate-800 whitespace-pre-line ${tone(sec.keys?.[i], t)}`} text={t} k={sec.keys?.[i]} onEdit={onEdit} />
+          ))}
         </div>
       ))}
     </div>

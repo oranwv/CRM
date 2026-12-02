@@ -2087,6 +2087,28 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 181 — עובדים: every text of the contract is editable; the event-halls extension order is out of the wording ✅ Built 2026-12-02 (1.70.0) — routes run on pg-mem, client builds, eslint clean; not seen in a browser
+Oran: "תוריד את עניין ההרחבות של אולם אירועים בחוזה", and "אני רוצה שיהיה ניתן לערוך כל טקסט בחוזה כמו
+שאפשר לעשות בחוזה שאנחנו שולחים ללידים".
+- **Wording** (`employmentContract.js`): no clause cites צו ההרחבה בענף אולמות וגני אירועים any more.
+  2.2 names only the general extension orders; 6.5 holidays = weekly-rest rules (s.17); 8.1 travel order
+  only (no double travel / ride home); 11.1 annual leave by the law only; 11.2 sick pay 1.5 days a month;
+  11.3 holiday pay and convalescence by the general orders (5 / 6 / 7 days); 11.4 mourning days only
+  (framework agreement); 12.3 without work clothes. **Removing the citation does not decide whether the
+  order applies to the business** — that is still the first question for the labour lawyer; if it does
+  apply, its terms bind regardless of the contract (2.2 keeps "whatever favours the employee applies").
+  The amounts in 11.3 / 11.4 were written from memory and are on the lawyer list.
+- **Editing** — `withEdits(contract, edits)`: every text has a key ('title', 'party|0', 'recital|2',
+  'h|s6', 's6|6.5', 's7|#1', 'apB|2.1'); `employees.contract_edits` (JSONB) holds `{ text, base, by, at }`
+  per key. `PUT /:id/contract-text {key, text}` — '' removes a clause, null restores; refused once
+  signed. The contract object gains `keys` per section and `edited`, `stale` (automatic wording changed
+  after the manual edit — e.g. the wage was changed), `removed`. The employee's copy carries none of them.
+- **Screen**: click any text → text box, saved on leaving it (as `EditableCell` in the customer
+  contract); amber = edited by hand, violet = worded from free text; red warning for stale edits with
+  "החזר לנוסח האוטומטי"; list of removed clauses with "החזר"; "ביטול כל העריכות שלי".
+- Not built: adding a brand-new clause by hand (use the free text boxes) and the AI contract assistant
+  chat on the employment contract.
+
 ### Phase 180 — עובדים: free text per topic, worded into contract clauses by the AI (commission tiers) ✅ Built 2026-12-02 (1.69.0) — routes run on pg-mem with the model mocked, client builds, eslint clean; the real model was not called, not seen in a browser
 Oran: "לגבי העמלות אני רוצה להכניס מדרגות לאשת מכירות - אני רוצה באופן כללי שיהיה ניתן להכניס טקסט חופשי
 בכל חלון", and "שמשם AI ייקח את זה ויעשה את זה בחוזה".

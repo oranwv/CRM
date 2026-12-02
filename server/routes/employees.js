@@ -19,7 +19,7 @@
 const router = require('express').Router();
 const pool   = require('../db/pool');
 const { biz } = require('../services/businessProfile');
-const { buildContract } = require('../services/employmentContract');
+const { buildContract, withEdits } = require('../services/employmentContract');
 
 const SCHEMA_SQL = `
   CREATE TABLE IF NOT EXISTS employees (
@@ -84,6 +84,8 @@ const SCHEMA_SQL = `
   -- Phase 180: the manager's free text per topic, and the clauses the AI worded from it
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS extra JSONB;
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS extra_clauses JSONB;
+  -- Phase 181: the manager's manual edits of the contract text, per key
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS contract_edits JSONB;
   ALTER TABLE employees ALTER COLUMN phone DROP NOT NULL;
   ALTER TABLE employees ALTER COLUMN role_title DROP NOT NULL;
   ALTER TABLE employees ALTER COLUMN start_date DROP NOT NULL;
@@ -258,9 +260,9 @@ async function contractFor(e) {
     companyId = (st?.value || '').trim();
   } catch { /* no settings row yet */ }
   const b = biz(), p = e.personal || {};
-  return buildContract(
+  return withEdits(buildContract(
     { ...present(e), extra_clauses: e.extra_clauses, id_number: p.id_number, address: [p.street, p.city].filter(Boolean).join(', ') },
-    { name: b.name, address: b.venueAddress || b.address, city: b.city, companyId });
+    { name: b.name, address: b.venueAddress || b.address, city: b.city, companyId }), e.contract_edits);
 }
 
 // A stored row put through the full checks of the form → the first thing missing, or null.
@@ -288,7 +290,7 @@ function present(e) {
     onboarding_token: undefined,
     // Phase 174: the employee's answers hold his id number and bank account — the list never
     // carries them; the manager opens them one employee at a time (GET /:id/file).
-    extra_clauses: undefined,
+    extra_clauses: undefined, contract_edits: undefined,
     personal: undefined, form101: undefined, pension: undefined, consents: undefined, contract_snapshot: undefined, files: undefined,
     steps_done: done,
     steps_total: STEPS.length,
@@ -467,6 +469,27 @@ router.post('/:id/approve', async (req, res) => {
     if (!e) return res.status(409).json({ error: 'אפשר לאשר רק אחרי שהעובד סיים את כל השלבים' });
     res.json(present(e));
   } catch (err) { console.error('[Employees] approve:', err.message); res.status(500).json({ error: 'האישור נכשל' }); }
+});
+
+// Phase 181 — edit one text of the contract ("לחץ על כל טקסט לעריכה"). text: the new wording, '' to
+// remove the clause, null to go back to the automatic wording. Not after the employee signed.
+router.put('/:id/contract-text', async (req, res) => {
+  const key = typeof req.body?.key === 'string' ? req.body.key.slice(0, 60) : '';
+  const text = req.body?.text === null ? null : typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, 4000) : undefined;
+  if (!key || text === undefined) return res.status(400).json({ error: 'העריכה לא תקינה' });
+  try {
+    const { rows: [e] } = await pool.query(`SELECT * FROM employees WHERE id = $1 AND status <> 'cancelled'`, [req.params.id]);
+    if (!e) return res.status(404).json({ error: 'העובד לא נמצא' });
+    if (e.steps?.contract?.done) return res.status(409).json({ error: 'החוזה כבר נחתם, אי אפשר לערוך אותו' });
+    const auto = (await contractFor({ ...e, contract_edits: null })).base; // the automatic wording, by key
+    if (!(key in auto)) return res.status(400).json({ error: 'הטקסט הזה כבר לא קיים בחוזה' });
+    if (text === '' && !/\|/.test(key.replace(/^h\|/, ''))) return res.status(400).json({ error: 'אי אפשר למחוק את הכותרת' });
+    const edits = { ...(e.contract_edits || {}) };
+    if (text === null || text === auto[key]) delete edits[key];
+    else edits[key] = { text, base: auto[key], by: req.user.id, at: new Date().toISOString() };
+    const { rows: [row] } = await pool.query(`UPDATE employees SET contract_edits = $2::jsonb, updated_at = NOW() WHERE id = $1 RETURNING *`, [e.id, JSON.stringify(edits)]);
+    res.json(await contractFor(row));
+  } catch (err) { console.error('[Employees] contract-text:', err.message); res.status(500).json({ error: 'השמירה נכשלה' }); }
 });
 
 // An onboarding opened by mistake. Only before anything was sent to the employee.

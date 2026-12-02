@@ -6,6 +6,11 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-02 — Phase 181 (1.70.0, branch `employees-ready`): contract text editable; event-halls order removed from the wording
+
+- Click any text of the employment contract to edit / remove / restore it (per-employee overrides, stale warning when the terms change later). The event-halls extension order is no longer cited; clauses fall back to the laws and general orders. Whether the order applies to Sharviya is still open for the lawyer.
+- 1.69.0 is on GitHub; 1.70.0 waits for Oran's push.
+
 ## 2026-12-02 — Phase 180 (1.69.0, branch `employees-ready`): free text → AI clauses in the employment contract
 
 - Free-text box per topic in the onboarding form (pay, hours, commission incl. tiers, general); on save the AI words it into clauses, marked in the manager's contract preview with the AI's open questions. Model mocked in tests — first real run is on production.
