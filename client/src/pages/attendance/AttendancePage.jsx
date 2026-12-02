@@ -188,6 +188,8 @@ function Setup({ onChanged }) {
   const [settings, setSettings] = useState(null);
   const [editEmp, setEditEmp] = useState(null);
   const nfcUrl = `${window.location.origin}/nfc`;
+  const [addr, setAddr] = useState('');
+  const [addrResults, setAddrResults] = useState([]);
   const [msg, setMsg] = useState('');
   const load = () => {
     api.get('/attendance/employees').then(r => setEmps(r.data)).catch(() => {});
@@ -202,12 +204,31 @@ function Setup({ onChanged }) {
   async function copy(url) {
     try { await navigator.clipboard.writeText(url); setMsg('הקישור הועתק'); } catch { setMsg(url); }
   }
+  async function saveVenue(lat, lng, okMsg) {
+    try {
+      const { data } = await api.put('/attendance/settings', { lat, lng });
+      setSettings(data); setAddrResults([]); setMsg(okMsg);
+    } catch (err) { setMsg(err.response?.data?.error || 'שמירת המיקום נכשלה'); }
+  }
   async function useMyLocation() {
     setMsg('מאתר מיקום…');
     const pos = await getPosition(12000);
     if (!pos) return setMsg('לא התקבל מיקום מהטלפון. יש לאשר שיתוף מיקום ולנסות שוב.');
-    const { data } = await api.put('/attendance/settings', { lat: pos.lat, lng: pos.lng });
-    setSettings(data); setMsg(`המיקום נשמר (דיוק ${Math.round(pos.accuracy)} מ׳)`);
+    saveVenue(pos.lat, pos.lng, `המיקום נשמר (דיוק ${Math.round(pos.accuracy)} מ׳)`);
+  }
+  async function searchAddr() {
+    if (addr.trim().length < 3) return;
+    setMsg('מחפש כתובת…'); setAddrResults([]);
+    try {
+      const { data } = await api.get(`/attendance/geocode?q=${encodeURIComponent(addr.trim())}`);
+      setAddrResults(data); setMsg(data.length ? 'בוחרים את התוצאה הנכונה:' : 'לא נמצאה כתובת כזו. אפשר לנסות ניסוח אחר, או "אני עכשיו בעסק".');
+    } catch (err) { setMsg(err.response?.data?.error || 'החיפוש נכשל'); }
+  }
+  async function toggleRequire(on) {
+    try {
+      const { data } = await api.put('/attendance/settings', { require_location: on });
+      setSettings(data); setMsg(on ? 'החתמה לפי מיקום הופעלה' : 'החתמה לפי מיקום כובתה');
+    } catch (err) { setMsg(err.response?.data?.error || 'השמירה נכשלה'); }
   }
   async function saveNumbers() {
     const { data } = await api.put('/attendance/settings', { radius_m: settings.radius_m, open_shift_h: settings.open_shift_h });
@@ -243,13 +264,42 @@ function Setup({ onChanged }) {
 
       {settings && (
         <section className="flex flex-col gap-2">
-          <h3 className="font-black text-slate-900">מיקום העסק</h3>
-          <div className="bg-white rounded-2xl p-3.5 flex flex-col gap-2.5">
-            {settings.lat === null
-              ? <p className="text-amber-900 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2 font-semibold text-sm">עוד לא הוגדר מיקום – עד שיוגדר אי אפשר להחתים כניסה או יציאה.</p>
-              : <p className="text-sm text-slate-700" dir="ltr">{settings.lat.toFixed(5)}, {settings.lng.toFixed(5)}</p>}
-            <button onClick={useMyLocation} className={btnNo}>אני עכשיו בעסק – שמירת המיקום הזה</button>
-            <div className="grid grid-cols-2 gap-2">
+          <h3 className="font-black text-slate-900">מיקום</h3>
+          {/* Phase 170 — Oran: "במסך ניהול אני אבחר אם זה עובד עם המיקום או לא" */}
+          <div className="bg-white rounded-2xl p-3.5 flex flex-col gap-3">
+            <label className="flex items-center justify-between gap-3 min-h-11">
+              <span className="flex flex-col">
+                <span className="font-black text-slate-900">החתמה רק במיקום העסק</span>
+                <span className="text-sm text-slate-600">{settings.require_location ? 'פועל – מי שלא נמצא בעסק לא מוחתם' : 'כבוי – אפשר להחתים מכל מקום'}</span>
+              </span>
+              <input type="checkbox" role="switch" aria-label="החתמה רק במיקום העסק" className="w-6 h-6 accent-violet-600 shrink-0"
+                checked={!!settings.require_location} onChange={e => toggleRequire(e.target.checked)} />
+            </label>
+
+            <div className="border-t border-slate-200 pt-3 flex flex-col gap-2">
+              <span className="font-bold text-slate-900">מיקום העסק</span>
+              {settings.lat === null
+                ? <p className="text-amber-900 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2 font-semibold text-sm">עוד לא הוגדר מיקום. מגדירים אותו כאן, ואז אפשר להפעיל את המתג למעלה.</p>
+                : (
+                  <p className="text-sm text-slate-700">
+                    מיקום שמור: <span dir="ltr">{settings.lat.toFixed(5)}, {settings.lng.toFixed(5)}</span>{' · '}
+                    <a className="font-bold text-violet-700 underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${settings.lat},${settings.lng}`}>בדיקה במפה</a>
+                  </p>
+                )}
+              <div className="flex gap-2">
+                <input className={inputCls} placeholder="כתובת העסק, למשל: פנחס בן יאיר 3 תל אביב" value={addr} onChange={e => setAddr(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter') searchAddr(); }} />
+                <button onClick={searchAddr} className="min-h-11 px-4 rounded-xl bg-violet-600 text-white font-black shrink-0">חיפוש</button>
+              </div>
+              {addrResults.map((r, i) => (
+                <button key={i} onClick={() => saveVenue(r.lat, r.lng, 'המיקום נשמר. כדאי ללחוץ "בדיקה במפה" ולוודא שזה המקום.')} className="text-right text-sm bg-violet-50 rounded-xl px-3 py-2.5 text-slate-800">
+                  <span className="font-bold text-violet-800">בחירה: </span>{r.label}
+                </button>
+              ))}
+              <button onClick={useMyLocation} className={btnNo}>אני עכשיו בעסק – שמירת המיקום</button>
+            </div>
+
+            <div className="border-t border-slate-200 pt-3 grid grid-cols-2 gap-2">
               <label className="text-sm font-bold text-slate-700">רדיוס (מטרים)<input type="number" className={inputCls} value={settings.radius_m} onChange={e => setSettings({ ...settings, radius_m: e.target.value })} /></label>
               <label className="text-sm font-bold text-slate-700">"חסרה יציאה" אחרי (שעות)<input type="number" className={inputCls} value={settings.open_shift_h} onChange={e => setSettings({ ...settings, open_shift_h: e.target.value })} /></label>
             </div>

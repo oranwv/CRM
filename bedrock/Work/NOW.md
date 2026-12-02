@@ -6,6 +6,10 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-02 — Phase 170 (1.63.0): location is the manager's choice (pushed, deploying)
+
+- Switch "החתמה רק במיקום העסק" in נוכחות → הגדרות, off by default; venue set by address search or "אני עכשיו בעסק". Replaces Phase 168's mandatory location. The address search (Nominatim) was NOT testable from the sandbox — first real use is Oran's.
+
 ## 2026-12-02 — Phase 169 (1.62.0): general assistant acts on leads and cards
 
 - `assistantActions.js` (nine propose_* tools → `kind: 'api'` cards → the CRM's own API with the user's token, allowlisted paths); `ApiActionCard` in `AIChat.jsx`; open offer / contract window from the chat.

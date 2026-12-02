@@ -9,8 +9,8 @@ import { fmtTime, deviceId, getPosition, FLAG_LABEL } from '../../utils/attendan
 // background tabs on its own) can never punch a second time.
 // Phase 168 — new look chosen by Oran from two mock-ups ("הכהה טוב יותר"): dark brand background,
 // the proevent logo, the logo's gradient on the status circle, Rubik for Hebrew and Manrope (the
-// logo's typeface) for the time. A punch now needs a position inside the venue radius; a manager
-// who taps before the venue was saved can save it from this screen.
+// logo's typeface) for the time.
+// Phase 170 — location is checked only when a manager turned it on (נוכחות → הגדרות).
 const UNDO_SECONDS = 10;
 const C = { bg: '#120c2b', panel: '#1e1640', halo: '#241a52', line: '#5d5294', soft: '#d2cefd', btn: '#2a1f5c' };
 const GRADIENT = 'linear-gradient(135deg, #7c5cff, #d946ef)';
@@ -68,6 +68,7 @@ export default function ClockPage() {
   const [error, setError] = useState(null);
   const [undoLeft, setUndoLeft] = useState(0);
   const [savingVenue, setSavingVenue] = useState(false);
+  const [locating, setLocating] = useState(false);
 
   // The two typefaces are loaded for this screen only.
   useEffect(() => {
@@ -78,15 +79,26 @@ export default function ClockPage() {
   }, []);
 
   async function punch() {
-    setState('working'); setError(null);
-    const pos = await getPosition();
-    try {
-      const { data } = await api.post('/attendance/punch', { token: tokenRef.current, device: deviceId(), ...(pos || {}) });
-      setResult(data); setState('done');
-      setUndoLeft(data.repeated ? 0 : UNDO_SECONDS);
-    } catch (err) {
-      setError(err.response?.data || { error: 'ההחתמה נכשלה. בדוק את החיבור לאינטרנט ונסה שוב.' });
-      setState('error');
+    setState('working'); setError(null); setLocating(false);
+    // Phase 170: the phone is asked for its position only when the server says the business works
+    // with location (`need_location`) — with the switch off, nobody gets a location prompt.
+    let pos = null, tried = false;
+    for (;;) {
+      try {
+        const { data } = await api.post('/attendance/punch', { token: tokenRef.current, device: deviceId(), ...(pos || {}), pos_tried: tried });
+        setResult(data); setState('done');
+        setUndoLeft(data.repeated ? 0 : UNDO_SECONDS);
+        return;
+      } catch (err) {
+        if (err.response?.data?.code === 'need_location' && !tried) {
+          tried = true; setLocating(true);
+          pos = await getPosition();
+          continue;
+        }
+        setError(err.response?.data || { error: 'ההחתמה נכשלה. בדוק את החיבור לאינטרנט ונסה שוב.' });
+        setState('error');
+        return;
+      }
     }
   }
 
@@ -145,7 +157,7 @@ export default function ClockPage() {
           <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center">
             <div className="rounded-full animate-spin" style={{ width: 72, height: 72, border: `5px solid ${C.halo}`, borderTopColor: '#d946ef' }} />
             <p style={{ fontSize: 24, fontWeight: 800 }}>מחתים…</p>
-            <p style={{ fontSize: 15, color: C.soft }}>אם הטלפון שואל על מיקום – לאשר.</p>
+            {locating && <p style={{ fontSize: 15, color: C.soft }}>בודק מיקום. אם הטלפון שואל – לאשר.</p>}
           </div>
         )}
 

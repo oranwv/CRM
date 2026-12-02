@@ -2087,6 +2087,28 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 170 — נוכחות: the manager chooses whether punches depend on location ✅ Built 2026-12-02 (1.63.0)
+Oran, minutes after Phase 168: "אני לא רוצה שזה יהיה מחוייב במסך. אני רוצה שבמסך ניהול תהיה לי אפשרות
+להכנסת מיקום — אני רוצה שבמסך ניהול אני אבחר אם זה עובד עם המיקום או לא."
+- New setting `att_require_location` ('1' / '0', **off by default**) — switch "החתמה רק במיקום העסק"
+  in נוכחות → הגדרות → מיקום. This replaces Phase 168's always-mandatory location.
+  - Off: punches are accepted from anywhere; the page does not ask the phone for a position and
+    none is stored.
+  - On: as Phase 168 — a position inside the venue radius is required (`no_location`, `too_far`,
+    `venue_not_set` refusals; a manager can still save the venue from the clock screen).
+  - The switch cannot be turned on before a venue position is saved (400 from `PUT /settings`).
+- Two-step punch so nobody is prompted for location while the switch is off: the page posts
+  without a position; the server answers `need_location` (400) only when the switch is on; the page
+  then asks the phone and posts again with `pos_tried: true`.
+- Entering the venue in the management screen: address search (`GET /attendance/geocode?q=`,
+  managers only — OpenStreetMap Nominatim, Israel, 5 results; typed "lat, lng" is accepted as is),
+  pick a result to save; or "אני עכשיו בעסק". The saved position shows a "בדיקה במפה" link
+  (Google Maps) so the manager can confirm the pin.
+- Verified: server syntax, client build, and the settings + clock flow in headless Chromium with
+  simulated server answers (refused toggle without a venue, address pick, toggle on, two-step
+  punch). NOT verified: the Nominatim search itself (not reachable from the build sandbox), the
+  server against a database, and a real phone.
+
 ### Phase 168 — נוכחות: clock screen redesign + punch only at the venue ✅ Built 2026-12-02 (1.61.0)
 Oran: "אני רוצה לשפר את הנראות של הכניסה יציאה… בהשראת הצבעים והלוגו שלנו… גם הפונטים משהו יפה יותר".
 Shown two mock-ups (dark / light, entry and exit each); he chose: "הכהה טוב יותר תעשה אותו. ותכניס גם

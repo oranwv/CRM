@@ -5,8 +5,8 @@
 // shift → clock-out (Oran: "ההחתמה מיד בהצמדה"). Because the URL can be saved and opened from
 // anywhere, a punch carries the phone's GPS position and a per-browser device id:
 //   - outside the venue radius            → refused
-//   - no position (permission refused…)   → refused (Phase 168; before: saved and flagged)
-//   - no venue position saved yet         → refused (Phase 168; before: accepted from anywhere)
+// Location is checked only when a manager turned on "החתמה רק במיקום העסק" (Phase 170):
+//   - no position from the phone / outside the radius / no venue saved → refused
 //   - a phone the user never punched from → saved, flagged 'new_device', waits for a manager
 // Vacation and sick days are entered by the employee and BOTH need a manager's approval (his
 // decision, 2026-11-14). Any admin / manager user approves.
@@ -128,6 +128,7 @@ async function getSettings() {
     lat: num(s.att_venue_lat), lng: num(s.att_venue_lng),
     radius_m: num(s.att_radius_m) || 150,
     open_shift_h: num(s.att_open_shift_h) || 14,
+    require_location: s.att_require_location === '1', // Phase 170: off unless a manager turns it on
   };
 }
 
@@ -239,22 +240,27 @@ router.post('/punch', async (req, res) => {
       return res.json({ action: s.clock_out_at ? 'out' : 'in', repeated: true, shift: s, tag: tag.label, name: nameOf(me) });
     }
 
-    // Location — Phase 168 (Oran: "כניסה ויציאה רק כשנמצאים במיקום"): a punch is accepted only with a
-    // position inside the venue radius. No venue saved yet, or the phone gave no position → refused
-    // (before this, both cases were accepted). A manager can save the venue from the refusal screen.
-    let flag = null;
-    if (settings.lat === null || settings.lng === null) {
-      return res.status(400).json({ error: 'מיקום העסק עוד לא הוגדר, ולכן אי אפשר להחתים.', code: 'venue_not_set', can_set: isManager(req.user) });
-    }
-    if (lat === null || lng === null) {
-      return res.status(400).json({ error: 'לא התקבל מיקום מהטלפון. ההחתמה אפשרית רק עם מיקום: מאשרים לדפדפן שיתוף מיקום, מפעילים GPS ומנסים שוב.', code: 'no_location' });
-    }
-    {
+    // Location — Phase 170 (Oran: "במסך ניהול אני אבחר אם זה עובד עם המיקום או לא"): the manager's
+    // switch "החתמה רק במיקום העסק" (setting att_require_location, off by default) decides.
+    //   off → the punch is accepted from anywhere and no position is asked for or stored.
+    //   on  → a position inside the venue radius is required. The page first posts without one and
+    //         gets `need_location`; only then does it ask the phone, so nobody is prompted for
+    //         location while the switch is off.
+    let flag = null, locationChecked = false;
+    if (settings.require_location) {
+      if (settings.lat === null || settings.lng === null) {
+        return res.status(400).json({ error: 'מיקום העסק עוד לא הוגדר, ולכן אי אפשר להחתים.', code: 'venue_not_set', can_set: isManager(req.user) });
+      }
+      if (lat === null || lng === null) {
+        if (!req.body?.pos_tried) return res.status(400).json({ error: 'נדרש מיקום', code: 'need_location' });
+        return res.status(400).json({ error: 'לא התקבל מיקום מהטלפון. ההחתמה אפשרית רק עם מיקום: מאשרים לדפדפן שיתוף מיקום, מפעילים GPS ומנסים שוב.', code: 'no_location' });
+      }
       const d = distanceM(lat, lng, settings.lat, settings.lng);
       const slack = Math.min(accuracy || 0, 200); // a poor GPS fix must not lock out someone who is there
       if (d - slack > settings.radius_m) {
         return res.status(400).json({ error: `ההחתמה אפשרית רק במקום העבודה (המיקום שלך רחוק כ-${Math.round(d)} מ׳).`, code: 'too_far', distance_m: Math.round(d) });
       }
+      locationChecked = true;
     }
     // Device: the first phone is registered; another one waits for a manager.
     const dev = String(device || '').slice(0, 80) || null;
@@ -292,7 +298,7 @@ router.post('/punch', async (req, res) => {
     if (flag) {
       notifyManagers(`🕒 נוכחות: ${nameOf(me)} — ${action === 'in' ? 'כניסה' : 'יציאה'} ${hhmm(new Date())} ${flag === 'no_location' ? 'בלי מיקום' : 'ממכשיר חדש'}, ממתין לאישור.`);
     }
-    res.json({ action, shift, tag: tag.label, name: nameOf(me), flag, location_checked: settings.lat !== null && !flag });
+    res.json({ action, shift, tag: tag.label, name: nameOf(me), flag, location_checked: locationChecked });
   } catch (err) {
     console.error('[Attendance] punch:', err.message);
     res.status(500).json({ error: err.message });
@@ -670,8 +676,37 @@ router.put('/settings', managerOnly, async (req, res) => {
     }
     if (num(b.radius_m) >= 30) await set('att_radius_m', Math.round(num(b.radius_m)));
     if (num(b.open_shift_h) >= 1) await set('att_open_shift_h', num(b.open_shift_h));
+    // Phase 170: the location switch. It cannot be turned on before a venue position exists —
+    // otherwise nobody could punch.
+    if (typeof b.require_location === 'boolean') {
+      if (b.require_location) {
+        const cur = await getSettings();
+        if (cur.lat === null || cur.lng === null) return res.status(400).json({ error: 'קודם מגדירים את מיקום העסק, ורק אז אפשר להפעיל החתמה לפי מיקום.' });
+      }
+      await set('att_require_location', b.require_location ? '1' : '0');
+    }
     res.json(await getSettings());
   } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// GET /geocode?q=<address> — Phase 170: find the venue by typing its address (managers). Uses
+// OpenStreetMap's free search; the manager picks a result and checks it on the map before saving.
+router.get('/geocode', managerOnly, async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim().slice(0, 200);
+    if (q.length < 3) return res.json([]);
+    // "32.0553, 34.7570" typed or pasted → use it as is
+    const m = q.match(/^(-?\d{1,2}\.\d+)\s*[, ]\s*(-?\d{1,3}\.\d+)$/);
+    if (m) return res.json([{ label: `קואורדינטות ${m[1]}, ${m[2]}`, lat: Number(m[1]), lng: Number(m[2]) }]);
+    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=il&accept-language=he&q=${encodeURIComponent(q)}`;
+    const r = await fetch(url, { headers: { 'User-Agent': 'ProEvent-CRM/1.0 (attendance venue lookup)' }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return res.status(502).json({ error: 'חיפוש הכתובת לא זמין כרגע. אפשר להשתמש ב"אני עכשיו בעסק".' });
+    const rows = await r.json();
+    res.json((Array.isArray(rows) ? rows : []).map(x => ({ label: x.display_name, lat: Number(x.lat), lng: Number(x.lon) })).filter(x => !isNaN(x.lat) && !isNaN(x.lng)));
+  } catch (err) {
+    console.error('[Attendance] geocode:', err.message);
+    res.status(502).json({ error: 'חיפוש הכתובת לא זמין כרגע. אפשר להשתמש ב"אני עכשיו בעסק".' });
+  }
 });
 
 // ---- background check: shifts left open ------------------------------------------------------
