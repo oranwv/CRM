@@ -298,7 +298,9 @@ function PensionStep({ d, onDone }) {
 }
 
 // ---- 4 ------------------------------------------------------------------------------------------
-export function ContractText({ c }) {
+// mark (manager's preview only) = the clauses that were worded from his free text, shown highlighted
+export function ContractText({ c, mark = [] }) {
+  const isMarked = t => mark.some(m => t.endsWith(m));
   return (
     <div className="text-slate-900 leading-relaxed flex flex-col gap-2">
       <div className="text-center text-lg font-black">{c.title}</div>
@@ -307,7 +309,7 @@ export function ContractText({ c }) {
       {[...c.sections, ...c.appendices].map(sec => (
         <div key={sec.heading} className="flex flex-col gap-1.5 pt-2">
           <h3 className="font-black text-slate-900">{sec.heading}</h3>
-          {sec.paragraphs.map((t, i) => <p key={i} className="text-sm text-slate-800">{t}</p>)}
+          {sec.paragraphs.map((t, i) => <p key={i} className={`text-sm text-slate-800 whitespace-pre-line ${isMarked(t) ? 'bg-violet-100 rounded-lg px-2 py-1' : ''}`}>{t}</p>)}
         </div>
       ))}
     </div>

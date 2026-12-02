@@ -81,6 +81,9 @@ const SCHEMA_SQL = `
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS files JSONB NOT NULL DEFAULT '{}'::jsonb;
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS opened_at TIMESTAMPTZ;
   -- Phase 178: "שמור טיוטה" — a file can be saved with only a name; the rest is filled in later
+  -- Phase 180: the manager's free text per topic, and the clauses the AI worded from it
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS extra JSONB;
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS extra_clauses JSONB;
   ALTER TABLE employees ALTER COLUMN phone DROP NOT NULL;
   ALTER TABLE employees ALTER COLUMN role_title DROP NOT NULL;
   ALTER TABLE employees ALTER COLUMN start_date DROP NOT NULL;
@@ -107,7 +110,7 @@ router.use((req, res, next) => {
 });
 
 const clean = v => (typeof v === 'string' ? v.trim() : '');
-const TERM_COLS = ['full_name', 'phone', 'role_title', 'start_date', 'pay_type', 'wage', 'scope', 'over_18', 'notes', 'job_description', 'supervisor', 'rest_day', 'work_days', 'work_hours', 'global_amount', 'global_hours', 'commission_rate', 'trial_months', 'non_compete', 'global_hours_150', 'user_id'];
+const TERM_COLS = ['full_name', 'phone', 'role_title', 'start_date', 'pay_type', 'wage', 'scope', 'over_18', 'notes', 'job_description', 'supervisor', 'rest_day', 'work_days', 'work_hours', 'global_amount', 'global_hours', 'commission_rate', 'trial_months', 'non_compete', 'global_hours_150', 'user_id', 'extra'];
 
 // Global pay arithmetic. hours = overtime hours a month the component covers, h150 of them at 150%.
 // overtimeFactor = what those hours are worth as a fraction of the base salary (hour value = base / 182).
@@ -142,6 +145,10 @@ function readTerms(body, { draft = false } = {}) {
   // Phase 179: the employee is picked from the system's users when the onboarding is opened (Oran:
   // "אחרת איך זה ידע למי להציג את זה?"). The route checks that the user exists and is free (checkUser).
   const user_id = Number.isInteger(Number(body.user_id)) && Number(body.user_id) > 0 ? Number(body.user_id) : null;
+  // Phase 180: free text per topic (the AI words it into contract clauses on save). Stored as JSON text.
+  const ex = {};
+  for (const k of ['hours', 'pay', 'commission', 'general']) { const t = clean(body.extra?.[k]).slice(0, 1500); if (t) ex[k] = t; }
+  const extra = Object.keys(ex).length ? JSON.stringify(ex) : null;
   if (full_name.length < 2)  return { error: 'חסר שם מלא' };
   // Phase 178 — "שמור טיוטה": keep whatever was typed, check nothing but the name. A value that
   // cannot be stored as typed (not a date, not a number) is left empty. The full checks below run
@@ -162,7 +169,7 @@ function readTerms(body, { draft = false } = {}) {
       job_description: t('job_description', 600), supervisor: t('supervisor', 120), rest_day: t('rest_day', 20),
       work_days: t('work_days', 80), work_hours: t('work_hours', 80), global_amount: amount, global_hours: hours,
       commission_rate: num(body.commission_rate, 50), trial_months: Number.isInteger(trial) && trial >= 0 && trial <= 6 ? trial : 3,
-      non_compete: body.non_compete === true || body.non_compete === 'true', global_hours_150: hours ? hoursAt150(hours) : null, user_id } };
+      non_compete: body.non_compete === true || body.non_compete === 'true', global_hours_150: hours ? hoursAt150(hours) : null, user_id, extra } };
   }
   if (!user_id) return { error: 'צריך לבחור את העובד מרשימת המשתמשים במערכת' };
   if (!phone) return { error: 'חסר מספר טלפון' };
@@ -220,7 +227,26 @@ function readTerms(body, { draft = false } = {}) {
   }
 
   return { row: { full_name, phone, role_title, start_date, pay_type, wage: base, scope: pay_type === 'global' ? 'fixed' : scope, over_18, notes,
-    job_description, supervisor, rest_day, work_days, work_hours, global_amount, global_hours, commission_rate, trial_months, non_compete, global_hours_150, user_id } };
+    job_description, supervisor, rest_day, work_days, work_hours, global_amount, global_hours, commission_rate, trial_months, non_compete, global_hours_150, user_id, extra } };
+}
+
+// Phase 180 — after a save: have the AI word the manager's free text into clauses, once per change
+// of the text (a draft save does not call it; a failed attempt is retried on the next save).
+const { draftClauses } = require('../services/employmentClausesAI');
+async function wordExtra(e, isDraft) {
+  const same = e.extra_clauses && !e.extra_clauses.failed && JSON.stringify(e.extra_clauses.for || null) === JSON.stringify(e.extra || null);
+  if (isDraft || same) return e;
+  let drafted = null;
+  if (e.extra) {
+    const base = buildContract(present({ ...e, extra_clauses: null }), {});
+    const pick = h => base.sections.find(x => x.heading.startsWith(h))?.paragraphs || [];
+    drafted = await draftClauses(e.extra, {
+      employee: { role: e.role_title, pay_type: e.pay_type, commission_rate: e.commission_rate == null ? null : Number(e.commission_rate) },
+      existing: { hours: pick('6.'), pay: pick('7.'), commission: base.appendices.find(x => x.heading.startsWith('נספח ב'))?.paragraphs || [], general: pick('14.') },
+    });
+  }
+  const { rows: [row] } = await pool.query(`UPDATE employees SET extra_clauses = $2::jsonb WHERE id = $1 RETURNING *`, [e.id, drafted ? JSON.stringify(drafted) : null]);
+  return row;
 }
 
 // The contract for this employee as it stands now: his terms + the id number and address he filled
@@ -233,7 +259,7 @@ async function contractFor(e) {
   } catch { /* no settings row yet */ }
   const b = biz(), p = e.personal || {};
   return buildContract(
-    { ...present(e), id_number: p.id_number, address: [p.street, p.city].filter(Boolean).join(', ') },
+    { ...present(e), extra_clauses: e.extra_clauses, id_number: p.id_number, address: [p.street, p.city].filter(Boolean).join(', ') },
     { name: b.name, address: b.venueAddress || b.address, city: b.city, companyId });
 }
 
@@ -262,6 +288,7 @@ function present(e) {
     onboarding_token: undefined,
     // Phase 174: the employee's answers hold his id number and bank account — the list never
     // carries them; the manager opens them one employee at a time (GET /:id/file).
+    extra_clauses: undefined,
     personal: undefined, form101: undefined, pension: undefined, consents: undefined, contract_snapshot: undefined, files: undefined,
     steps_done: done,
     steps_total: STEPS.length,
@@ -325,10 +352,10 @@ router.post('/', async (req, res) => {
     const userError = await checkUser(row.user_id, null);
     if (userError) return res.status(409).json({ error: userError });
     const { rows: [e] } = await pool.query(
-      `INSERT INTO employees (full_name, phone, role_title, start_date, pay_type, wage, scope, over_18, notes, job_description, supervisor, rest_day, work_days, work_hours, global_amount, global_hours, commission_rate, trial_months, non_compete, global_hours_150, user_id, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING *`,
+      `INSERT INTO employees (${TERM_COLS.join(', ')}, created_by)
+       VALUES (${TERM_COLS.map((_, i) => `$${i + 1}`).join(',')}, $${TERM_COLS.length + 1}) RETURNING *`,
       [...TERM_COLS.map(c => row[c]), req.user.id]);
-    res.status(201).json(present(e));
+    res.status(201).json(present(await wordExtra(e, req.body?.draft === true)));
   } catch (err) { console.error('[Employees] create:', err.message); res.status(500).json({ error: 'פתיחת הקליטה נכשלה' }); }
 });
 
@@ -352,7 +379,7 @@ router.put('/:id', async (req, res) => {
     const { rows: [e] } = await pool.query(
       `UPDATE employees SET ${TERM_COLS.map((c, i) => `${c}=$${i + 2}`).join(', ')}, updated_at=NOW() WHERE id=$1 RETURNING *`,
       [cur.id, ...TERM_COLS.map(c => row[c])]);
-    res.json(present(e));
+    res.json(present(await wordExtra(e, req.body?.draft === true)));
   } catch (err) { console.error('[Employees] update:', err.message); res.status(500).json({ error: 'השמירה נכשלה' }); }
 });
 

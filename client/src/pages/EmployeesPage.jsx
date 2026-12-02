@@ -77,7 +77,9 @@ function TermsModal({ employee, minWage, minMonthly, max125, onClose, onSaved })
     work_hours:      employee?.work_hours || '',
     global_amount:   employee?.global_amount != null ? String(employee.global_amount) : '',
     global_hours:    employee?.global_hours != null ? String(employee.global_hours) : '',
-    has_commission:  employee?.commission_rate != null,
+    has_commission:  employee?.commission_rate != null || !!employee?.extra?.commission,
+    // Phase 180 — free text per topic; the AI words it into contract clauses when the form is saved
+    extra: { hours: employee?.extra?.hours || '', pay: employee?.extra?.pay || '', commission: employee?.extra?.commission || '', general: employee?.extra?.general || '' },
     commission_rate: employee?.commission_rate != null ? String(employee.commission_rate) : '',
     trial_months:    employee?.trial_months != null ? String(employee.trial_months) : '3',
     non_compete:     !!employee?.non_compete,
@@ -95,6 +97,12 @@ function TermsModal({ employee, minWage, minMonthly, max125, onClose, onSaved })
       phone: u && (!p.phone.trim() || p.phone === prev?.phone) ? u.phone : p.phone }));
   }
 
+  const free = (k, label, placeholder) => (
+    <label className={labelCls}>{label}
+      <textarea className={`${inputCls} py-2`} rows={2} value={f.extra[k]} placeholder={placeholder}
+        onChange={e => setF(p => ({ ...p, extra: { ...p.extra, [k]: e.target.value } }))} />
+    </label>
+  );
   const isGlobal = f.pay_type === 'global';
   const split = isGlobal ? globalSplit(Number(f.gross_total), Number(f.global_hours), max125) : null;
   const splitLow = !!split && f.over_18 && split.base < minMonthly;
@@ -114,6 +122,7 @@ function TermsModal({ employee, minWage, minMonthly, max125, onClose, onSaved })
         global_hours:     isGlobal ? Number(f.global_hours) : null,
         commission_rate: f.has_commission && f.commission_rate !== '' ? Number(f.commission_rate) : null,
         trial_months: Number(f.trial_months),
+        extra: { ...f.extra, commission: f.has_commission ? f.extra.commission : '' },
       };
       const r = employee ? await api.put(`/employees/${employee.id}`, body) : await api.post('/employees', body);
       onSaved(r.data, draft);
@@ -191,6 +200,9 @@ function TermsModal({ employee, minWage, minMonthly, max125, onClose, onSaved })
           </>
         )}
 
+        {free('pay', 'שכר: טקסט חופשי לחוזה (לא חובה)', 'למשל: בונוס של 500 ₪ אחרי שלושה חודשים')}
+        <div className="text-sm text-slate-600">בכל תיבת "טקסט חופשי" כותבים בחופשיות, וה-AI מנסח מזה סעיפים בחוזה. בחוזה שתראה לפני השליחה הם מסומנים בסגול.</div>
+
         {f.pay_type !== 'global' && (
           <div className={labelCls}>היקף העבודה
             <Pills value={f.scope} onChange={v => set('scope', v)} options={[{ value: 'shifts', label: 'לפי משמרות' }, { value: 'fixed', label: 'משרה קבועה' }]} />
@@ -206,6 +218,7 @@ function TermsModal({ employee, minWage, minMonthly, max125, onClose, onSaved })
             </label>
           </div>
         )}
+        {free('hours', 'שעות ומשמרות: טקסט חופשי לחוזה (לא חובה)', 'למשל: לפחות שתי משמרות סוף שבוע בחודש')}
         <div className={labelCls}>העובד/ת מעל גיל 18?
           <Pills value={f.over_18} onChange={v => set('over_18', v)} options={[{ value: true, label: 'כן' }, { value: false, label: 'לא' }]} />
         </div>
@@ -242,9 +255,11 @@ function TermsModal({ employee, minWage, minMonthly, max125, onClose, onSaved })
         </div>
         {f.has_commission && (
           <>
-            <label className={labelCls}>שיעור העמלה (% מסכום העסקה שהתקבל, לפני מע״מ)
-              <input className={inputCls} value={f.commission_rate} onChange={e => set('commission_rate', e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" dir="ltr" required />
+            <label className={labelCls}>אחוז קבוע (% מסכום העסקה שהתקבל, לפני מע״מ). משאירים ריק אם יש מדרגות
+              <input className={inputCls} value={f.commission_rate} onChange={e => set('commission_rate', e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" dir="ltr" required={!f.extra.commission.trim()} />
             </label>
+            {free('commission', 'מדרגות ותנאי עמלה: טקסט חופשי לחוזה', 'למשל: עד 100,000 ₪ מכירות בחודש 2%, מ-100,000 עד 200,000 ₪ 3%, מעל 200,000 ₪ 4%. האחוז חל רק על החלק שבתוך כל מדרגה')}
+            <div className="text-sm text-slate-600">במדרגות כדאי לכתוב שני דברים: על איזו תקופה סופרים את המכירות (חודש, רבעון), והאם האחוז של מדרגה חל על כל המכירות או רק על החלק שבתוכה. אם זה לא כתוב, ה-AI ישאל ולא ינחש.</div>
             <div className="text-sm text-slate-600">עמלות הן חלק מהשכר: מפרישים עליהן פנסיה ופיצויים, והן נכללות בדמי חופשה ומחלה.</div>
             <label className="flex items-center gap-2.5 text-sm font-bold text-slate-700 min-h-11">
               <input type="checkbox" className="w-5 h-5 accent-violet-600" checked={f.non_compete} onChange={e => set('non_compete', e.target.checked)} />
@@ -253,14 +268,15 @@ function TermsModal({ employee, minWage, minMonthly, max125, onClose, onSaved })
           </>
         )}
 
-        <label className={labelCls}>הערות (לא חובה)
+        {free('general', 'תנאים נוספים: טקסט חופשי לחוזה (לא חובה)', 'כל דבר שסיכמתם ואין לו שדה למעלה')}
+        <label className={labelCls}>הערות פנימיות (לא נכנסות לחוזה)
           <textarea className={`${inputCls} py-2`} rows={2} value={f.notes} onChange={e => set('notes', e.target.value)} />
         </label>
 
         {error && <div className="text-center text-red-700 font-bold text-sm" role="alert">{error}</div>}
         <button type="submit" disabled={busy || belowMin || splitLow}
           className="min-h-12 rounded-2xl bg-violet-600 text-white font-black disabled:opacity-60">
-          {busy ? 'שומר…' : !employee || employee.status === 'draft' ? 'שמור והצג חוזה' : 'שמור'}
+          {busy ? (Object.values(f.extra).some(t => t.trim()) ? 'שומר, ה-AI מנסח את הסעיפים…' : 'שומר…') : !employee || employee.status === 'draft' ? 'שמור והצג חוזה' : 'שמור'}
         </button>
         {(!employee || employee.status === 'draft') && (
           <button type="button" onClick={() => save(null, true)} disabled={busy}
@@ -355,7 +371,17 @@ function ContractModal({ employee, onClose, onSent, onEdit }) {
                   {missing.length > 0 && <div className="pt-1.5 font-bold">חסר להשלמה: {missing.join(' · ')}</div>}
                 </div>
               )}
-            <ContractText c={c} />
+            {!c.signed && c.custom?.length > 0 && (
+              <div className="text-sm text-slate-900 bg-violet-100 rounded-xl p-3">
+                {c.ai_failed ? 'ה-AI לא הצליח לנסח את הטקסט החופשי, ולכן הוא נכנס לחוזה כמו שכתבת. שמירה חוזרת של הפרטים תנסה שוב.' : 'הסעיפים המסומנים בסגול נוסחו על ידי ה-AI מהטקסט החופשי שכתבת. קרא אותם בעיון: הם חלק מהחוזה.'}
+                {c.ai_notes?.length > 0 && (
+                  <div className="pt-1.5"><span className="font-bold">שאלות של ה-AI שכדאי לסגור לפני השליחה:</span>
+                    <ul className="list-disc pr-5">{c.ai_notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
+                  </div>
+                )}
+              </div>
+            )}
+            <ContractText c={c} mark={c.signed ? [] : c.custom} />
             {draft && (
               <div className="flex flex-col gap-3 pt-3 border-t border-slate-200">
                 <button type="button" onClick={onEdit} className="min-h-11 rounded-xl border-2 border-violet-600 text-violet-700 font-black">משהו לא נכון? חזרה לעריכת הפרטים</button>

@@ -6,6 +6,11 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-02 — Phase 180 (1.69.0, branch `employees-ready`): free text → AI clauses in the employment contract
+
+- Free-text box per topic in the onboarding form (pay, hours, commission incl. tiers, general); on save the AI words it into clauses, marked in the manager's contract preview with the AI's open questions. Model mocked in tests — first real run is on production.
+- 1.68.0 is on GitHub; 1.69.0 waits for Oran's push.
+
 ## 2026-12-02 — Phase 179 (1.68.0, branch `employees-ready`): onboarding opened from the users list
 
 - The form starts with picking the employee from the system's users (name + phone come along); the send step no longer asks for a user.

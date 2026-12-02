@@ -37,6 +37,8 @@ function validId(id) {
 const mine = userId => pool.query(
   `SELECT * FROM employees WHERE user_id = $1 AND status IN ('sent','in_progress','waiting_approval','active')
     ORDER BY created_at DESC LIMIT 1`, [userId]).then(r => r.rows[0] || null);
+// the employee gets the contract itself — not the manager's preview marks (which clauses came from free text, the AI's questions)
+async function contractOf(e) { const { custom, ai_notes, ai_failed, missing, ...c } = await contractFor(e); return c; } // eslint-disable-line no-unused-vars
 const isOpen = e => e.status === 'sent' || e.status === 'in_progress';
 const stepsState = e => Object.fromEntries(STEPS.map(k => [k, !!e.steps?.[k]?.done]));
 
@@ -88,7 +90,7 @@ router.get('/', async (req, res) => {
       form101: e.form101 ? f101 : null,
       pension: e.pension || null,
       consents: e.consents || null,
-      contract: e.contract_snapshot || await contractFor(e),
+      contract: e.contract_snapshot || await contractOf(e),
       contract_signed_at: e.contract_signed_at,
     });
   } catch (err) { console.error('[MyOnboarding] get:', err.message); res.status(500).json({ error: 'טעינת הקליטה נכשלה' }); }
@@ -181,7 +183,7 @@ router.post('/contract', async (req, res) => {
     const sig = await storeSignature(req.body?.signature, 'contract-signature.png');
     if (!sig) return res.status(400).json({ error: 'חסרה חתימה' });
     const at = new Date().toISOString();
-    const snapshot = { ...(await contractFor(e)), signed: { at, user_id: req.user.id, name: e.full_name, ip: req.ip, ua: clean(req.headers['user-agent'], 300) } };
+    const snapshot = { ...(await contractOf(e)), signed: { at, user_id: req.user.id, name: e.full_name, ip: req.ip, ua: clean(req.headers['user-agent'], 300) } };
     res.json(await finishStep(e, 'contract', { contract_snapshot: snapshot, contract_signed_at: at, files: { ...(e.files || {}), sig_contract: sig } }));
   } catch (err) { console.error('[MyOnboarding] contract:', err.message); res.status(500).json({ error: 'החתימה נכשלה' }); }
 });

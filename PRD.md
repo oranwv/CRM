@@ -2087,6 +2087,26 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 180 — עובדים: free text per topic, worded into contract clauses by the AI (commission tiers) ✅ Built 2026-12-02 (1.69.0) — routes run on pg-mem with the model mocked, client builds, eslint clean; the real model was not called, not seen in a browser
+Oran: "לגבי העמלות אני רוצה להכניס מדרגות לאשת מכירות - אני רוצה באופן כללי שיהיה ניתן להכניס טקסט חופשי
+בכל חלון", and "שמשם AI ייקח את זה ויעשה את זה בחוזה".
+- **Form**: a "טקסט חופשי לחוזה" box in each part — pay, hours, commission, general. Commission: the
+  fixed rate is optional when the free text is filled (tiers are written there). "הערות" is now labelled
+  as internal (not in the contract).
+- **Data**: `employees.extra` (JSONB: the manager's text per topic, part of the terms) and
+  `extra_clauses` (JSONB: `{ clauses: {topic: [..]}, notes: [..], failed, for }`).
+- **`services/employmentClausesAI.js`** (`EMPLOYMENT_CONTRACT_MODEL`, default gpt-4.1, feature
+  'employment-contract'): words only what the notes say, never adds a term or changes a number; what it
+  would have to guess returns as a Hebrew question in `notes`; a term below the legal minimum is drafted
+  with a note naming the law. Called from `wordExtra` after a full save, only when the text changed (not
+  on a draft save). On failure the text enters the contract as typed (`failed: true`), retried next save.
+- **Contract** (`employmentContract.js`): clauses are appended and numbered on in sections 6 and 7, as
+  2.x in appendix ב (shown also without a fixed rate), and 'general' becomes "15. תנאים נוספים".
+  The contract object carries `custom`, `ai_notes`, `ai_failed` for the manager's preview (violet marks
+  and the AI's questions above the contract); the employee's copy and the signed snapshot do not.
+- Not built: structured tiers (numbers the system could later compute commissions from) — the tiers
+  live in the contract text only; editing a clause's wording directly (change the text and save again).
+
 ### Phase 179 — עובדים: an onboarding is opened for a user from the list ✅ Built 2026-12-02 (1.68.0) — routes run on pg-mem, client builds, eslint clean; not seen in a browser
 Oran: "בהתחל קליטה לעובד אני רוצה שזה יהיה מרשימת העובדים במערכת - אחרת איך זה ידע למי להציג את זה?".
 - `GET /api/employees/users?for=<id>` — the non-blocked users with name, phone and `taken_by` (tied to

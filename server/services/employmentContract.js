@@ -59,17 +59,31 @@ function paySection(e) {
   }
   p.push('7.6 לפי חוק הגנת השכר, התשי"ח-1958, השכר ישולם עד היום ה-9 בכל חודש עבור החודש הקודם, בהעברה לחשבון הבנק של העובד, ויפורט בתלוש שכר.');
   p.push('7.7 מהשכר ינוכו מס הכנסה, ביטוח לאומי, ביטוח בריאות וחלקו של העובד בהפרשות לפנסיה, כנדרש בדין.');
-  if (e.commission_rate) p.push('7.8 העובד זכאי לעמלות מכירה. תנאי העמלות קבועים בנספח ב להסכם זה.');
+  if (hasCommission(e)) p.push('7.8 העובד זכאי לעמלות מכירה. תנאי העמלות קבועים בנספח ב להסכם זה.');
   return { heading: '7. השכר', paragraphs: p };
 }
 
+// Phase 180: clauses worded by the AI from the manager's free text (services/employmentClausesAI.js)
+const custom = (e, topic) => (Array.isArray(e.extra_clauses?.clauses?.[topic]) ? e.extra_clauses.clauses[topic] : []);
+const hasCommission = e => !!e.commission_rate || custom(e, 'commission').length > 0;
+// Append them to a section, numbered on from its last numbered clause ("7.8" → "7.9", "7.10"…)
+function addCustom(section, e, topic, prefix) {
+  const list = custom(e, topic);
+  let n = Math.max(0, ...section.paragraphs.map(t => { const m = new RegExp(`^${prefix}\\.(\\d+) `).exec(t); return m ? Number(m[1]) : 0; }));
+  for (const c of list) section.paragraphs.push(`${prefix}.${++n} ${c}`);
+  return section;
+}
+
 function commissionAppendix(e) {
+  // a fixed rate (2.1) and/or what the manager wrote freely — tiers, bonuses — as 2.x clauses
+  const rate = e.commission_rate ? [`2.1 העובד זכאי לעמלה בשיעור ${Number(e.commission_rate)}% מסכום העסקה בכל עסקה מזכה.`] : [];
+  const own = custom(e, 'commission').map((c, i) => `2.${rate.length + i + 1} ${c}`);
   return {
     heading: 'נספח ב: תוכנית עמלות מכירה',
     paragraphs: [
       '1.1 "עסקה מזכה": הסכם לקיום אירוע שנחתם בין המעסיק ללקוח, שהעובד רשום במערכת המעסיק כאחראי המכירה שלו, ושהלקוח שילם בגינו מקדמה.',
       '1.2 "סכום העסקה": הסכום שהלקוח שילם בפועל למעסיק בגין העסקה, לפני מע"מ.',
-      `2.1 העובד זכאי לעמלה בשיעור ${Number(e.commission_rate)}% מסכום העסקה בכל עסקה מזכה.`,
+      ...rate, ...own,
       '3.1 הזכאות לעמלה נוצרת כשהתשלום מהלקוח מתקבל בפועל אצל המעסיק, ובשיעור היחסי לתשלום שהתקבל.',
       '3.2 העמלה תשולם בתלוש השכר של החודש שאחרי החודש שבו התקבל התשלום, ותופיע בו כרכיב נפרד.',
       '3.3 עם כל תשלום עמלה יקבל העובד פירוט של העסקאות והסכומים שעליהם חושבה.',
@@ -166,8 +180,13 @@ function buildContract(employee, business = {}) {
   ];
   const appendices = [
     { heading: 'נספח א', paragraphs: ['האישור הכללי בדבר תשלומי מעסיקים לקרן פנסיה ולקופת ביטוח במקום פיצויי פיטורים, לפי סעיף 14 לחוק פיצויי פיטורים (מצורף כלשונו).'] },
-    ...(e.commission_rate ? [commissionAppendix(e)] : []),
+    ...(hasCommission(e) ? [commissionAppendix(e)] : []),
   ];
+  // Phase 180: the free-text clauses go into their sections; 'general' becomes a section of its own
+  addCustom(sections.find(x => x.heading.startsWith('6.')), e, 'hours', '6');
+  addCustom(sections.find(x => x.heading.startsWith('7.')), e, 'pay', '7');
+  if (custom(e, 'general').length) sections.push(addCustom({ heading: '15. תנאים נוספים', paragraphs: [] }, e, 'general', '15'));
+  const customTexts = ['hours', 'pay', 'commission', 'general'].flatMap(t => custom(e, t));
 
   const missing = [];
   if (!b.companyId) missing.push('מספר ח.פ. / עוסק של העסק');
@@ -194,6 +213,10 @@ function buildContract(employee, business = {}) {
     sections,
     appendices,
     missing,
+    // for the manager's preview only: which clauses came from his free text, and the AI's open questions
+    custom: customTexts,
+    ai_notes: e.extra_clauses?.notes || [],
+    ai_failed: !!e.extra_clauses?.failed,
   };
 }
 
