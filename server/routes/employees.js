@@ -107,6 +107,13 @@ const TERM_COLS = ['full_name', 'phone', 'role_title', 'start_date', 'pay_type',
 // Global pay arithmetic. hours = overtime hours a month the component covers, h150 of them at 150%.
 // overtimeFactor = what those hours are worth as a fraction of the base salary (hour value = base / 182).
 const overtimeFactor = (hours, h150 = 0) => (1.25 * (hours - h150) + 1.5 * h150) / FULL_TIME_HOURS;
+// Phase 176 (Oran: "תשים את המקס שעות של 125 ואז אם נכנס עוד תעלה ל-150"): the split between the two
+// rates is not asked, it is derived. 125% applies to the first two overtime hours of each day, so a
+// month holds at most 2 × working days of them: 43 in a 5-day week (182 / 8.4 = 21.67 days). Hours
+// above that are necessarily at 150%. This is the lowest lawful value of the hours — it assumes they
+// are spread at no more than two a day; a day with more than two is paid the difference on top.
+const MAX_HOURS_125 = 43;
+const hoursAt150 = hours => Math.max(0, Math.round((hours - MAX_HOURS_125) * 10) / 10);
 // total gross → base + component. The component is rounded up to a whole shekel, so it is never
 // worth less than the hours it covers.
 function splitGlobal(total, hours, h150 = 0) {
@@ -163,9 +170,8 @@ function readTerms(body) {
   let base = wage;
   if (pay_type === 'global') {
     global_hours = Number(body.global_hours);
-    global_hours_150 = body.global_hours_150 === undefined || body.global_hours_150 === null || body.global_hours_150 === '' ? 0 : Number(body.global_hours_150);
     if (!Number.isFinite(global_hours) || global_hours <= 0 || global_hours > 60) return { error: 'חסר מספר השעות הנוספות שהגמול הגלובלי מכסה (עד 60 בחודש)' };
-    if (!Number.isFinite(global_hours_150) || global_hours_150 < 0 || global_hours_150 > global_hours) return { error: 'מספר השעות ב-150% לא יכול לעלות על סך השעות הנוספות' };
+    global_hours_150 = hoursAt150(global_hours);
     if (body.gross_total !== undefined && body.gross_total !== null && body.gross_total !== '') {
       const total = Number(body.gross_total);
       if (!Number.isFinite(total) || total <= 0) return { error: 'חסר שכר הברוטו הכולל' };
@@ -241,6 +247,7 @@ router.get('/', async (req, res) => {
       },
       min_hourly_wage: MIN_HOURLY_WAGE,
       min_monthly_wage: MIN_MONTHLY_WAGE,
+      max_hours_125: MAX_HOURS_125,
     });
   } catch (err) { console.error('[Employees] list:', err.message); res.status(500).json({ error: 'טעינת העובדים נכשלה' }); }
 });

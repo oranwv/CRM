@@ -6,6 +6,10 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-02 — Phase 176 (1.67.1, branch `employees-ready`): 125/150 split derived automatically
+
+- Global pay: no "hours at 150%" field. All overtime hours at 125% up to 43 a month, the rest at 150% (Oran's rule). Screen says the assumption (two overtime hours a day at most).
+
 ## 2026-12-02 — Phase 175 (1.67.0, branch `employees-ready`): global pay from the total gross; contract shown before sending
 
 - 1.64.0–1.66.0 are on GitHub main (a621f80, pushed by Oran from `~/Projects/CRM`; the worktree folder cannot push — its .git points at a VM path).

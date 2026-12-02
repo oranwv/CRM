@@ -2087,6 +2087,14 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 176 — עובדים: the 125% / 150% split of global pay is derived, not asked ✅ Built 2026-12-02 (1.67.1) — routes run on pg-mem, client builds
+Oran: "אם אני שם סכום מסויים לברוטו תשים את המקס שעות של 125 ואז אם נכנס עוד תעלה ל150". The
+"מתוכן ב-150%" field of Phase 175 is removed. `hoursAt150(hours) = max(0, hours − 43)`: 125% covers the
+first two overtime hours of a day, so at most 2 × 21.67 working days = 43 hours a month (5-day week);
+only hours above that are computed at 150%. This is the lowest lawful value of the hours and assumes
+no more than two overtime hours a day — said on the screen; a longer day is paid the difference on top.
+`global_hours_150` is now always computed on the server; a value in the request is ignored.
+
 ### Phase 175 — עובדים: global pay computed from the total gross; the contract is shown before sending ✅ Built 2026-12-02 (1.67.0) — routes run on pg-mem, client builds, eslint clean; not seen in a browser
 Oran, 2.12.2026: "את השעות הנוספות תעשה את החישוב אוטומטי כשאני מזין שכר ברוטו שאני רוצה לתת", and
 "אתה מראה לי את החוזה לפני שאני שולח נכון? צריך לוודא את הפרטים". He also asked to check online when

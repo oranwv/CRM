@@ -41,8 +41,9 @@ function Pills({ value, onChange, options }) {
 // server (routes/employees.js, splitGlobal): hour value = base / 182; first two overtime hours of a
 // day at 125%, from the third at 150%; the component is rounded up to a whole shekel.
 const nis = n => Number(n).toLocaleString('he-IL', { maximumFractionDigits: 2 });
-function globalSplit(total, hours, h150) {
-  if (!(total > 0) || !(hours > 0) || h150 < 0 || h150 > hours) return null;
+function globalSplit(total, hours, max125) {
+  if (!(total > 0) || !(hours > 0) || hours > 60) return null;
+  const h150 = Math.max(0, Math.round((hours - max125) * 10) / 10); // only what cannot be at 125%
   const factor = (1.25 * (hours - h150) + 1.5 * h150) / 182;
   const amount = Math.ceil(total - total / (1 + factor));
   const base = Math.round((total - amount) * 100) / 100;
@@ -50,7 +51,7 @@ function globalSplit(total, hours, h150) {
 }
 
 // ---- the terms form: a new onboarding, or editing one that was not signed yet ------------------
-function TermsModal({ employee, minWage, minMonthly, onClose, onSaved }) {
+function TermsModal({ employee, minWage, minMonthly, max125, onClose, onSaved }) {
   const [f, setF] = useState(() => ({
     full_name:  employee?.full_name || '',
     phone:      employee?.phone || '',
@@ -60,7 +61,6 @@ function TermsModal({ employee, minWage, minMonthly, onClose, onSaved }) {
     wage:       employee?.wage != null ? String(employee.wage) : '',
     // Phase 175 — global pay is entered as the total gross; the split is computed (see globalSplit)
     gross_total: employee?.pay_type === 'global' && employee.global_amount != null ? String(Math.round((employee.wage + employee.global_amount) * 100) / 100) : '',
-    global_hours_150: employee?.global_hours_150 ? String(employee.global_hours_150) : '',
     scope:      employee?.scope || 'shifts',
     over_18:    employee ? !!employee.over_18 : true,
     notes:      employee?.notes || '',
@@ -82,7 +82,7 @@ function TermsModal({ employee, minWage, minMonthly, onClose, onSaved }) {
   const set = (k, v) => setF(p => ({ ...p, [k]: v }));
 
   const isGlobal = f.pay_type === 'global';
-  const split = isGlobal ? globalSplit(Number(f.gross_total), Number(f.global_hours), Number(f.global_hours_150) || 0) : null;
+  const split = isGlobal ? globalSplit(Number(f.gross_total), Number(f.global_hours), max125) : null;
   const splitLow = !!split && f.over_18 && split.base < minMonthly;
   const wageNum = Number(f.wage);
   const belowMin = f.pay_type === 'hourly' && f.over_18 && f.wage !== '' && wageNum > 0 && wageNum < minWage;
@@ -95,7 +95,6 @@ function TermsModal({ employee, minWage, minMonthly, onClose, onSaved }) {
         ...f, wage: isGlobal ? undefined : wageNum, global_amount: undefined,
         gross_total:      isGlobal ? Number(f.gross_total) : null,
         global_hours:     isGlobal ? Number(f.global_hours) : null,
-        global_hours_150: isGlobal ? Number(f.global_hours_150) || 0 : null,
         commission_rate: f.has_commission && f.commission_rate !== '' ? Number(f.commission_rate) : null,
         trial_months: Number(f.trial_months),
       };
@@ -146,16 +145,11 @@ function TermsModal({ employee, minWage, minMonthly, onClose, onSaved }) {
             <label className={labelCls}>שכר ברוטו כולל לחודש, כולל השעות הנוספות (₪)
               <input className={inputCls} value={f.gross_total} onChange={e => set('gross_total', e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" dir="ltr" required />
             </label>
-            <div className="grid grid-cols-2 gap-2">
-              <label className={labelCls}>שעות נוספות בחודש
-                <input className={inputCls} value={f.global_hours} onChange={e => set('global_hours', e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" dir="ltr" required />
-              </label>
-              <label className={labelCls}>מתוכן ב-150%
-                <input className={inputCls} value={f.global_hours_150} onChange={e => set('global_hours_150', e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" dir="ltr" placeholder="0" />
-              </label>
-            </div>
+            <label className={labelCls}>כמה שעות נוספות בחודש הברוטו הזה מכסה
+              <input className={inputCls} value={f.global_hours} onChange={e => set('global_hours', e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" dir="ltr" required />
+            </label>
             <div className="text-sm text-slate-600 leading-relaxed">
-              לפי סעיף 16 לחוק שעות עבודה ומנוחה: שתי השעות הנוספות הראשונות בכל יום משולמות ב-125%, ומהשעה הנוספת השלישית באותו יום ב-150%. אם העובד נשאר לפעמים יותר משעתיים נוספות ביום, מזינים כמה מהשעות האלה בחודש.
+              החישוב אוטומטי, לפי סעיף 16 לחוק שעות עבודה ומנוחה: שתי השעות הנוספות הראשונות בכל יום משולמות ב-125%, ומהשלישית ב-150%. המערכת מחשבת את כל השעות ב-125% עד {max125} שעות בחודש (שעתיים בכל יום עבודה), ורק מה שמעבר לזה ב-150%.
             </div>
             {split && (
               <div className={`rounded-xl p-3 text-sm flex flex-col gap-1 ${splitLow ? 'bg-red-50 text-red-800' : 'bg-violet-50 text-slate-900'}`} role="status">
@@ -165,6 +159,7 @@ function TermsModal({ employee, minWage, minMonthly, onClose, onSaved }) {
                 {split.h125 > 0 && <div className="flex justify-between"><span>{split.h125} שעות ב-125% ({nis(split.hour * 1.25)} ₪ לשעה)</span><span className="font-bold" dir="ltr">{nis(split.hour * 1.25 * split.h125)} ₪</span></div>}
                 {split.h150 > 0 && <div className="flex justify-between"><span>{split.h150} שעות ב-150% ({nis(split.hour * 1.5)} ₪ לשעה)</span><span className="font-bold" dir="ltr">{nis(split.hour * 1.5 * split.h150)} ₪</span></div>}
                 <div className="flex justify-between border-t border-slate-300 pt-1"><span>גמול שעות נוספות גלובלי (מעוגל למעלה)</span><span className="font-bold" dir="ltr">{nis(split.amount)} ₪</span></div>
+                <div className="text-slate-600 pt-1">החישוב מניח עד שעתיים נוספות ביום. יום עם יותר משעתיים נוספות משולם בהפרש, מעבר לגמול.</div>
                 {splitLow && <div className="font-bold pt-1">שכר היסוד יוצא נמוך משכר המינימום ({nis(minMonthly)} ₪). כדי לכסות את השעות האלה צריך ברוטו כולל של {nis(split.needTotal(minMonthly))} ₪ לפחות, או פחות שעות.</div>}
               </div>
             )}
@@ -570,7 +565,7 @@ export default function EmployeesPage() {
       {fileOf && <FileModal employee={fileOf} onClose={() => setFileOf(null)} onApproved={() => { setFileOf(null); setTab('active'); load(); setNotice('הקליטה אושרה, העובד פעיל'); }} />}
       {contractOf && <ContractModal employee={contractOf} onClose={() => setContractOf(null)} />}
       {form && (
-        <TermsModal employee={form === 'new' ? null : form} minWage={data?.min_hourly_wage || 0} minMonthly={data?.min_monthly_wage || 0}
+        <TermsModal employee={form === 'new' ? null : form} minWage={data?.min_hourly_wage || 0} minMonthly={data?.min_monthly_wage || 0} max125={data?.max_hours_125 || 43}
           onClose={() => setForm(null)} onSaved={() => { setForm(null); setTab('onboarding'); load(); }} />
       )}
     </div>
