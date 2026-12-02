@@ -2087,6 +2087,21 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 167 — General assistant on GPT-6.2 Sol ✅ Built 2026-12-02 (1.60.5)
+Oran approved after seeing the numbers: `FEATURE_UPGRADES['assistant-chat'] = 'gpt-6.2-sol'`
+in `openaiClient.js` (same safety net as Phase 166: refused parameters adjusted, fallback to
+gpt-4o-mini). The background jobs on gpt-4o-mini (lead summaries, open asks, invoice classifier,
+event cost, WhatsApp bot) stay there by decision — on Sol they would cost ≈ 15–20× with no
+visible gain.
+Cost check done the same day against OpenAI's own billing for November: billed $30.89
+(whisper 24.95, gpt-4o 5.00, gpt-4.1 0.54, gpt-4o-mini 0.40) vs metered $31.64 after the
+Phase 166 pricing fix — no usage outside the CRM, the meter runs ≈ 2.5% high (cached input).
+Estimate on Sol at November volume: the gpt-4o + gpt-4.1 features $5–10 (were $5.54), the
+general assistant $0.4–0.6 (was $0.03); the range is the unknown share of reasoning tokens.
+Re-check against the bill after a week.
+OPEN (Oran, 2.12): widen what the general assistant can see and do on leads and cards (not
+security, not settings) — proposal sent to him, nothing built yet.
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"

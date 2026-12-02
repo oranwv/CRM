@@ -109,7 +109,9 @@ function meteredStream(stream, feature, model) {
 // OPENAI_MODEL_UPGRADES=off turns all of it off. FEATURE_UPGRADES moves one feature regardless of
 // its model (used for features on gpt-4o-mini, where the move costs more and is the owner's call).
 const UPGRADES = { 'gpt-4.1': 'gpt-6.2-sol', 'gpt-4o': 'gpt-6.2-sol' };
-const FEATURE_UPGRADES = {};
+const FEATURE_UPGRADES = {
+  'assistant-chat': 'gpt-6.2-sol', // the general assistant (AI button) — Oran, 2.12.2026: ≈ $0.03 → ≈ $0.5 a month at November volume
+};
 const droppedParams = new Map(); // model → Set of params it refused
 const brokenUntil = new Map();   // model → timestamp until which the upgrade is skipped
 

@@ -166,3 +166,4 @@
 {"ts": "2026-12-02T10:30:00Z", "type": "fix", "tool": "cowork", "slug": "CRM", "summary": "1.60.2: contract clause 5.1 no longer shows the cancellation date twice when the clause text already states it (Phase 164)"}
 {"ts": "2026-12-02T11:00:00Z", "type": "fix", "tool": "cowork", "slug": "CRM", "summary": "1.60.3: contract assistant gets every amount on both VAT bases and its drafted amounts are checked against the contract (Phase 165)"}
 {"ts": "2026-12-02T12:30:00Z", "type": "change", "tool": "cowork", "slug": "CRM", "summary": "1.60.4: gpt-4.1 / gpt-4o features move to GPT-6.2 Sol with automatic fallback; contract assistant keeps questions as questions and does not drag pending proposals; gpt-4o-mini usage repriced (Phase 166)"}
+{"ts": "2026-12-02T14:00:00Z", "type": "change", "tool": "cowork", "slug": "CRM", "summary": "1.60.5: general assistant moved to GPT-6.2 Sol (with fallback); November OpenAI bill verified against the meter (Phase 167)"}

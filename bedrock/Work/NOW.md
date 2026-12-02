@@ -6,6 +6,11 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-02 — Phase 167 (1.60.5): general assistant on GPT-6.2 Sol
+
+- `FEATURE_UPGRADES['assistant-chat']`. November bill verified against OpenAI ($30.89 billed vs $31.64 metered). Re-check costs after a week on Sol.
+- NEXT: Oran wants the general assistant to see and do everything on leads / cards (not security or settings). Proposal sent; waiting for his choice of what to build first.
+
 ## 2026-12-02 — Phase 166 (1.60.4): GPT-6.2 Sol for gpt-4.1 / gpt-4o features; pending-proposal rules; mini pricing fix
 
 - `openaiClient.js` `UPGRADES` + `createWithUpgrade` (safe fallback). After deploy check Railway logs for `[openai] … refused the call`.
