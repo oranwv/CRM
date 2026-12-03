@@ -6,6 +6,12 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-03 — Phase 182 (1.71.0): add clause, remove whole section, AI assistant on the employment contract
+
+- Built in a cloud checkout because the Mac was not connected; delivered to Oran as `employees-1.71.0.patch` to apply on a fresh clone and push. 1.70.0 is on GitHub main.
+- "Could not delete a whole section" = heading removal was refused with an error out of view; now supported, with a button.
+- Mac folder state to tidy when the device is back: `~/Projects/CRM` (local main behind origin, another chat's uncommitted edits) and the temporary worktree `~/Projects/CRM-employees` (to remove).
+
 ## 2026-12-02 — Phase 181 (1.70.0, branch `employees-ready`): contract text editable; event-halls order removed from the wording
 
 - Click any text of the employment contract to edit / remove / restore it (per-employee overrides, stale warning when the terms change later). The event-halls extension order is no longer cited; clauses fall back to the laws and general orders. Whether the order applies to Sharviya is still open for the lawyer.

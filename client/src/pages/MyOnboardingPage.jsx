@@ -314,6 +314,23 @@ function EditText({ as = 'p', className = '', text, k, onEdit }) {
   return createElement(as, { className: `${className} cursor-pointer`, onClick: () => { setVal(text); setEditing(true); } }, text);
 }
 
+// "הוסף סעיף": a text box that opens under a section (or at the end of the contract)
+function AddClause({ label, onAdd }) {
+  const [open, setOpen] = useState(false);
+  const [val, setVal] = useState('');
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className="min-h-11 px-2 text-sm font-bold text-violet-700 underline text-right">{label}</button>;
+  return (
+    <div className="flex flex-col gap-2 w-full">
+      <textarea autoFocus value={val} onChange={e => setVal(e.target.value)} rows={3} placeholder="כותבים את הסעיף. המספר נוסף לבד."
+        className="w-full rounded-lg border-2 border-violet-600 bg-white p-2 text-sm text-slate-900" />
+      <div className="flex gap-2">
+        <button type="button" disabled={!val.trim()} onClick={() => { onAdd(val.trim()); setVal(''); setOpen(false); }} className="flex-1 min-h-11 rounded-xl bg-violet-600 text-white text-sm font-black disabled:opacity-50">הוסף לחוזה</button>
+        <button type="button" onClick={() => { setVal(''); setOpen(false); }} className="min-h-11 px-4 rounded-xl border border-slate-300 text-sm font-bold text-slate-700">ביטול</button>
+      </div>
+    </div>
+  );
+}
+
 // mark / edited / onEdit are for the manager's preview only: clauses worded from his free text (violet),
 // texts he edited by hand (amber), and click-to-edit.
 export function ContractText({ c, mark = [], onEdit }) {
@@ -330,8 +347,16 @@ export function ContractText({ c, mark = [], onEdit }) {
           {sec.paragraphs.map((t, i) => (
             <EditText key={sec.keys?.[i] || i} className={`text-sm text-slate-800 whitespace-pre-line ${tone(sec.keys?.[i], t)}`} text={t} k={sec.keys?.[i]} onEdit={onEdit} />
           ))}
+          {onEdit && sec.key && sec.key !== 'apA' && (
+            <div className="flex flex-wrap items-start justify-between gap-x-3">
+              <AddClause label="＋ הוסף סעיף כאן" onAdd={t => onEdit(`add|${sec.key}`, t)} />
+              <button type="button" className="min-h-11 px-2 text-sm font-bold text-red-700 underline"
+                onClick={() => { if (window.confirm(`להסיר מהחוזה את כל הסעיף "${sec.heading}"?`)) onEdit(`h|${sec.key}`, ''); }}>הסר את כל הסעיף</button>
+            </div>
+          )}
         </div>
       ))}
+      {onEdit && <div className="pt-2 border-t border-slate-200"><AddClause label="＋ הוסף סעיף חדש בסוף החוזה" onAdd={t => onEdit('add|s15', t)} /></div>}
     </div>
   );
 }

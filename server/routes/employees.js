@@ -19,7 +19,7 @@
 const router = require('express').Router();
 const pool   = require('../db/pool');
 const { biz } = require('../services/businessProfile');
-const { buildContract, withEdits } = require('../services/employmentContract');
+const { buildContract, withEdits, editOne } = require('../services/employmentContract');
 
 const SCHEMA_SQL = `
   CREATE TABLE IF NOT EXISTS employees (
@@ -471,25 +471,70 @@ router.post('/:id/approve', async (req, res) => {
   } catch (err) { console.error('[Employees] approve:', err.message); res.status(500).json({ error: 'האישור נכשל' }); }
 });
 
-// Phase 181 — edit one text of the contract ("לחץ על כל טקסט לעריכה"). text: the new wording, '' to
-// remove the clause, null to go back to the automatic wording. Not after the employee signed.
+// Phase 181 / 182 — changing the text of the contract, until the employee signs.
+// PUT  /:id/contract-text      one change by hand (click-to-edit, "הוסף סעיף", "הסר סעיף") — see editOne
+// POST /:id/contract-assistant the assistant's proposal for a request in free words (changes nothing)
+// POST /:id/contract-ops       apply an approved proposal; answers with the edits from before it, for undo
+// PUT  /:id/contract-edits     put a previous edits map back ("חזור לפני השינוי")
+async function editable(req, res) {
+  const { rows: [e] } = await pool.query(`SELECT * FROM employees WHERE id = $1 AND status <> 'cancelled'`, [req.params.id]);
+  if (!e) { res.status(404).json({ error: 'העובד לא נמצא' }); return null; }
+  if (e.steps?.contract?.done) { res.status(409).json({ error: 'החוזה כבר נחתם, אי אפשר לערוך אותו' }); return null; }
+  return e;
+}
+const autoText = async e => (await contractFor({ ...e, contract_edits: null })).base; // the automatic wording, by key
+async function saveEdits(e, edits) {
+  const { rows: [row] } = await pool.query(`UPDATE employees SET contract_edits = $2::jsonb, updated_at = NOW() WHERE id = $1 RETURNING *`, [e.id, JSON.stringify(edits)]);
+  return contractFor(row);
+}
+
 router.put('/:id/contract-text', async (req, res) => {
   const key = typeof req.body?.key === 'string' ? req.body.key.slice(0, 60) : '';
   const text = req.body?.text === null ? null : typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, 4000) : undefined;
   if (!key || text === undefined) return res.status(400).json({ error: 'העריכה לא תקינה' });
   try {
-    const { rows: [e] } = await pool.query(`SELECT * FROM employees WHERE id = $1 AND status <> 'cancelled'`, [req.params.id]);
-    if (!e) return res.status(404).json({ error: 'העובד לא נמצא' });
-    if (e.steps?.contract?.done) return res.status(409).json({ error: 'החוזה כבר נחתם, אי אפשר לערוך אותו' });
-    const auto = (await contractFor({ ...e, contract_edits: null })).base; // the automatic wording, by key
-    if (!(key in auto)) return res.status(400).json({ error: 'הטקסט הזה כבר לא קיים בחוזה' });
-    if (text === '' && !/\|/.test(key.replace(/^h\|/, ''))) return res.status(400).json({ error: 'אי אפשר למחוק את הכותרת' });
-    const edits = { ...(e.contract_edits || {}) };
-    if (text === null || text === auto[key]) delete edits[key];
-    else edits[key] = { text, base: auto[key], by: req.user.id, at: new Date().toISOString() };
-    const { rows: [row] } = await pool.query(`UPDATE employees SET contract_edits = $2::jsonb, updated_at = NOW() WHERE id = $1 RETURNING *`, [e.id, JSON.stringify(edits)]);
-    res.json(await contractFor(row));
+    const e = await editable(req, res); if (!e) return;
+    const r = editOne(e.contract_edits, await autoText(e), key, text, req.user.id);
+    if (r.error) return res.status(400).json({ error: r.error });
+    res.json(await saveEdits(e, r.edits));
   } catch (err) { console.error('[Employees] contract-text:', err.message); res.status(500).json({ error: 'השמירה נכשלה' }); }
+});
+
+router.post('/:id/contract-assistant', async (req, res) => {
+  const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+  if (!message) return res.status(400).json({ error: 'חסרה בקשה' });
+  try {
+    const e = await editable(req, res); if (!e) return;
+    const { propose } = require('../services/employmentContractAssistant');
+    res.json(await propose(await contractFor(e), { message, history: Array.isArray(req.body?.history) ? req.body.history : [] }));
+  } catch (err) { console.error('[Employees] contract-assistant:', err.message); res.status(500).json({ error: 'העוזר לא זמין כרגע. נסו שוב בעוד רגע.' }); }
+});
+
+router.post('/:id/contract-ops', async (req, res) => {
+  const ops = Array.isArray(req.body?.ops) ? req.body.ops.slice(0, 20) : [];
+  if (!ops.length) return res.status(400).json({ error: 'אין מה לבצע' });
+  try {
+    const e = await editable(req, res); if (!e) return;
+    const auto = await autoText(e);
+    let edits = e.contract_edits || {};
+    for (const o of ops) {
+      const text = o?.text === null ? null : typeof o?.text === 'string' ? o.text.trim().slice(0, 4000) : undefined;
+      if (typeof o?.key !== 'string' || text === undefined) return res.status(400).json({ error: 'ההצעה לא תקינה' });
+      const r = editOne(edits, auto, o.key.slice(0, 60), text, req.user.id);
+      if (r.error) return res.status(400).json({ error: r.error }); // nothing was saved: all or nothing
+      edits = r.edits;
+    }
+    res.json({ contract: await saveEdits(e, edits), before: e.contract_edits || {} });
+  } catch (err) { console.error('[Employees] contract-ops:', err.message); res.status(500).json({ error: 'הביצוע נכשל' }); }
+});
+
+router.put('/:id/contract-edits', async (req, res) => {
+  const edits = req.body?.edits;
+  if (!edits || typeof edits !== 'object' || Array.isArray(edits) || JSON.stringify(edits).length > 200000) return res.status(400).json({ error: 'השחזור לא תקין' });
+  try {
+    const e = await editable(req, res); if (!e) return;
+    res.json(await saveEdits(e, edits));
+  } catch (err) { console.error('[Employees] contract-edits:', err.message); res.status(500).json({ error: 'השחזור נכשל' }); }
 });
 
 // An onboarding opened by mistake. Only before anything was sent to the employee.

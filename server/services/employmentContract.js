@@ -226,7 +226,13 @@ function buildContract(employee, business = {}) {
 // employee as { text, base } — base = the automatic wording at the moment of the edit — and replaces
 // the automatic text; an empty text removes the clause. When the automatic wording later changes (the
 // terms were edited), the key is reported in `stale`, because the manual text may now be out of date.
+// Phase 182 adds two things to the same map: a whole section is removed by an empty heading
+// ('h|s8' → text ''), and a brand-new clause is an entry 'add|s7|<id>' = { text, added: true } that is
+// appended to its section and numbered on from the section's last clause ('add|s15|…' opens
+// "15. תנאים נוספים" at the end when the contract has no such section). Numbers are never shifted:
+// a removed clause or section leaves a gap, so references between clauses stay true.
 const secKey = h => { const m = /^(\d+)\./.exec(h); return m ? `s${m[1]}` : h.startsWith('נספח ב') ? 'apB' : h.startsWith('נספח א') ? 'apA' : `x${h}`; };
+const EXTRA_SECTION = { key: 's15', heading: '15. תנאים נוספים' };
 function withEdits(c, edits) {
   const ed = edits && typeof edits === 'object' ? edits : {};
   const edited = [], stale = [], removed = [], base = {};
@@ -238,23 +244,71 @@ function withEdits(c, edits) {
     if (e.base !== text) stale.push(key);
     return e.text;
   };
+  const added = sk => Object.keys(ed).filter(k => k.startsWith(`add|${sk}|`) && ed[k]?.added && typeof ed[k].text === 'string' && ed[k].text.trim())
+    .sort((x, y) => String(ed[x].at || '').localeCompare(String(ed[y].at || '')));
   c.title = take('title', c.title);
   c.parties = c.parties.map((t, i) => take(`party|${i}`, t));
   c.recitals = c.recitals.map((t, i) => take(`recital|${i}`, t));
-  for (const sec of [...c.sections, ...c.appendices]) {
+  if (added(EXTRA_SECTION.key).length && !c.sections.some(x => secKey(x.heading) === EXTRA_SECTION.key)) c.sections.push({ heading: EXTRA_SECTION.heading, paragraphs: [] });
+  const keep = sec => {
     const sk = secKey(sec.heading), keys = [], paragraphs = [];
+    let group = Number(/^s(\d+)$/.exec(sk)?.[1]) || 0, last = 0, maxGroup = 0;
     sec.paragraphs.forEach((t, i) => {
-      const m = /^(\d+\.\d+) /.exec(t);
-      const key = `${sk}|${m ? m[1] : `#${i}`}`;
+      const m = /^(\d+)\.(\d+) /.exec(t);
+      if (m) { maxGroup = Math.max(maxGroup, Number(m[1])); if (!group || Number(m[1]) === group) last = Math.max(last, Number(m[2])); }
+      const key = `${sk}|${m ? `${m[1]}.${m[2]}` : `#${i}`}`;
       const out = take(key, t);
       if (!out.trim()) { removed.push({ key, text: t }); return; }
       keys.push(key); paragraphs.push(out);
     });
+    if (!group) { group = maxGroup + 1; last = 0; } // an appendix: new clauses open the next group (9.1, 9.2…)
+    for (const key of added(sk)) {
+      const text = ed[key].text.trim();
+      edited.push(key); base[key] = '';
+      keys.push(key); paragraphs.push(`${group}.${++last} ${text}`);
+    }
     sec.key = sk; sec.keys = keys; sec.paragraphs = paragraphs;
-    sec.heading = take(`h|${sk}`, sec.heading);
-  }
+    const heading = take(`h|${sk}`, sec.heading);
+    if (!heading.trim()) { removed.push({ key: `h|${sk}`, text: `${sec.heading} (הסעיף כולו)` }); edited.pop(); return false; }
+    sec.heading = heading;
+    return true;
+  };
+  c.sections = c.sections.filter(keep);
+  c.appendices = c.appendices.filter(keep);
   Object.defineProperty(c, 'base', { value: base, enumerable: false }); // for the route, not sent to the screen
   return Object.assign(c, { edited, stale, removed });
 }
 
-module.exports = { buildContract, withEdits };
+// One change to the edits map → the new map, or { error } in Hebrew. `auto` = the automatic wording by
+// key (contract.base of the contract built without edits). Used by the click-to-edit route and by the
+// assistant's approved proposals, so both follow the same rules.
+//   key 's7|7.1' / 'h|s8' / 'title' …  text: new wording · '' remove (a heading: the whole section) · null restore
+//   key 'add|s7'                        text: a new clause for that section
+//   key 'add|s7|<id>'                   text: reword the added clause · '' or null drop it
+function editOne(edits, auto, key, text, by) {
+  const next = { ...(edits || {}) };
+  const at = new Date().toISOString();
+  const add = /^add\|([a-zA-Z0-9]+)(?:\|([a-z0-9]+))?$/.exec(key);
+  if (add) {
+    // an added clause is always numbered by the system: a number typed (or left from the screen) at its start is dropped
+    if (typeof text === 'string') text = text.replace(/^\d+\.\d+\s+/, '').trim();
+    const [, sk, id] = add;
+    if (sk !== EXTRA_SECTION.key && !(`h|${sk}` in auto)) return { error: 'הסעיף שאליו רצית להוסיף כבר לא קיים בחוזה' };
+    if (sk === 'apA') return { error: 'לנספח א אי אפשר להוסיף סעיפים' };
+    if (id) {
+      if (!next[key]) return { error: 'הסעיף שהוספת כבר לא קיים' };
+      if (!text) delete next[key]; else next[key] = { ...next[key], text };
+      return { edits: next };
+    }
+    if (!text) return { error: 'הסעיף החדש ריק' };
+    next[`add|${sk}|${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`] = { text, added: true, by, at };
+    return { edits: next };
+  }
+  if (!(key in auto)) return { error: 'הטקסט הזה כבר לא קיים בחוזה' };
+  if (text === '' && (key === 'title' || /^(party|recital)\|/.test(key))) return { error: 'את הכותרת ואת פרטי הצדדים אפשר לערוך, לא למחוק' };
+  if (text === null || text === auto[key]) delete next[key];
+  else next[key] = { text, base: auto[key], by, at };
+  return { edits: next };
+}
+
+module.exports = { buildContract, withEdits, editOne, EXTRA_SECTION };

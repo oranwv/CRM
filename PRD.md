@@ -2087,6 +2087,32 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 182 — עובדים: add a clause, remove a whole section, and the AI assistant on the employment contract ✅ Built 2026-12-03 (1.71.0) — routes run on pg-mem with the model mocked, client builds, eslint clean; the real model was not called, not seen in a browser
+Oran: "אני רוצה גם אפשרות להוספת סעיף חדש לגמרי, וגם את העוזר ai שקיים בחוזה ללידים", and a bug report:
+"ניסיתי למחוק סעיף שלם בחוזה וזה לא מחק אותו".
+- **The bug**: Phase 181 could remove one clause at a time; emptying a section *heading* was refused
+  (400 "אי אפשר למחוק את הכותרת") and the message was drawn at the top of the window, out of view. Now a
+  heading with empty text ('h|s8' → '') removes the whole section, there is a "הסר את כל הסעיף" button
+  under every section, and the save / error line is sticky at the top of the contract.
+- **New clause**: `contract_edits['add|<section>|<id>'] = { text, added: true }`; `withEdits` appends it
+  to its section and numbers it on from the section's last clause (appendix ב: next group, 9.1…);
+  'add|s15' opens "15. תנאים נוספים" at the end. A number typed at the start of an added clause is
+  dropped — the system numbers it. Numbers are never shifted when something is removed (gaps), so
+  references between clauses stay true.
+- **`editOne(edits, auto, key, text)`** in `employmentContract.js` is the single rule set for a change;
+  used by `PUT /:id/contract-text` and by the assistant's approved proposals.
+- **Assistant** (`services/employmentContractAssistant.js`, feature 'employment-contract', model
+  `EMPLOYMENT_CONTRACT_MODEL` / gpt-4.1): sees the contract as key → text, returns `{reply, ops, notes}`
+  (replace / delete / delete_section / add); ops that name nothing real are dropped before the screen.
+  `POST /:id/contract-assistant` proposes (changes nothing), `POST /:id/contract-ops` applies all or
+  nothing and returns the edits from before, `PUT /:id/contract-edits` restores them (undo).
+  Prompt rules: only what was asked, never invent a number, name the law instead of "לפי החוק", warn
+  (naming the law) when a change looks below the legal minimum, nothing about tips unless asked.
+- **Screen**: `EmploymentContractAssistant.jsx` under the contract — request box with voice, proposal
+  cards (הוספה / שינוי נוסח / מחיקה, before and after, "הסר מההצעה"), "אשר ובצע" / "לא",
+  "חזור לפני השינוי" (cleared by a manual edit, so it cannot undo the manager's own change), "בדוק סתירות".
+- Built in a cloud checkout (the Mac was not connected to the session) and handed over as a patch file.
+
 ### Phase 181 — עובדים: every text of the contract is editable; the event-halls extension order is out of the wording ✅ Built 2026-12-02 (1.70.0) — routes run on pg-mem, client builds, eslint clean; not seen in a browser
 Oran: "תוריד את עניין ההרחבות של אולם אירועים בחוזה", and "אני רוצה שיהיה ניתן לערוך כל טקסט בחוזה כמו
 שאפשר לעשות בחוזה שאנחנו שולחים ללידים".

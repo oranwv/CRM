@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../api';
 import { ContractText } from './MyOnboardingPage';
+import EmploymentContractAssistant from '../components/EmploymentContractAssistant';
 import { GENDER, MARITAL, CREDITS, COORDINATION, incomeLabel } from './employees/form101';
 
 // Phase 172 — "עובדים" (admin / manager). Stage 1: the manager opens "תהליך קליטה לעובד חדש" and
@@ -352,9 +353,10 @@ function ContractModal({ employee, onClose, onSent, onEdit }) {
   }, [employee.id]);
   // Phase 181: click any text to edit it (until the employee signs). text '' removes a clause, null restores it.
   const [saving, setSaving] = useState(false);
+  const [manualEdits, setManualEdits] = useState(0);
   async function editText(key, text) {
     setSaving(true); setError('');
-    try { const r = await api.put(`/employees/${employee.id}/contract-text`, { key, text }); setC(r.data); }
+    try { const r = await api.put(`/employees/${employee.id}/contract-text`, { key, text }); setC(r.data); setManualEdits(n => n + 1); }
     catch (err) { setError(err.response?.data?.error || 'השמירה נכשלה'); }
     finally { setSaving(false); }
   }
@@ -367,7 +369,7 @@ function ContractModal({ employee, onClose, onSent, onEdit }) {
           <h2 className="text-lg font-black text-slate-900">חוזה העסקה · {employee.full_name}</h2>
           <button onClick={onClose} aria-label="סגירה" className="w-11 h-11 text-2xl leading-none text-slate-600">&times;</button>
         </div>
-        {error && <div className="text-center text-red-700 font-bold text-sm" role="alert">{error}</div>}
+        {error && !c && <div className="text-center text-red-700 font-bold text-sm" role="alert">{error}</div>}
         {!c && !error && <div className="text-center text-slate-600 py-8">טוען…</div>}
         {c && (
           <>
@@ -390,8 +392,8 @@ function ContractModal({ employee, onClose, onSent, onEdit }) {
               </div>
             )}
             {!c.signed && (
-              <div className="text-sm text-slate-700 text-center">
-                {saving ? 'שומר…' : 'לחץ על כל טקסט כדי לערוך אותו. מחיקת כל הטקסט מסירה את הסעיף. מה שערכת מסומן בצהוב.'}
+              <div className={`sticky top-0 z-10 text-sm text-center rounded-xl px-3 py-2 ${error ? 'bg-red-100 text-red-800 font-bold' : 'bg-slate-100 text-slate-800'}`} role="status">
+                {error || (saving ? 'שומר…' : 'לחץ על כל טקסט כדי לערוך אותו. מתחת לכל סעיף: "הוסף סעיף כאן" ו"הסר את כל הסעיף". מה ששינית מסומן בצהוב.')}
               </div>
             )}
             {!c.signed && c.stale?.length > 0 && (
@@ -406,6 +408,7 @@ function ContractModal({ employee, onClose, onSent, onEdit }) {
               </div>
             )}
             <ContractText c={c} mark={c.signed ? [] : c.custom} onEdit={c.signed ? undefined : editText} />
+            {!c.signed && <EmploymentContractAssistant employeeId={employee.id} onContract={setC} manualEdits={manualEdits} />}
             {!c.signed && c.edited?.length > 0 && (
               <button type="button" onClick={async () => { for (const k of c.edited) await editText(k, null); }} className="min-h-11 text-sm font-bold text-violet-700 underline">ביטול כל העריכות שלי וחזרה לנוסח האוטומטי</button>
             )}
