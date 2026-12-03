@@ -51,6 +51,16 @@ function globalSplit(total, hours, max125) {
   return { base, amount, hour: base / 182, h125: hours - h150, h150, needTotal: min => Math.ceil(min * (1 + factor)) };
 }
 
+// Phase 184 — the overtime hours are filled in for the manager (Oran: "רציתי שבגלובלי אתה תמלא
+// אוטומטית"): the largest whole number of hours the total gross can cover while the base salary stays at
+// the monthly minimum or above — at 125% up to max125 hours, the rest at 150% — capped at 60.
+function autoGlobalHours(total, minMonthly, max125) {
+  if (!(total > 0) || !(minMonthly > 0) || total <= minMonthly) return '';
+  const room = (total / minMonthly - 1) * 182; // hours' worth, in units of a regular hour
+  const hours = room <= 1.25 * max125 ? room / 1.25 : max125 + (room - 1.25 * max125) / 1.5;
+  return String(Math.min(60, Math.floor(hours + 1e-9)));
+}
+
 // ---- the terms form: a new onboarding, or editing one that was not signed yet ------------------
 function TermsModal({ employee, minWage, minMonthly, max125, onClose, onSaved }) {
   const [users, setUsers] = useState(null);
@@ -88,6 +98,9 @@ function TermsModal({ employee, minWage, minMonthly, max125, onClose, onSaved })
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const set = (k, v) => setF(p => ({ ...p, [k]: v }));
+  // Phase 184: until the manager types a number of overtime hours himself, it follows the gross
+  const [hoursTyped, setHoursTyped] = useState(!!employee?.global_hours);
+  const setGross = v => setF(p => ({ ...p, gross_total: v, global_hours: hoursTyped ? p.global_hours : autoGlobalHours(Number(v), minMonthly, max125) }));
   // Phase 179: the employee is picked from the system's users; his name and phone come along (still editable —
   // the contract needs the full legal name)
   function pickUser(id) {
@@ -177,11 +190,19 @@ function TermsModal({ employee, minWage, minMonthly, max125, onClose, onSaved })
         {isGlobal && (
           <>
             <label className={labelCls}>שכר ברוטו כולל לחודש, כולל השעות הנוספות (₪)
-              <input className={inputCls} value={f.gross_total} onChange={e => set('gross_total', e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" dir="ltr" required />
+              <input className={inputCls} value={f.gross_total} onChange={e => setGross(e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" dir="ltr" required />
             </label>
-            <label className={labelCls}>כמה שעות נוספות בחודש הברוטו הזה מכסה
-              <input className={inputCls} value={f.global_hours} onChange={e => set('global_hours', e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" dir="ltr" required />
+            <label className={labelCls}>שעות נוספות בחודש שהברוטו מכסה (מתמלא לבד, אפשר לשנות)
+              <input className={inputCls} value={f.global_hours} onChange={e => { setHoursTyped(e.target.value !== ''); set('global_hours', e.target.value.replace(/[^\d.]/g, '')); }} inputMode="decimal" dir="ltr" required />
             </label>
+            {!hoursTyped && f.global_hours !== '' && (
+              <div className="text-sm text-amber-900 bg-amber-50 rounded-xl p-3 leading-relaxed">
+                המערכת מילאה את מספר השעות הגבוה ביותר שהברוטו הזה מכסה, כששכר היסוד הוא שכר המינימום (עד 60 שעות). אם העובד לא עושה בפועל בערך כל כך הרבה שעות נוספות, כדאי להקטין את המספר: גמול על שעות שלא נעשות עלול להיחשב שכר רגיל, שמגיעים עליו פנסיה ופיצויים.
+              </div>
+            )}
+            {!hoursTyped && f.global_hours === '' && Number(f.gross_total) > 0 && (
+              <div className="text-sm font-bold text-red-700">הברוטו הזה לא עולה על שכר המינימום החודשי ({nis(minMonthly)} ₪), ולכן אין בו מקום לגמול שעות נוספות.</div>
+            )}
             <div className="text-sm text-slate-600 leading-relaxed">
               החישוב אוטומטי, לפי סעיף 16 לחוק שעות עבודה ומנוחה: שתי השעות הנוספות הראשונות בכל יום משולמות ב-125%, ומהשלישית ב-150%. המערכת מחשבת את כל השעות ב-125% עד {max125} שעות בחודש (שעתיים בכל יום עבודה), ורק מה שמעבר לזה ב-150%.
             </div>

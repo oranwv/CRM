@@ -2087,6 +2087,15 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 184 — עובדים: global pay — the overtime hours fill in by themselves ✅ Built 2026-12-03 (1.71.2) — client only; builds, eslint clean; not seen in a browser
+Oran (screenshot of the empty "כמה שעות נוספות" field blocking the save): "רציתי שבגלובלי אתה תמלא
+אוטומטית". `autoGlobalHours(total, minMonthly, max125)` in `EmployeesPage.jsx`: the largest whole number
+of hours the gross covers with the base at the monthly minimum (125% up to 43 hours, then 150%), capped
+at 60 (the server's limit). It follows the gross until the manager types a number himself. An amber note
+says what was filled and why to lower it when the employee does not really work that many hours — a
+global component for hours that are not worked can be treated as regular wage (pension, severance); a
+gross at or under the minimum shows that there is no room for a component. The server is unchanged.
+
 ### Phase 183 — עובדים: remove a trial / mistaken employee file at any stage ✅ Built 2026-12-03 (1.71.1) — client builds; route change is one WHERE clause
 Oran wants to run the whole onboarding himself as a test employee. `POST /:id/cancel` now accepts every
 status except 'ended' (was: 'draft' only); the card shows "הסרה מהרשימה (עובד ניסיון או טעות)" with a
