@@ -2087,6 +2087,20 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 194 — עובדים: the employee's documents open only after he types his user name and password again ✅ Built 2026-12-03 (1.72.5) — routes pass node --check, client builds, eslint clean; not seen in a browser
+Oran: "כן גם למי שמחובר - שיכניס את שם המשתמש והסיסמה", and that the employee should still be able to
+show the file from the link and press download.
+- `POST /api/my-onboarding/unlock {username, password}` checks them against the logged-in user (bcrypt,
+  the user name must be his own) and returns a pass — a JWT with scope 'employee-docs', ten minutes.
+  `GET /api/my-onboarding/pdf/:which` answers 423 without a valid `x-doc-pass` header. Five wrong tries
+  → 429 for ten minutes (in memory, per server instance).
+- `EmployeeDocButtons.jsx`: self mode shows "פתיחת המסמך (נדרשת סיסמה)" → the two fields → the PDF is
+  fetched into memory → two real links, הצגה (new tab) and הורדה. The pass lives only in the page's
+  memory. The manager's side has no password step but uses the same two-link pattern (a click made
+  after an awaited request was being blocked as a pop-up on phones).
+- The file still reaches the employee's own device when he downloads it — what changed in 193 / 194 is
+  that it is never pushed to him in a message.
+
 ### Phase 193 — עובדים: the employee gets a link, never the files ✅ Built 2026-12-03 (1.72.4) — routes pass node --check, client builds, eslint clean; sending was not run
 Oran: "אל תשלח את החוזה החתום והטופס 101 בוואטסאפ כי לעוד אנשים יש גישה אליו - תעשה לינק שבשביל להוריד
 את החוזה או ה-101 העובד צריך להזין את שם המשתמש והסיסמה ורק אז זה יורד. אותו הדבר בשביל כניסה לתהליך
