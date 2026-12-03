@@ -53,12 +53,14 @@ function globalSplit(total, hours, max125) {
 
 // Phase 184 — the overtime hours are filled in for the manager (Oran: "רציתי שבגלובלי אתה תמלא
 // אוטומטית"): the largest whole number of hours the total gross can cover while the base salary stays at
-// the monthly minimum or above — at 125% up to max125 hours, the rest at 150% — capped at 60.
+// the monthly minimum or above — at 125% up to max125 hours, the rest at 150% — capped at AUTO_MAX_HOURS
+// (Phase 188, Oran: 60 was too many; 30 a month is about an hour and a half a day). More can be typed by hand.
+const AUTO_MAX_HOURS = 30;
 function autoGlobalHours(total, minMonthly, max125) {
   if (!(total > 0) || !(minMonthly > 0) || total <= minMonthly) return '';
   const room = (total / minMonthly - 1) * 182; // hours' worth, in units of a regular hour
   const hours = room <= 1.25 * max125 ? room / 1.25 : max125 + (room - 1.25 * max125) / 1.5;
-  return String(Math.min(60, Math.floor(hours + 1e-9)));
+  return String(Math.min(AUTO_MAX_HOURS, Math.floor(hours + 1e-9)));
 }
 
 // ---- the terms form: a new onboarding, or editing one that was not signed yet ------------------
@@ -197,7 +199,7 @@ function TermsModal({ employee, minWage, minMonthly, max125, onClose, onSaved })
             </label>
             {!hoursTyped && f.global_hours !== '' && (
               <div className="text-sm text-amber-900 bg-amber-50 rounded-xl p-3 leading-relaxed">
-                המערכת מילאה את מספר השעות הגבוה ביותר שהברוטו הזה מכסה, כששכר היסוד הוא שכר המינימום (עד 60 שעות). אם העובד לא עושה בפועל בערך כל כך הרבה שעות נוספות, כדאי להקטין את המספר: גמול על שעות שלא נעשות עלול להיחשב שכר רגיל, שמגיעים עליו פנסיה ופיצויים.
+                המערכת מילאה את מספר השעות לבד: עד {AUTO_MAX_HOURS} שעות נוספות בחודש (בערך שעה וחצי ביום), או פחות אם הברוטו לא מכסה יותר. כדאי שהמספר יהיה קרוב למה שהעובד עושה בפועל: גמול על שעות שלא נעשות עלול להיחשב שכר רגיל, שמגיעים עליו פנסיה ופיצויים. אפשר לשנות את המספר ביד.
               </div>
             )}
             {!hoursTyped && f.global_hours === '' && Number(f.gross_total) > 0 && (

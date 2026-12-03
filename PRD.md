@@ -2087,6 +2087,11 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 188 — עובדים: the automatic overtime hours stop at 30 a month ✅ Built 2026-12-03 (1.71.6) — client only; builds
+Oran: "60 נשמע יותר מדי - אולי נעשה שהמקס הוא 30 שעות נוספות?". `AUTO_MAX_HOURS = 30` in
+`EmployeesPage.jsx` (was 60): about an hour and a half a day, all of it inside the 125% band. Only the
+automatic fill is capped; a number typed by hand is still accepted up to the server's 60.
+
 ### Phase 187 — עובדים: the global-pay clause opens with the total gross ✅ Built 2026-12-03 (1.71.5)
 Oran: "אני רוצה שיופיע בחוזה שהשכר הכולל הוא סה"כ הסכום שכתבתי והוא מורכב משני הסעיפים הבאים". Clause
 7.1 for global pay: "שכרו הכולל של העובד הוא X ₪ ברוטו לחודש. השכר הכולל מורכב משני הרכיבים הבאים,
