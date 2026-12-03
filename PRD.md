@@ -2124,6 +2124,22 @@ Verified: clean-up rules and the route with a stand-in model; the whole screen i
 with the owner's three screenshots. NOT verified: the real model's reading of real screenshots (no
 API key in the build environment) — first real use is the test.
 
+### Phase 199 — Payment proof already in the lead's files ✅ Built 2026-12-03 (1.74.0)
+Owner: the deposit window only offered "צרף אסמכתא"; he wants to mark that the proof was already
+uploaded — choose it from the existing files, have the payment date read out of it and put into
+the invoice request. Extends Phase 151.
+- `PaymentProofModal.jsx`: checkbox "האסמכתא כבר בקבצים של הליד" → the lead's files → choosing one
+  calls `POST /api/payment-signals/read-proof` and fills תאריך התשלום (always) and סכום / אמצעי
+  תשלום (only when still empty), with a note to check the date; an unreadable file says so and
+  leaves the date. Several files may be chosen; upload and "אין אסמכתא" work as before.
+- `services/paymentProofReader.js`: image → vision model, PDF → its text → model (`gpt-4o`, JSON,
+  metered as `payment-proof-read`); `cleanProof()` drops future dates, dates older than two years,
+  unknown methods. Other file types are not read.
+- `POST /api/payment-signals/mark` accepts `existingFileIds` (must belong to the lead); they become
+  the request's `proof_file_ids` — no copy, no rename.
+Verified: reader rules and both routes with a stand-in model; the window in headless Chromium.
+NOT verified: the real model's reading of a real proof (no API key in the build environment).
+
 ### Phase 196 — עובדים: the whole onboarding is behind the employee's password, even when logged in ✅ Built 2026-12-03 (1.72.7) — routes pass node --check, client builds, eslint clean; not seen in a browser
 Oran: "אני רוצה שגם לפתיחת הלינק בוואטסאפ - שמי שהוא לא אותו העובד לא יוכל לפתוח את המילוי פרטים וחתימה על
 החוזה וכו' - כלומר יהיה צריך להקיש שם משתמש וסיסמה".

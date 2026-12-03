@@ -74,7 +74,8 @@ router.get('/lead/:leadId/kinds', async (req, res) => {
 });
 
 // POST /api/payment-signals/mark (multipart) — the proof step, right before the lead is saved.
-// Fields: leadId, kind, amount, date, methodCode, methodLabel, noProof, reason; files[] = the proof.
+// Fields: leadId, kind, amount, date, methodCode, methodLabel, noProof, reason; files[] = the proof,
+// and/or existingFileIds = ids of files already in the lead's files that are the proof.
 // The files go into the lead's files; the row is a draft until the lead update confirms the marking.
 router.post('/mark', upload.array('files', 10), async (req, res) => {
   const files = req.files || [];
@@ -86,12 +87,19 @@ router.post('/mark', upload.array('files', 10), async (req, res) => {
     if (!(Number(amount) > 0)) { cleanup(); return res.status(400).json({ error: 'יש למלא סכום' }); }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) { cleanup(); return res.status(400).json({ error: 'יש למלא תאריך תשלום' }); }
     if (!String(methodLabel || '').trim()) { cleanup(); return res.status(400).json({ error: 'יש לבחור אמצעי תשלום' }); }
-    if (!noProof && !files.length) { cleanup(); return res.status(400).json({ error: 'יש לצרף אסמכתא או לסמן "אין אסמכתא"' }); }
+    // Phase 199 — the proof may already be in the lead's files: existingFileIds = "12,15"
+    const existingIds = [...new Set(String(req.body.existingFileIds || '').split(',').map(x => Number(x.trim())).filter(n => Number.isInteger(n) && n > 0))].slice(0, 10);
+    if (!noProof && !files.length && !existingIds.length) { cleanup(); return res.status(400).json({ error: 'יש לצרף אסמכתא, לבחור אחת מהקבצים, או לסמן "אין אסמכתא"' }); }
     if (noProof && String(reason || '').trim().length < 2) { cleanup(); return res.status(400).json({ error: 'יש לכתוב למה אין אסמכתא' }); }
     const { rows: [lead] } = await pool.query('SELECT id FROM leads WHERE id = $1', [Number(leadId)]);
     if (!lead) { cleanup(); return res.status(404).json({ error: 'הליד לא נמצא' }); }
 
     const fileIds = [];
+    if (!noProof && existingIds.length) {
+      const { rows: own } = await pool.query('SELECT id FROM files WHERE lead_id = $1 AND id = ANY($2::int[]) ORDER BY id', [lead.id, existingIds]);
+      if (own.length !== existingIds.length) { cleanup(); return res.status(400).json({ error: 'אחד הקבצים שנבחרו לא שייך לליד הזה' }); }
+      fileIds.push(...own.map(r => r.id));
+    }
     for (const f of (noProof ? [] : files)) {
       const original = Buffer.from(f.originalname, 'latin1').toString('utf8');
       const filename = `אסמכתא-${KIND_LABEL[kind]}-${original}`;
@@ -112,6 +120,22 @@ router.post('/mark', upload.array('files', 10), async (req, res) => {
   } catch (err) {
     cleanup();
     res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/payment-signals/read-proof { leadId, fileId } — Phase 199. Reads the payment date
+// (and amount / method when clear) out of a proof that is already in the lead's files, so the
+// marking window can fill them. Reads only; { date: null } means "could not read — fill by hand".
+router.post('/read-proof', async (req, res) => {
+  try {
+    const { rows: [file] } = await pool.query(
+      'SELECT id, filename, stored_name, url, file_type FROM files WHERE id = $1 AND lead_id = $2',
+      [Number(req.body?.fileId), Number(req.body?.leadId)]);
+    if (!file) return res.status(404).json({ error: 'הקובץ לא נמצא בקבצי הליד' });
+    res.json(await require('../services/paymentProofReader').readPaymentProof(file));
+  } catch (err) {
+    console.error('[PaymentSignals] read-proof error:', err.message);
+    res.json({ date: null, amount: null, method: null, unreadable: 'error' });
   }
 });
 

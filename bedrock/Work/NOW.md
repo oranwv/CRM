@@ -6,6 +6,10 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-03 — Phase 199 (1.74.0): payment proof picked from the lead's existing files
+
+- `PaymentProofModal` option "האסמכתא כבר בקבצים של הליד" → `POST /payment-signals/read-proof` fills the payment date; `mark` takes `existingFileIds`. Real-model reading unverified.
+
 ## 2026-12-03 — Phase 198 (1.73.0): new leads from screenshots
 
 - `POST /leads/read-screenshots` (vision, read-only) + `LeadsFromScreenshots.jsx` in the ליד חדש window: confirmation list → ordinary `POST /leads` + screenshots attached as lead files. Real-model accuracy not yet seen — waiting for the owner's first real use.

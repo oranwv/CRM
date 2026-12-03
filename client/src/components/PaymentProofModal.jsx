@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import api from '../api';
 import useBackGuard from '../hooks/useBackGuard';
 
@@ -26,16 +26,43 @@ export default function PaymentProofModal({ lead, kind, defaultAmount = '', defa
   const [method, setMethod]   = useState(null);
   const [files, setFiles]     = useState([]);
   const [noProof, setNoProof] = useState(false);
+  // Phase 199 — the proof is already in the lead's files: pick it there instead of uploading again.
+  const [pickOpen, setPickOpen]   = useState(false);
+  const [leadFiles, setLeadFiles] = useState(null);
+  const [picked, setPicked]       = useState([]);      // ids of the chosen existing files
+  const [reading, setReading]     = useState(false);
+  const [readNote, setReadNote]   = useState('');
   const [reason, setReason]   = useState('');
   const [busy, setBusy]       = useState(false);
   const [error, setError]     = useState(null);
   const inputRef = useRef(null);
-  const dirty = !!method || files.length > 0 || noProof;
+  const dirty = !!method || files.length > 0 || noProof || picked.length > 0;
   useBackGuard(true, onClose, { isDirty: dirty });
 
   const me = (() => { try { return JSON.parse(localStorage.getItem('crm_user') || '{}'); } catch { return {}; } })();
-  const proofOk = noProof ? reason.trim().length >= 2 : files.length > 0;
-  const ok = Number(amount) > 0 && !!date && !!method && proofOk;
+  const proofOk = noProof ? reason.trim().length >= 2 : (files.length > 0 || picked.length > 0);
+  const ok = Number(amount) > 0 && !!date && !!method && proofOk && !reading;
+
+  useEffect(() => {
+    if (!pickOpen || leadFiles !== null) return;
+    api.get(`/leads/${lead.id}/files`).then(r => setLeadFiles(r.data || [])).catch(() => setLeadFiles([]));
+  }, [pickOpen]);
+
+  const fmtIL = iso => { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
+  // Choosing a file reads the payment date out of it (and the amount / method when the fields are
+  // still empty). Nothing typed by the user is overwritten except the date, which is the point.
+  async function togglePick(f) {
+    if (picked.includes(f.id)) { setPicked(p => p.filter(x => x !== f.id)); return; }
+    setPicked(p => [...p, f.id]); setNoProof(false); setReadNote(''); setReading(true);
+    try {
+      const { data } = await api.post('/payment-signals/read-proof', { leadId: lead.id, fileId: f.id }, { timeout: 60000 });
+      if (data?.date) { setDate(data.date); setReadNote(`תאריך התשלום נקרא מהאסמכתא: ${fmtIL(data.date)} — בדוק שהוא נכון`); }
+      else setReadNote('לא הצלחתי לקרוא תאריך תשלום מהקובץ — מלא אותו ידנית');
+      if (data?.amount && !(Number(amount) > 0)) setAmount(String(data.amount));
+      if (data?.method && !method) { const m = METHODS.find(x => x.label === data.method); if (m) setMethod(m); }
+    } catch { setReadNote('לא הצלחתי לקרוא תאריך תשלום מהקובץ — מלא אותו ידנית'); }
+    setReading(false);
+  }
 
   function addFiles(list) {
     const picked = Array.from(list || []);
@@ -57,7 +84,7 @@ export default function PaymentProofModal({ lead, kind, defaultAmount = '', defa
       fd.append('methodLabel', method.label);
       fd.append('noProof', noProof ? 'true' : 'false');
       if (noProof) fd.append('reason', reason.trim());
-      else files.forEach(f => fd.append('files', f));
+      else { files.forEach(f => fd.append('files', f)); if (picked.length) fd.append('existingFileIds', picked.join(',')); }
       await api.post('/payment-signals/mark', fd);
       await onDone({ amount, date });
     } catch (err) {
@@ -124,9 +151,46 @@ export default function PaymentProofModal({ lead, kind, defaultAmount = '', defa
             <span className="flex-1 h-px bg-slate-200" />או<span className="flex-1 h-px bg-slate-200" />
           </div>
 
+          <div className={noProof ? 'opacity-50' : ''}>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" checked={pickOpen} disabled={noProof}
+                onChange={e => { setPickOpen(e.target.checked); if (!e.target.checked) { setPicked([]); setReadNote(''); } }}
+                className="w-4 h-4 accent-violet-600" />
+              <span className="text-base font-semibold text-slate-700">האסמכתא כבר בקבצים של הליד</span>
+            </label>
+            {pickOpen && !noProof && (
+              <div className="mt-2 rounded-xl border-2 border-violet-200 bg-violet-50/50 p-2">
+                {leadFiles === null ? <p className="text-sm text-slate-400 px-1 py-2">טוען קבצים…</p>
+                  : leadFiles.length === 0 ? <p className="text-sm text-slate-500 px-1 py-2">אין קבצים בליד הזה. צרף את האסמכתא למעלה.</p>
+                  : (
+                    <>
+                      <p className="text-xs text-slate-500 px-1 pb-1">בחר את קובץ האסמכתא. תאריך התשלום ייקרא ממנו.</p>
+                      <ul className="space-y-1 max-h-44 overflow-y-auto">
+                        {leadFiles.map(f => (
+                          <li key={f.id}>
+                            <label className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 text-sm cursor-pointer ${picked.includes(f.id) ? 'bg-white border-violet-400' : 'bg-white border-slate-200'}`}>
+                              <input type="checkbox" checked={picked.includes(f.id)} disabled={reading} onChange={() => togglePick(f)} className="w-4 h-4 accent-violet-600 shrink-0" />
+                              <span className="flex-1 min-w-0 truncate text-slate-700">{f.filename}</span>
+                              <span className="shrink-0 text-xs text-slate-400">{f.created_at ? new Date(f.created_at).toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit' }) : ''}</span>
+                            </label>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                {reading && <p className="text-sm text-violet-700 font-semibold px-1 pt-2">קורא את האסמכתא…</p>}
+                {!reading && readNote && <p className={`text-sm font-semibold px-1 pt-2 ${readNote.startsWith('תאריך') ? 'text-emerald-700' : 'text-amber-700'}`}>{readNote}</p>}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3 text-slate-400 text-xs">
+            <span className="flex-1 h-px bg-slate-200" />או<span className="flex-1 h-px bg-slate-200" />
+          </div>
+
           <label className="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" checked={noProof}
-              onChange={e => { setNoProof(e.target.checked); if (e.target.checked) setFiles([]); }}
+              onChange={e => { setNoProof(e.target.checked); if (e.target.checked) { setFiles([]); setPicked([]); setPickOpen(false); setReadNote(''); } }}
               className="w-4 h-4 accent-violet-600" />
             <span className="text-base font-semibold text-slate-700">אין אסמכתא</span>
           </label>
