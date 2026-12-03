@@ -2,7 +2,6 @@ import { createElement, useEffect, useState } from 'react';
 import api from '../api';
 import SignaturePad from '../components/SignaturePad';
 import EmployeeDocButtons from '../components/EmployeeDocButtons';
-import { setDocPass, hasDocPass } from '../docPass';
 import { GENDER, MARITAL, HEALTH_FUNDS, INCOME, CREDITS, COORDINATION } from './employees/form101';
 
 // Phase 174 — "קליטה להשלים": what an employee sees, logged in with his own user, after a manager
@@ -91,7 +90,7 @@ function useSave(onDone) {
   async function run(send) {
     setBusy(true); setError('');
     try { await send(); onDone(); }
-    catch (err) { setError(err.response?.status === 423 ? 'צריך להזין שוב שם משתמש וסיסמה. מה שמילאת נשאר כאן: אחרי הכניסה לוחצים שוב על הכפתור.' : err.response?.data?.error || 'השמירה נכשלה. נסו שוב.'); }
+    catch (err) { setError(err.response?.data?.error || 'השמירה נכשלה. נסו שוב.'); }
     finally { setBusy(false); }
   }
   return { busy, error, run, setError };
@@ -446,49 +445,12 @@ function ConsentsStep({ d, onDone }) {
   );
 }
 
-// Phase 196 — the gate: the onboarding opens only after the employee types his user name and password
-// again, even when he is already logged in (Oran: someone else who opens the WhatsApp link, or picks
-// up a phone that is signed in, must not get to the details, the contract or the signature). It is
-// drawn over the page, so when the pass runs out in the middle of a step nothing typed is lost.
-function Gate({ first, onOpen }) {
-  const [cred, setCred] = useState({ username: '', password: '' });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  async function unlock(e) {
-    e.preventDefault(); setBusy(true); setError('');
-    try {
-      const r = await api.post('/my-onboarding/unlock', cred);
-      setDocPass(r.data.pass, r.data.minutes);
-      onOpen();
-    } catch (err) { setError(err.response?.data?.error || 'הבדיקה נכשלה. נסו שוב.'); setBusy(false); }
-  }
-  return (
-    <div className="fixed inset-0 z-[80] bg-[#fdf8f0] flex items-start justify-center overflow-y-auto" dir="rtl">
-      <form onSubmit={unlock} className="w-full max-w-sm px-5 py-10 flex flex-col gap-3">
-        <h1 className="text-2xl font-black text-slate-900">{first ? 'קליטה לעבודה' : 'צריך להזין סיסמה שוב'}</h1>
-        <div className="text-sm text-slate-700 leading-relaxed">
-          {first ? 'העמוד הזה אישי. כדי לפתוח אותו מזינים את שם המשתמש והסיסמה שלך במערכת, גם אם כבר נכנסת.' : 'עבר זמן מאז שהזנת את הסיסמה. מה שמילאת נשמר על המסך: מזינים שוב, וממשיכים מאותו מקום.'}
-        </div>
-        <label className={labelCls}>שם משתמש
-          <input className={inputCls} value={cred.username} onChange={e => setCred(c => ({ ...c, username: e.target.value }))} autoComplete="username" autoCapitalize="none" dir="ltr" required />
-        </label>
-        <label className={labelCls}>סיסמה
-          <input className={inputCls} type="password" value={cred.password} onChange={e => setCred(c => ({ ...c, password: e.target.value }))} autoComplete="current-password" dir="ltr" required />
-        </label>
-        <Err>{error}</Err>
-        <button type="submit" disabled={busy} className={btnCls}>{busy ? 'בודק…' : 'כניסה'}</button>
-      </form>
-    </div>
-  );
-}
-
 const BODY = { details: DetailsStep, form101: Form101Step, pension: PensionStep, contract: ContractStep, consents: ConsentsStep };
 
 export default function MyOnboardingPage() {
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
   const [openKey, setOpenKey] = useState(null);
-  const [locked, setLocked] = useState(() => !hasDocPass()); // Phase 196: nothing is loaded before the password
 
   function load(after) {
     api.get('/my-onboarding')
@@ -497,17 +459,10 @@ export default function MyOnboardingPage() {
         if (r.data.employee) setOpenKey(after === 'next' || !after ? (STEPS.find(s => !r.data.steps[s.key])?.key || null) : after);
         window.dispatchEvent(new Event('crm-onboarding-changed')); // the "קליטה להשלים" badge at the top
       })
-      .catch(err => { if (err.response?.status !== 423) setError('טעינת הקליטה נכשלה'); });
+      .catch(() => setError('טעינת הקליטה נכשלה'));
   }
-  useEffect(() => {
-    if (hasDocPass()) load();
-    const lock = () => setLocked(true);
-    window.addEventListener('crm-onboarding-locked', lock);
-    return () => window.removeEventListener('crm-onboarding-locked', lock);
-  }, []);
+  useEffect(() => { load(); }, []);
 
-  const gate = locked ? <Gate first={!d} onOpen={() => { setLocked(false); if (!d) load(); }} /> : null;
-  if (gate && !d) return gate;
   if (error) return <div className="max-w-xl mx-auto px-4 py-8 text-center text-red-700 font-bold" role="alert" dir="rtl">{error}</div>;
   if (!d) return <div className="max-w-xl mx-auto px-4 py-8 text-center text-slate-600" dir="rtl">טוען…</div>;
   if (!d.employee) return <div className="max-w-xl mx-auto px-4 py-8 text-center text-slate-700" dir="rtl">אין תהליך קליטה פתוח למשתמש שלך.</div>;
@@ -515,7 +470,6 @@ export default function MyOnboardingPage() {
   const doneCount = STEPS.filter(s => d.steps[s.key]).length;
   return (
     <div className="max-w-xl mx-auto px-4 py-6 flex flex-col gap-3.5" dir="rtl">
-      {gate}
       <div className="flex flex-col gap-1">
         <div className="text-sm text-slate-600">{d.employee.business}</div>
         <h1 className="text-2xl font-black text-slate-900">שלום {d.employee.full_name.split(' ')[0]}, טוב שהצטרפת</h1>

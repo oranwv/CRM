@@ -645,7 +645,6 @@ function isClockOnlyUser() {
 }
 function ClockOnlyRoutes() {
   const navigate = useNavigate();
-  const onboarding = useOnboardingStatus(); // Phase 174
   function logout() {
     localStorage.removeItem('crm_token'); localStorage.removeItem('crm_user'); localStorage.removeItem('crm_att');
     navigate('/login', { replace: true });
@@ -662,12 +661,6 @@ function ClockOnlyRoutes() {
               <span className="font-black">ProEvent CRM</span>
               <button onClick={logout} className="min-h-11 px-2 text-sm font-bold text-white/90">יציאה מהמערכת</button>
             </div>
-            {onboarding.open && (
-              <button onClick={() => navigate('/my-onboarding')} dir="rtl"
-                className="w-full min-h-12 px-5 text-right font-black text-violet-900 bg-violet-100">
-                🪪 קליטה להשלים · {onboarding.done}/{onboarding.total} · לחצו כאן
-              </button>
-            )}
             <MyHoursPage />
           </>
         </PrivateRoute>

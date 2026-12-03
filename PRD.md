@@ -2087,6 +2087,21 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 197 — עובדים: the login is enough to enter the onboarding; it also lives on the employee's own screen ✅ Built 2026-12-03 (1.72.8) — routes pass node --check, client builds, eslint clean on the new files; not seen in a browser
+Oran, on Phase 196: "לא, אם הוא מחובר אז זה בסדר שזה יכניס אותו - רק שלא יכניס עובד אחר - אני לא רוצה שהוא
+יצטרך להקיש סיסמה פעמיים - ואני גם רוצה שזה יופיע לו באזור האישי".
+- The page-wide gate of Phase 196 is removed (server `router.use`, client `Gate`). What keeps another
+  employee out is what was there from Phase 174: every `/my-onboarding` route works only on the file of
+  the logged-in user, and the page is a `PrivateRoute`.
+- The password is asked again only when a document is opened (`GET /pdf/:which` → 423 without the pass;
+  Phase 195, which he approved for documents). The pass holds 30 minutes. If he prefers no second
+  password there either, it is one line to remove.
+- **Personal area**: `MyOnboardingCard.jsx` at the top of "השעות שלי" (`MyHoursPage.jsx`, the screen every
+  employee has, clock-only users included) — "קליטה לעבודה: יש שלבים להשלים · 2 מתוך 5" while open,
+  "המסמכים שלי" afterwards (until now a finished onboarding could be reached only from the link).
+  `/status` returns `exists`. The separate bar above "השעות שלי" for clock-only users is replaced by the
+  card; the header badge for regular users stays.
+
 ### Phase 196 — עובדים: the whole onboarding is behind the employee's password, even when logged in ✅ Built 2026-12-03 (1.72.7) — routes pass node --check, client builds, eslint clean; not seen in a browser
 Oran: "אני רוצה שגם לפתיחת הלינק בוואטסאפ - שמי שהוא לא אותו העובד לא יוכל לפתוח את המילוי פרטים וחתימה על
 החוזה וכו' - כלומר יהיה צריך להקיש שם משתמש וסיסמה".

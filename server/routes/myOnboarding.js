@@ -72,7 +72,11 @@ async function finishStep(req, e, key, cols) {
 // is good for ten minutes and only for his own documents; GET /pdf/:which refuses (423) without it.
 // So a phone left open, or a link opened on a device where he is still signed in, does not give the
 // files away. Five wrong tries lock the unlocking for ten minutes.
-// Phase 196 (Oran: the same for the onboarding itself — "מי שהוא לא אותו העובד לא יוכל לפתוח את מילוי
+// Phase 197: the page-wide gate of Phase 196 is gone again — Oran: "אם הוא מחובר אז זה בסדר שזה יכניס
+// אותו, רק שלא יכניס עובד אחר; אני לא רוצה שהוא יצטרך להקיש סיסמה פעמיים". Being logged in as that user is
+// what opens the onboarding (every route here works only on the caller's own file). The pass is asked
+// for only at the documents (GET /pdf/:which), as he approved in Phase 195, and holds 30 minutes.
+// (Phase 196, removed: the same for the onboarding itself — "מי שהוא לא אותו העובד לא יוכל לפתוח את מילוי
 // הפרטים וחתימה על החוזה"): the pass is now needed for everything here except the badge (/status) and
 // /unlock itself — reading the onboarding, saving a step, signing, the documents. It holds 30 minutes;
 // when it runs out in the middle of a step the screen asks for the password again and keeps what was typed.
@@ -101,17 +105,13 @@ function unlocked(req) {
   catch { return false; }
 }
 
-router.use((req, res, next) => {
-  if (req.path === '/status' || req.path === '/unlock' || unlocked(req)) return next();
-  res.status(423).json({ error: 'כדי להמשיך צריך להזין שם משתמש וסיסמה', code: 'locked' });
-});
-
 // For the "קליטה להשלים" badge at the top of the system
 router.get('/status', async (req, res) => {
   try {
     const e = await mine(req.user.id);
-    if (!e || !isOpen(e)) return res.json({ open: false });
-    res.json({ open: true, done: STEPS.filter(k => e.steps?.[k]?.done).length, total: STEPS.length });
+    if (!e) return res.json({ open: false, exists: false });
+    if (!isOpen(e)) return res.json({ open: false, exists: true }); // done: the card on his own screen becomes "המסמכים שלי"
+    res.json({ open: true, exists: true, done: STEPS.filter(k => e.steps?.[k]?.done).length, total: STEPS.length });
   } catch (err) { console.error('[MyOnboarding] status:', err.message); res.json({ open: false }); }
 });
 
@@ -246,6 +246,7 @@ router.post('/consents', async (req, res) => {
 // Phase 189 — his own documents: view / download as PDF, and "שלח לי" by WhatsApp or email. Open also
 // after the onboarding was completed (mine() covers waiting_approval and active).
 router.get('/pdf/:which', async (req, res) => {
+  if (!unlocked(req)) return res.status(423).json({ error: 'כדי לפתוח את המסמך צריך להזין שם משתמש וסיסמה', code: 'locked' });
   try {
     const docs = require('../services/employeeDocs');
     const e = await mine(req.user.id);

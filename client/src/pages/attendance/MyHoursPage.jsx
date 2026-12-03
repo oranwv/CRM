@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import api from '../../api';
+import MyOnboardingCard from '../../components/MyOnboardingCard';
 import {
   fmtTime, fmtDur, dayLabel, shortDate, todayIL, monthLabel, shiftMonth, outISO, israelToISO,
   ABSENCE_LABEL, STATUS_LABEL, FLAG_LABEL, daysText,
@@ -176,6 +177,8 @@ export default function MyHoursPage() {
   const isThisMonth = month === todayIL().slice(0, 7);
   return (
     <div className="px-4 py-4 max-w-md mx-auto flex flex-col gap-3" dir="rtl">
+      {/* Phase 197: the employee's onboarding / his documents, on his own screen */}
+      <MyOnboardingCard />
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-black text-slate-900">השעות שלי</h1>
         <div className="flex items-center gap-1">
