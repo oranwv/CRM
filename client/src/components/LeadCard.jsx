@@ -71,7 +71,7 @@ const SOURCE_LABELS = {
   website_popup: 'אתר (פופאפ)', website_form: 'אתר (טופס)',
   call_event: 'Call Event', telekol: 'טלקול', vonage: 'מענה קולי',
   whatsapp: 'וואטסאפ', facebook: 'פייסבוק',
-  instagram: 'אינסטגרם', manual: 'ידני', landing: 'דף נחיתה', phone_call: 'שיחה נכנסת',
+  instagram: 'אינסטגרם', manual: 'ידני', landing: 'דף נחיתה', phone_call: 'שיחה נכנסת', email: 'מייל',
 };
 
 const TYPE_META = {

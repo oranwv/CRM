@@ -406,7 +406,7 @@ migrate(`
 migrate(`
   ALTER TABLE leads DROP CONSTRAINT IF EXISTS leads_source_check;
   ALTER TABLE leads ADD CONSTRAINT leads_source_check
-    CHECK (source IN ('website_popup','website_form','call_event','telekol','vonage','whatsapp','facebook','instagram','manual','landing','phone_call'));
+    CHECK (source IN ('website_popup','website_form','call_event','telekol','vonage','whatsapp','facebook','instagram','manual','landing','phone_call','email'));
 `).catch(err => console.error('[DB] source constraint migration error:', err.message));
 
 // In-app calling (Twilio Voice) — call log + per-user routing prefs
@@ -1401,6 +1401,11 @@ function startCronJobs() {
     pollGmail(); // run immediately on start
     setInterval(pollGmail, 10 * 60 * 1000);
     console.log('[Cron] Gmail polling started');
+
+    // Phase 163: once a day an AI pass over the mailbox finds inquiries that are not in the CRM
+    // (free-text emails included); on its first boot it also restores the Call Event inquiries
+    // of November 2026 that were swallowed into unrelated leads.
+    require('./services/emailLeadCheck').start();
 
     // Sync Drive folders every 5 minutes
     const { syncDriveFolders } = require('./services/driveService');

@@ -6,6 +6,13 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-03 (built 2026-12-01 on the Mac, merged and pushed 3.12) — Phase 201 (1.75.0): email leads — swallowed Call Event leads, restore, daily AI mail check
+
+- Cause: placeholder email ("l", "מ") matched an old lead with the same letter; 76 Call Event inquiries since April were written into 13 unrelated leads. Fixed in `gmailService.upsertLead` (`cleanEmail`, phone via `findLeadByPhone`).
+- One-time restore of November's swallowed inquiries (`callevent_restore_nov2026` in settings holds the result). Duplicates by phone are not reopened (Oran's decision).
+- `emailLeadCheck.js`: daily AI pass (07:00 IL, 48h back; first run 30 days), new source `email`.
+- Open: Oran asked how to mark a lead that came from two channels (he pays Call Event per lead) — design proposed, UI not built until he approves.
+
 ## 2026-12-03 — Phase 200 (spec only, no version): inventory count by photo, alcohol first
 
 - Oran's rules (1.12): closed bottles only; storeroom columns are 4 deep, front bottle = product; where unclear the system states its count and asks; bar soft drinks counted by caps as a min–max range, חוסרים from the minimum; shelf-edge labels not used. Spec + his four reference counts in PRD Phase 200. Nothing built.

@@ -2216,6 +2216,33 @@ points: where the "ספירה בצילום" card sits (top of the checklist), th
 - Data model: locations with a depth, and which checklist items live on which shelf — proposal needed.
 - Depth of the soft-drink shelves and of the bar shelves (only the storeroom's 4 is known).
 
+### Phase 201 — Email leads: placeholder-email match fixed, November Call Event restore, daily AI mail check ✅ Built 2026-12-01 (1.75.0) — logic run on a scratch Postgres with a stubbed Gmail / model; first real run is on production
+Oran (1.12.2026): many Call Event leads never show up in the CRM. Found against production data:
+`gmailService.upsertLead` matched an incoming email to an existing lead by phone **or email**, and Call
+Event's agents type one letter in the email field when the customer gave none ("l", "מ", "ק"). Every new
+inquiry with "מ" was attached as an interaction to the first lead ever saved with "מ" — 76 inquiries since
+April 2026 (11 since 1.11) sat inside 13 unrelated leads. His decisions: restore only November's; an inquiry
+whose phone already belongs to a lead is a duplicate and must **not** be opened again; run the daily AI pass
+over the mailbox (some leads write a free-text email).
+- **Matching** (`gmailService.js`): `cleanEmail()` keeps only a real address (stored and matched); the phone is
+  matched through `phoneUtils.findLeadByPhone` (normalized, open lead first) instead of `phone = $1`.
+  `parseCallEvent` reads a value from the label's own line only (an empty "הערות:" used to become "---").
+  The source if-chain moved to `parseKnownSource()` so the poll and the daily check share it.
+- **Restore** (`emailLeadCheck.restoreSwallowedCallEvent`, once, guarded by settings key
+  `callevent_restore_nov2026` which then holds the JSON result): every hafakot email since 1.11.2026, oldest
+  first; phone already on a lead → skipped; otherwise a `call_event` lead with `created_at` = the email's time,
+  the mis-attached interaction moved over from the host lead (host = a lead whose email has no "@"), and a
+  "♻️ הליד שוחזר" note.
+- **Daily check** (`emailLeadCheck.js`, table `email_ai_checks`, settings key `email_ai_check_last_day`): tick
+  every 15 min, runs once a day from 07:00 Israel time over the last 48h (first run ever: 30 days). Each email
+  once: sent / own address / reply (`In-Reply-To`) → skipped; a known source whose lead is missing → opened by
+  the usual parser; anything else → `gpt-4o-mini` (feature `email-lead-check`, body cut at 3,500 chars) returns
+  is_lead + details; confidence ≥ 0.7 and a phone or the sender's own address, and no lead with that phone /
+  email → new lead, source **`email`** ("מייל" — added to `leads_source_check` and the client's source labels).
+  Verdicts: lead_created / lead_exists / not_lead / no_contact / skipped.
+- Not built (waiting for Oran's OK on the design): marking a lead that arrived from more than one channel, and
+  the Call Event "already had this lead" report for the billing argument.
+
 ### Phase 196 — עובדים: the whole onboarding is behind the employee's password, even when logged in ✅ Built 2026-12-03 (1.72.7) — routes pass node --check, client builds, eslint clean; not seen in a browser
 Oran: "אני רוצה שגם לפתיחת הלינק בוואטסאפ - שמי שהוא לא אותו העובד לא יוכל לפתוח את המילוי פרטים וחתימה על
 החוזה וכו' - כלומר יהיה צריך להקיש שם משתמש וסיסמה".
