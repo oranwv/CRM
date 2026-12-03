@@ -2087,6 +2087,22 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 193 — עובדים: the employee gets a link, never the files ✅ Built 2026-12-03 (1.72.4) — routes pass node --check, client builds, eslint clean; sending was not run
+Oran: "אל תשלח את החוזה החתום והטופס 101 בוואטסאפ כי לעוד אנשים יש גישה אליו - תעשה לינק שבשביל להוריד
+את החוזה או ה-101 העובד צריך להזין את שם המשתמש והסיסמה ורק אז זה יורד. אותו הדבר בשביל כניסה לתהליך
+הקליטה - רק אותו העובד".
+- `sendDocs` to the employee (WhatsApp or email) now sends a text with a link to `/my-onboarding` and
+  no attachment; `sendOnCompletion` does the same and no longer mails a copy to the business mailbox
+  (shared too). The accountant / another address still gets the PDFs attached, by email only.
+- The documents and the onboarding itself were already behind the login: `/api/my-onboarding/*` needs
+  the token and every route works only on the caller's own file; `/my-onboarding` is a `PrivateRoute`,
+  and the login page returns to the link after signing in (`state.from`). Another user who opens the
+  link while logged in sees "אין תהליך קליטה פתוח למשתמש שלך".
+- Screen: the employee's own cards keep only הצגה / הורדה; the manager's buttons read "קישור לעובד
+  בוואטסאפ / במייל" with a line that says the employee gets a link and logs in to download.
+- Not built: asking for the password again at the moment of download when the employee is already
+  logged in on the device (a session stays open for a long time).
+
 ### Phase 192 — הגדרות: "פרטי העסק" (business id number, deductions file, phone) ✅ Built 2026-12-03 (1.72.3) — client builds, eslint clean; not seen in a browser
 Oran asked whether the settings screen has a place for the business number; it had none, and he said:
 "כן תוסיף במסך הגדרות ותיקח את זה משם". `BusinessDetailsCard.jsx` is a new card in `AdminPage.jsx`

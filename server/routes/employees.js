@@ -484,7 +484,7 @@ router.post('/:id/send-docs', async (req, res) => {
   try {
     const { rows: [e] } = await pool.query(`SELECT * FROM employees WHERE id = $1 AND status <> 'cancelled'`, [req.params.id]);
     if (!e) return res.status(404).json({ error: 'העובד לא נמצא' });
-    try { res.json(await require('../services/employeeDocs').sendDocs(e, { to, via, which, email: typeof req.body?.email === 'string' ? req.body.email.trim() : undefined })); }
+    try { res.json(await require('../services/employeeDocs').sendDocs(e, { to, via, which, origin: originOf(req), email: typeof req.body?.email === 'string' ? req.body.email.trim() : undefined })); }
     catch (err) { console.error('[Employees] send-docs:', err.message); res.status(400).json({ error: /[\u0590-\u05ff]/.test(err.message) ? err.message : 'השליחה נכשלה. נסו שוב.' }); }
   } catch (err) { console.error('[Employees] send-docs:', err.message); res.status(500).json({ error: 'השליחה נכשלה' }); }
 });

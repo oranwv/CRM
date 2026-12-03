@@ -29,7 +29,7 @@ export default function EmployeeDocButtons({ base, which, title, self = false, h
   async function send(via, to, email) {
     setBusy(`${to}-${via}`); setMsg(null);
     try {
-      const r = self ? await api.post(`${base}/send-me`, { via, which: [which] }) : await api.post(`${base}/send-docs`, { to, via, which: [which], email });
+      const r = await api.post(`${base}/send-docs`, { to, via, which: [which], email });
       setMsg({ ok: true, text: `נשלח אל ${r.data.to}` });
       setAskAcc(false);
     } catch (err) { setMsg({ ok: false, text: err.response?.data?.error || 'השליחה נכשלה' }); }
@@ -42,21 +42,26 @@ export default function EmployeeDocButtons({ base, which, title, self = false, h
       <div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={() => fetchPdf(false)} disabled={!!busy} className={`${btn} bg-violet-600 text-white`}>{busy === 'view' ? 'פותח…' : 'הצגה'}</button>
         <button type="button" onClick={() => fetchPdf(true)} disabled={!!busy} className={`${btn} border-2 border-violet-600 text-violet-700 bg-white`}>{busy === 'download' ? 'מוריד…' : 'הורדה'}</button>
-        <button type="button" onClick={() => send('whatsapp', 'employee')} disabled={!!busy} className={`${btn} border-2 border-violet-600 text-violet-700 bg-white`}>
-          {busy === 'employee-whatsapp' ? 'שולח…' : self ? 'שלח לי בוואטסאפ' : 'שלח לעובד בוואטסאפ'}
-        </button>
-        <button type="button" onClick={() => send('email', 'employee')} disabled={!!busy || !hasEmail} className={`${btn} border-2 border-violet-600 text-violet-700 bg-white`}>
-          {busy === 'employee-email' ? 'שולח…' : self ? 'שלח לי במייל' : 'שלח לעובד במייל'}
-        </button>
+        {!self && (
+          <>
+            <button type="button" onClick={() => send('whatsapp', 'employee')} disabled={!!busy} className={`${btn} border-2 border-violet-600 text-violet-700 bg-white`}>
+              {busy === 'employee-whatsapp' ? 'שולח…' : 'קישור לעובד בוואטסאפ'}
+            </button>
+            <button type="button" onClick={() => send('email', 'employee')} disabled={!!busy || !hasEmail} className={`${btn} border-2 border-violet-600 text-violet-700 bg-white`}>
+              {busy === 'employee-email' ? 'שולח…' : 'קישור לעובד במייל'}
+            </button>
+          </>
+        )}
       </div>
-      {!hasEmail && <div className="text-sm text-slate-600">{self ? 'לא מסרת כתובת מייל בשלב 1, ולכן אפשר לשלוח רק בוואטסאפ.' : 'העובד לא מסר כתובת מייל.'}</div>}
+      {!self && <div className="text-sm text-slate-600 leading-relaxed">העובד מקבל קישור ולא את הקובץ. כדי לראות ולהוריד הוא נכנס עם שם המשתמש והסיסמה שלו.{!hasEmail ? ' הוא לא מסר כתובת מייל.' : ''}</div>}
+      {self && <div className="text-sm text-slate-600">המסמך זמין לך כאן בכל פעם שתיכנס עם המשתמש שלך.</div>}
       {!self && accountantEmail !== undefined && (
         askAcc ? (
           <form onSubmit={e => { e.preventDefault(); send('email', 'accountant', acc.trim()); }} className="flex flex-col gap-2">
             <label className="flex flex-col gap-1.5 text-sm font-bold text-slate-700">המייל של רואה החשבון
               <input type="email" dir="ltr" required value={acc} onChange={e => setAcc(e.target.value)} className="w-full min-h-11 rounded-xl border border-slate-400 bg-white px-3 text-base text-slate-900" />
             </label>
-            <button type="submit" disabled={!!busy} className={`${btn} bg-slate-900 text-white`}>{busy === 'accountant-email' ? 'שולח…' : 'שלח לרואה החשבון'}</button>
+            <button type="submit" disabled={!!busy} className={`${btn} bg-slate-900 text-white`}>{busy === 'accountant-email' ? 'שולח…' : 'שלח לרואה החשבון (הקובץ מצורף)'}</button>
           </form>
         ) : <button type="button" onClick={() => setAskAcc(true)} disabled={!!busy} className={`${btn} bg-slate-900 text-white`}>שלח לרואה החשבון</button>
       )}

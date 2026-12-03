@@ -15,7 +15,7 @@ const puppeteer = require('puppeteer-core');
 const pool = require('../db/pool');
 const { biz } = require('./businessProfile');
 const { getSignedUrl } = require('./storageService');
-const { sendFileToPhones } = require('./waOutbound');
+const { sendTextToPhones } = require('./waOutbound');
 const { sendEmail } = require('./gmailService');
 const { layout, PAGE } = require('./form101Layout');
 
@@ -127,34 +127,45 @@ const BUILD = { form101: form101Pdf, contract: contractPdf };
 const TITLES = { form101: 'טופס 101', contract: 'הסכם העבודה החתום' };
 const available = e => ({ form101: !!(e.form101 && e.personal), contract: !!e.contract_snapshot?.signed });
 
-// → { sent: true } or throws an Error whose message is Hebrew for the screen.
+// → { sent: true, to } or throws an Error whose message is Hebrew for the screen.
 //   to: 'employee' | 'accountant' | 'email' (any address, `email`)   via: 'whatsapp' | 'email'
-async function sendDocs(e, { to = 'employee', via = 'whatsapp', which = ['form101', 'contract'], email } = {}) {
+//
+// Phase 193 (Oran, 3.12.2026): the employee never gets the files themselves. The business WhatsApp is
+// read by other people, so what goes to him — by WhatsApp or by email — is a link to his own page
+// (/my-onboarding), where the documents can be viewed and downloaded only after he logs in with his
+// user name and password. The accountant (or another address the manager types) still gets the PDFs
+// attached, by email only.
+async function sendDocs(e, { to = 'employee', via = 'whatsapp', which = ['form101', 'contract'], email, origin = '' } = {}) {
   const ok = available(e);
   const list = which.filter(k => BUILD[k] && ok[k]);
   if (!list.length) throw new Error('אין עדיין מסמך לשלוח');
-  const docs = [];
-  for (const k of list) docs.push({ key: k, ...(await BUILD[k](e)) });
   const names = list.map(k => TITLES[k]).join(' ו');
-  if (via === 'whatsapp') {
-    if (to !== 'employee') throw new Error('בוואטסאפ אפשר לשלוח רק לעובד');
-    const phone = waPhone(e.phone);
-    if (!phone) throw new Error('אין לעובד מספר טלפון');
-    for (const d of docs) {
-      const sent = await sendFileToPhones([phone], { buffer: d.buffer, fileName: d.name, mime: d.mime, caption: `${TITLES[d.key]} שלך, ${biz().name}` });
-      if (!sent.length) throw new Error('הוואטסאפ לא נשלח');
-    }
-    return { sent: true, to: e.phone };
-  }
-  const address = to === 'employee' ? e.personal?.email : to === 'accountant' ? (email || await setting('finance_accountant_email')) : email;
-  if (!address || !/^\S+@\S+\.\S+$/.test(address)) throw new Error(to === 'employee' ? 'העובד לא מסר כתובת מייל' : 'חסרה כתובת מייל');
   const first = e.full_name.split(' ')[0];
+
+  if (to === 'employee') {
+    const link = `${origin || process.env.APP_URL || ''}/my-onboarding`;
+    const text = `היי ${first}, ${names} שלך ${list.length > 1 ? 'מוכנים' : 'מוכן'} לצפייה ולהורדה:\n${link}\nנכנסים עם שם המשתמש והסיסמה שלך במערכת.\n${biz().name}`;
+    if (via === 'whatsapp') {
+      const phone = waPhone(e.phone);
+      if (!phone) throw new Error('אין לעובד מספר טלפון');
+      if (!(await sendTextToPhones([phone], text)).length) throw new Error('הוואטסאפ לא נשלח');
+      return { sent: true, to: e.phone };
+    }
+    const address = e.personal?.email;
+    if (!address || !/^\S+@\S+\.\S+$/.test(address)) throw new Error('העובד לא מסר כתובת מייל');
+    await sendEmail({ to: address, subject: `${names} שלך — ${biz().name}`, body: text });
+    return { sent: true, to: address };
+  }
+
+  if (via !== 'email') throw new Error('לרואה החשבון שולחים במייל');
+  const address = email || (to === 'accountant' ? await setting('finance_accountant_email') : '');
+  if (!address || !/^\S+@\S+\.\S+$/.test(address)) throw new Error('חסרה כתובת מייל');
+  const docs = [];
+  for (const k of list) docs.push(await BUILD[k](e));
   await sendEmail({
     to: address,
-    subject: to === 'employee' ? `${names} שלך — ${biz().name}` : `${names} — ${e.full_name} (${biz().name})`,
-    body: to === 'employee'
-      ? `שלום ${first},\n\nמצורפים ${names} שלך. כדאי לשמור אותם.\n\nבברכה,\n${biz().name}`
-      : `שלום,\n\nמצורפים ${names} של העובד/ת ${e.full_name}${e.personal?.id_number ? `, ת"ז ${e.personal.id_number}` : ''}, תחילת עבודה ${dmy(e.start_date instanceof Date ? e.start_date.toISOString() : e.start_date)}.\n\nבברכה,\n${biz().name}`,
+    subject: `${names} — ${e.full_name} (${biz().name})`,
+    body: `שלום,\n\nמצורפים ${names} של העובד/ת ${e.full_name}${e.personal?.id_number ? `, ת"ז ${e.personal.id_number}` : ''}, תחילת עבודה ${dmy(e.start_date instanceof Date ? e.start_date.toISOString() : e.start_date)}.\n\nבברכה,\n${biz().name}`,
     attachments: docs.map(d => ({ buffer: d.buffer, name: d.name, mime: d.mime })),
   });
   if (to === 'accountant') await pool.query(
@@ -162,12 +173,11 @@ async function sendDocs(e, { to = 'employee', via = 'whatsapp', which = ['form10
   return { sent: true, to: address };
 }
 
-// When the employee finished all five steps: his copies go to him by themselves — WhatsApp, and email
-// when he gave one — and a copy of both to the business mailbox. Never throws; what failed is logged.
-async function sendOnCompletion(e) {
-  const tries = [['employee', 'whatsapp'], ...(e.personal?.email ? [['employee', 'email']] : []), ...(biz().email ? [['email', 'email', biz().email]] : [])];
-  for (const [to, via, email] of tries) {
-    try { await sendDocs(e, { to, via, email }); } catch (err) { console.error(`[EmployeeDocs] completion → ${to}/${via}:`, err.message); }
+// When the employee finished all five steps he is told where his documents are: a link by WhatsApp,
+// and by email when he gave one. No file leaves the system here. Never throws; what failed is logged.
+async function sendOnCompletion(e, origin) {
+  for (const via of ['whatsapp', ...(e.personal?.email ? ['email'] : [])]) {
+    try { await sendDocs(e, { to: 'employee', via, origin }); } catch (err) { console.error(`[EmployeeDocs] completion → ${via}:`, err.message); }
   }
 }
 

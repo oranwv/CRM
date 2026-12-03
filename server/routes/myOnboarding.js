@@ -50,7 +50,8 @@ async function storeSignature(dataUrl, name) {
 }
 
 // Save one step: its columns, the step mark, and — when it was the last one — hand over to the manager.
-async function finishStep(e, key, cols) {
+const originOf = req => (req.headers.origin || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+async function finishStep(req, e, key, cols) {
   const steps = { ...(e.steps || {}), [key]: { done: true, at: new Date().toISOString() } };
   const all = STEPS.every(k => steps[k]?.done);
   const names = Object.keys(cols);
@@ -60,8 +61,9 @@ async function finishStep(e, key, cols) {
       WHERE id = $1 RETURNING *`,
     [e.id, JSON.stringify(steps), all ? 'waiting_approval' : 'in_progress',
       ...names.map(c => (c === 'contract_signed_at' ? cols[c] : JSON.stringify(cols[c])))]);
-  // Phase 189: with the last step, his copies (form 101 and the signed contract) go out to him by themselves
-  if (all) setImmediate(() => require('../services/employeeDocs').sendOnCompletion(row).catch(() => {}));
+  // Phase 189 / 193: with the last step he is sent a link to his documents (never the files — see employeeDocs.sendDocs)
+  const origin = originOf(req);
+  if (all) setImmediate(() => require('../services/employeeDocs').sendOnCompletion(row, origin).catch(() => {}));
   return { ok: true, steps: stepsState(row), status: row.status, completed: all };
 }
 
@@ -134,7 +136,7 @@ router.post('/details', upload.fields([{ name: 'id_front', maxCount: 1 }, { name
       files[key] = (await uploadBuffer(f.buffer, f.originalname || `${key}.jpg`, f.mimetype)).storedName;
     }
     if (!files.id_front) return res.status(400).json({ error: 'חסר צילום של תעודת הזהות' });
-    res.json(await finishStep(e, 'details', { personal: p, files }));
+    res.json(await finishStep(req, e, 'details', { personal: p, files }));
   } catch (err) { console.error('[MyOnboarding] details:', err.message); res.status(500).json({ error: 'השמירה נכשלה' }); }
 });
 
@@ -162,7 +164,7 @@ router.post('/form101', async (req, res) => {
     const now = new Date();
     const form101 = { ...a, tax_year: Number(now.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).slice(0, 4)),
       signed_at: now.toISOString(), signed_ip: req.ip, signature_file: sig };
-    res.json(await finishStep(e, 'form101', { form101, files: { ...(e.files || {}), sig101: sig } }));
+    res.json(await finishStep(req, e, 'form101', { form101, files: { ...(e.files || {}), sig101: sig } }));
   } catch (err) { console.error('[MyOnboarding] form101:', err.message); res.status(500).json({ error: 'השמירה נכשלה' }); }
 });
 
@@ -173,7 +175,7 @@ router.post('/pension', async (req, res) => {
     const has_fund = req.body?.has_fund;
     if (!['yes', 'no', 'unsure'].includes(has_fund)) return res.status(400).json({ error: 'צריך לבחור תשובה' });
     const fund_name = has_fund === 'yes' ? clean(req.body?.fund_name) : '';
-    res.json(await finishStep(e, 'pension', { pension: { has_fund, fund_name, at: new Date().toISOString() } }));
+    res.json(await finishStep(req, e, 'pension', { pension: { has_fund, fund_name, at: new Date().toISOString() } }));
   } catch (err) { console.error('[MyOnboarding] pension:', err.message); res.status(500).json({ error: 'השמירה נכשלה' }); }
 });
 
@@ -188,7 +190,7 @@ router.post('/contract', async (req, res) => {
     if (!sig) return res.status(400).json({ error: 'חסרה חתימה' });
     const at = new Date().toISOString();
     const snapshot = { ...(await contractOf(e)), signed: { at, user_id: req.user.id, name: e.full_name, ip: req.ip, ua: clean(req.headers['user-agent'], 300) } };
-    res.json(await finishStep(e, 'contract', { contract_snapshot: snapshot, contract_signed_at: at, files: { ...(e.files || {}), sig_contract: sig } }));
+    res.json(await finishStep(req, e, 'contract', { contract_snapshot: snapshot, contract_signed_at: at, files: { ...(e.files || {}), sig_contract: sig } }));
   } catch (err) { console.error('[MyOnboarding] contract:', err.message); res.status(500).json({ error: 'החתימה נכשלה' }); }
 });
 
@@ -198,7 +200,7 @@ router.post('/consents', async (req, res) => {
     const e = await own(req, res); if (!e) return;
     if (req.body?.harassment !== true) return res.status(400).json({ error: 'צריך לאשר שקראת את התקנון למניעת הטרדה מינית' });
     if (typeof req.body?.location !== 'boolean') return res.status(400).json({ error: 'צריך לבחור: מסכים/ה או לא מסכים/ה לרישום מיקום' });
-    res.json(await finishStep(e, 'consents', { consents: { location: req.body.location, harassment: true, at: new Date().toISOString(), ip: req.ip } }));
+    res.json(await finishStep(req, e, 'consents', { consents: { location: req.body.location, harassment: true, at: new Date().toISOString(), ip: req.ip } }));
   } catch (err) { console.error('[MyOnboarding] consents:', err.message); res.status(500).json({ error: 'השמירה נכשלה' }); }
 });
 
@@ -219,7 +221,7 @@ router.post('/send-me', async (req, res) => {
     const e = await mine(req.user.id);
     if (!e) return res.status(404).json({ error: 'לא נמצא תהליך קליטה למשתמש שלך' });
     const which = (Array.isArray(req.body?.which) ? req.body.which : []).filter(k => k === 'form101' || k === 'contract');
-    try { res.json(await require('../services/employeeDocs').sendDocs(e, { to: 'employee', via: req.body?.via === 'email' ? 'email' : 'whatsapp', which })); }
+    try { res.json(await require('../services/employeeDocs').sendDocs(e, { to: 'employee', via: req.body?.via === 'email' ? 'email' : 'whatsapp', which, origin: originOf(req) })); }
     catch (err) { console.error('[MyOnboarding] send-me:', err.message); res.status(400).json({ error: /[\u0590-\u05ff]/.test(err.message) ? err.message : 'השליחה נכשלה. נסו שוב.' }); }
   } catch (err) { console.error('[MyOnboarding] send-me:', err.message); res.status(500).json({ error: 'השליחה נכשלה' }); }
 });

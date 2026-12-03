@@ -475,7 +475,7 @@ export default function MyOnboardingPage() {
         <h1 className="text-2xl font-black text-slate-900">שלום {d.employee.full_name.split(' ')[0]}, טוב שהצטרפת</h1>
         <div className="text-sm text-slate-700 leading-relaxed">
           {d.open ? '5 שלבים קצרים, כ-7 דקות. כל שלב נשמר בנפרד, אפשר לעצור ולחזור בכל רגע.'
-            : d.employee.status === 'active' ? 'הקליטה שלך הושלמה ואושרה. המסמכים שלך נשארים כאן.' : 'סיימת את כל השלבים. טופס 101 והחוזה החתום נשלחו אליך בוואטסאפ, והם נשארים גם כאן. המנהל יעבור על הפרטים ויאשר.'}
+            : d.employee.status === 'active' ? 'הקליטה שלך הושלמה ואושרה. המסמכים שלך נשארים כאן.' : 'סיימת את כל השלבים. טופס 101 והחוזה החתום שלך זמינים כאן להצגה ולהורדה, בכל פעם שתיכנס עם המשתמש שלך. המנהל יעבור על הפרטים ויאשר.'}
         </div>
       </div>
       <div className="flex gap-1" role="img" aria-label={`${doneCount} מתוך ${STEPS.length} שלבים הושלמו`}>
