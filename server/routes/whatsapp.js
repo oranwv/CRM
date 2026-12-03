@@ -2,6 +2,7 @@ const router = require('express').Router();
 const pool = require('../db/pool');
 const requireAuth = require('../middleware/auth');
 const axios = require('axios');
+const { uploadToGreen, greenErrText, realMime } = require('../services/waOutbound');
 const multer = require('multer');
 const fs = require('fs');
 const os = require('os');
@@ -431,6 +432,7 @@ router.post('/send-file', requireAuth, upload.single('file'), async (req, res) =
     let fileName = null;
     let fileMime = 'application/octet-stream';
     let tmpPath = null;
+    let lastSendError = '';
 
     if (driveFileId && !req.file) {
       // Download from Drive to a temp file
@@ -458,11 +460,9 @@ router.post('/send-file', requireAuth, upload.single('file'), async (req, res) =
       const lTmpPath = path.join(os.tmpdir(), `leadfile_wa_${Date.now()}_${fName}`);
       fs.writeFileSync(lTmpPath, Buffer.from(fileRes.data));
 
-      const uploadFd = new FormData();
-      uploadFd.append('file', fs.createReadStream(lTmpPath), { filename: fName, contentType: fType || 'application/octet-stream' });
-      const uploadUrl = `${process.env.GREEN_API_URL}/waInstance${process.env.GREEN_API_INSTANCE}/uploadFile/${process.env.GREEN_API_TOKEN}`;
-      const uploadRes = await axios.post(uploadUrl, uploadFd, { headers: uploadFd.getHeaders() });
-      const urlFile = uploadRes.data.urlFile;
+      let urlFile;
+      try { urlFile = await uploadToGreen({ path: lTmpPath }, fName, fType); }
+      catch (e) { try { fs.unlinkSync(lTmpPath); } catch {} throw e; }
 
       const sendUrl = `${process.env.GREEN_API_URL}/waInstance${process.env.GREEN_API_INSTANCE}/sendFileByUrl/${process.env.GREEN_API_TOKEN}`;
       const leadFileSentTo = [];
@@ -474,11 +474,12 @@ router.post('/send-file', requireAuth, upload.single('file'), async (req, res) =
           leadFileSentTo.push(phone);
           leadFileMsgIds[phone] = sendRes?.idMessage || null;
         } catch (err) {
+          lastSendError = greenErrText(err);
           console.error('[WhatsApp] file send failed for', phone, err.response?.data || err.message);
         }
       }
       fs.unlinkSync(lTmpPath);
-      if (!leadFileSentTo.length) return res.status(500).json({ error: 'Failed to send file' });
+      if (!leadFileSentTo.length) return res.status(500).json({ error: 'וואטסאפ לא קיבל את הקובץ', detail: lastSendError });
 
       const logBody = message ? `${message}\n[[FILE:${existingId}|${fName}]]` : `[[FILE:${existingId}|${fName}]]`;
       try {
@@ -501,18 +502,15 @@ router.post('/send-file', requireAuth, upload.single('file'), async (req, res) =
       fileName = fileName || Buffer.from(req.file.originalname, 'latin1').toString('utf8');
       fileMime = fileMime !== 'application/octet-stream' ? fileMime : (req.file.mimetype || 'application/octet-stream');
 
+      fileMime = realMime(fileMime, fileName);
+
       // Step 1: upload file to Green API storage → get public URL
-      const uploadFd = new FormData();
-      uploadFd.append('file', fs.createReadStream(req.file.path), {
-        filename: fileName,
-        contentType: fileMime,
-      });
-      const uploadUrl = `${process.env.GREEN_API_URL}/waInstance${process.env.GREEN_API_INSTANCE}/uploadFile/${process.env.GREEN_API_TOKEN}`;
-      const uploadRes = await axios.post(uploadUrl, uploadFd, { headers: uploadFd.getHeaders() });
-      const urlFile = uploadRes.data.urlFile;
+      const urlFile = await uploadToGreen({ path: req.file.path }, fileName, fileMime);
 
       // Step 2: save to Supabase storage before deleting temp
-      const { storedName } = await uploadFile(req.file.path, fileName, fileMime);
+      let storedName;
+      try { ({ storedName } = await uploadFile(req.file.path, fileName, fileMime)); }
+      catch (e) { throw Object.assign(new Error('storage upload failed'), { userMessage: 'שמירת הקובץ במערכת נכשלה', detail: e.message }); }
 
       // Step 3: send via URL
       const sendUrl = `${process.env.GREEN_API_URL}/waInstance${process.env.GREEN_API_INSTANCE}/sendFileByUrl/${process.env.GREEN_API_TOKEN}`;
@@ -528,10 +526,11 @@ router.post('/send-file', requireAuth, upload.single('file'), async (req, res) =
           sentPhones.push(phone);
           sentMsgIds[phone] = sendRes?.idMessage || null;
         } catch (err) {
+          lastSendError = greenErrText(err);
           console.error('[WhatsApp] file send failed for', phone, err.response?.data || err.message);
         }
       }
-      if (!sentPhones.length) throw new Error('Green API rejected every recipient');
+      if (!sentPhones.length) throw Object.assign(new Error('Green API rejected every recipient'), { userMessage: 'וואטסאפ לא קיבל את הקובץ', detail: lastSendError });
       fs.unlinkSync(req.file.path);
 
       // Step 4: insert into files table to get an ID for the timeline marker
@@ -574,8 +573,9 @@ router.post('/send-file', requireAuth, upload.single('file'), async (req, res) =
     res.json({ success: true });
   } catch (err) {
     if (req.file) try { fs.unlinkSync(req.file.path); } catch {}
-    console.error('[WhatsApp] send-file error:', err.response?.data || err.message);
-    res.status(500).json({ error: 'Failed to send file' });
+    console.error('[WhatsApp] send-file error:', err.detail || err.response?.data || err.message);
+    // Phase 191 — say which step failed and what the provider answered, instead of a bare "failed".
+    res.status(500).json({ error: err.userMessage || 'שליחת הקובץ נכשלה', detail: err.detail || greenErrText(err) });
   }
 });
 

@@ -5,6 +5,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import api from '../api';
+import { waSendErrorText } from '../utils/waSendError';
 import { useAppMode } from '../context/AppModeContext';
 import { openLead } from '../utils/openLead';
 import { WaBubbleBody } from '../components/LeadCard';
@@ -339,8 +340,9 @@ function ChatPane({ leadId, chat, onBack, onOpenLead, onChanged }) {
     const body = text.trim();
     if ((!body && !files.length) || sending) return;
     setSending(true);
+    const progress = { textSent: false, filesSent: 0, failedName: '' };
     try {
-      if (body) await api.post('/whatsapp/send', { leadId, message: body, phone: replyPhone || undefined });
+      if (body) { await api.post('/whatsapp/send', { leadId, message: body, phone: replyPhone || undefined }); progress.textSent = true; }
       for (let i = 0; i < files.length; i++) {
         if (i > 0 || body) await new Promise(r => setTimeout(r, 2000));
         const fd = new FormData();
@@ -351,11 +353,16 @@ function ChatPane({ leadId, chat, onBack, onOpenLead, onChanged }) {
         if (att.type === 'local') fd.append('file', att.file);
         else if (att.type === 'drive') fd.append('driveFileId', att.fileId);
         else if (att.type === 'lead_file') fd.append('leadFileId', att.fileId);
+        progress.failedName = att.name || att.file?.name || att.filename || '';
         await api.post('/whatsapp/send-file', fd);
+        progress.filesSent++; progress.failedName = '';
       }
       setText(''); setFiles([]);
-    } catch {
-      alert('שגיאה בשליחת הוואטסאפ');
+    } catch (err) {
+      alert(waSendErrorText(err, progress));
+      // What already went out must not be sent again on the next try.
+      if (progress.textSent) setText('');
+      if (progress.filesSent) setFiles(list => list.slice(progress.filesSent));
     }
     await load();
     onChanged();

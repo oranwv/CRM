@@ -2,6 +2,7 @@ import { CallbackButton } from './CallbackTime';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import AssigneesSelect, { assigneeIdsOf } from './AssigneesSelect';
 import api from '../api';
+import { waSendErrorText } from '../utils/waSendError';
 import useBackGuard, { DIRTY_MSG } from '../hooks/useBackGuard';
 import DriveFilePicker from './DriveFilePicker';
 import { useAppMode } from '../context/AppModeContext';
@@ -5356,12 +5357,14 @@ function WhatsAppTab({ leadId, allPhones, allPhoneLabels = {}, allEmails = [], l
   async function sendWA() {
     if (!body.trim() && !attachments.length) return;
     setSaving(true);
+    const progress = { textSent: false, filesSent: 0, failedName: '' };
     try {
       if (!attachments.length) {
         await api.post('/whatsapp/send', { leadId, message: body, phone: waPhone || undefined });
       } else {
         if (body.trim()) {
           await api.post('/whatsapp/send', { leadId, message: body, phone: waPhone || undefined });
+          progress.textSent = true;
         }
         for (let i = 0; i < attachments.length; i++) {
           if (i > 0) await new Promise(r => setTimeout(r, 2000));
@@ -5373,12 +5376,20 @@ function WhatsAppTab({ leadId, allPhones, allPhoneLabels = {}, allEmails = [], l
           if (att.type === 'local') fd.append('file', att.file);
           else if (att.type === 'drive') fd.append('driveFileId', att.fileId);
           else if (att.type === 'lead_file') fd.append('leadFileId', att.fileId);
+          progress.failedName = att.name || att.file?.name || att.filename || '';
           await api.post('/whatsapp/send-file', fd);
+          progress.filesSent++; progress.failedName = '';
         }
       }
       setBody(''); setAttachments([]); setAdding(null);
       await onSent();
-    } catch { alert('שגיאה בשליחת הוואטסאפ'); }
+    } catch (err) {
+      alert(waSendErrorText(err, progress));
+      // What already went out must not be sent again on the next try.
+      if (progress.textSent) setBody('');
+      if (progress.filesSent) setAttachments(list => list.slice(progress.filesSent));
+      if (progress.textSent || progress.filesSent) { try { await onSent(); } catch {} }
+    }
     setSaving(false);
   }
 

@@ -2096,6 +2096,25 @@ under the title, the employee's name and id underlined inside the parties line, 
 signature table (image above the line, "העובד" / "המעסיק" under it). The signing time, IP and browser
 stay in `contract_snapshot.signed`, not on the page.
 
+### Phase 191 — WhatsApp file send: documented upload form + real failure reasons ✅ Built 2026-12-03 (1.72.2)
+Owner: sending a .docx from the lead card answered only "שגיאה בשליחת הוואטסאפ". The cause could
+not be read from here (no access to the production log, and the route answered a bare
+"Failed to send file").
+- `services/waOutbound.js` → `uploadToGreen({ buffer | path }, fileName, mime)`: Green API's
+  `uploadFile` is documented as the raw file in the request body with its Content-Type; all our
+  callers posted a multipart form. Raw goes first, multipart stays as fallback; `realMime()`
+  derives the type from the extension when it arrives as octet-stream. Used by
+  `POST /whatsapp/send-file` (device / Drive / lead file), `sendFileToPhones` and the supplier
+  file send.
+- `POST /whatsapp/send-file` answers `{ error, detail }`: "העלאת הקובץ לוואטסאפ נכשלה" /
+  "שמירת הקובץ במערכת נכשלה" / "וואטסאפ לא קיבל את הקובץ" + the provider's own answer.
+- Client (`utils/waSendError.js`, LeadCard + WhatsAppPage): the alert names the file, says whether
+  the text went out, shows the reason; what was already sent is removed from the box so a retry
+  does not send it twice.
+Verified against a local stand-in for Green API (raw body byte-identical, fallback, error texts,
+Hebrew file name through the real route). NOT verified against the real Green API — whether this
+fixes the owner's failure is unknown until he retries; the new alert will show the reason if not.
+
 ### Phase 189 — עובדים: form 101 on the official form, the signed contract as PDF, viewing and sending ✅ Built 2026-12-03 (1.72.0) — the layout was checked by drawing sample answers over the form's pages; routes pass node --check, client builds, eslint clean; **the PDF rendering (Chromium), WhatsApp and email were not run** — first real run is on production
 Oran: form 101 should be shown to the employee after he fills it and to the employer who goes over the
 file, downloadable and sendable by WhatsApp or email; the 101 and the signed contract should be sent to
