@@ -206,6 +206,24 @@ router.get('/', async (req, res) => {
   }
 });
 
+// POST /api/leads/read-screenshots (multipart `images`, up to 12) — Phase 198. Reads lead details
+// out of screenshots with a vision model and returns them for confirmation; saves nothing.
+const shotUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 12 } });
+router.post('/read-screenshots', (req, res, next) => shotUpload.array('images', 12)(req, res, err => {
+  if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'תמונה גדולה מדי (עד 10MB לתמונה)' : err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE' ? 'אפשר להעלות עד 12 תמונות בבת אחת' : 'העלאת התמונות נכשלה' });
+  next();
+}), async (req, res) => {
+  const images = (req.files || []).filter(f => /^image\/(png|jpe?g|webp|gif)$/i.test(f.mimetype)).map(f => ({ buffer: f.buffer, mime: f.mimetype }));
+  if (!images.length) return res.status(400).json({ error: 'לא נבחרו תמונות (PNG / JPG / WEBP)' });
+  try {
+    const { readLeadScreenshots } = require('../services/leadScreenshots');
+    res.json(await readLeadScreenshots(images, pool));
+  } catch (err) {
+    console.error('[Leads] read-screenshots error:', err.message);
+    res.status(500).json({ error: 'קריאת התמונות נכשלה, נסה שוב', detail: String(err.message || '').slice(0, 200) });
+  }
+});
+
 // GET /api/leads/unopened-count — new leads whose card nobody has opened yet (Phase 112)
 router.get('/unopened-count', async (req, res) => {
   try {

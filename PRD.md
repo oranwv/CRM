@@ -2102,6 +2102,28 @@ Oran, on Phase 196: "לא, אם הוא מחובר אז זה בסדר שזה יכ
   `/status` returns `exists`. The separate bar above "השעות שלי" for clock-only users is replaced by the
   card; the header badge for regular users stays.
 
+### Phase 198 — New leads from screenshots ✅ Built 2026-12-03 (1.73.0)
+Owner sent three screenshots (two of one Instagram chat, one lead e-mail from כלות אורבניות) and
+asked that uploading such images opens the leads by image processing. Mock-up approved 3.12 —
+he chose to keep the confirmation screen (not fully automatic).
+- `services/leadScreenshots.js`: `readLeadScreenshots(images, pool)` sends the images to the
+  vision model (`gpt-4o`, JSON answer, metered as `leads-from-screenshots`) with rules: the customer
+  is the lead (not the venue / the forwarding service), several images of one chat = one lead,
+  phone digits copied exactly or null, message dates are not event dates. `cleanLeads()` normalises
+  the answer (phone → 05…, date / guests / source validation, merge rows with the same phone) and
+  each lead gets `existing` when its phone already belongs to a lead (`findLeadByPhone`).
+- `POST /api/leads/read-screenshots` (multipart `images`, ≤12, ≤10MB each) — reads only, saves nothing.
+- Client: `LeadsFromScreenshots.jsx` inside `AddLeadModal` (button above the manual form). Confirmation
+  cards with editable name / phone / event type / date / guests / source / e-mail / note; an existing
+  phone is warned about and left unticked; a ticked lead needs name + phone. Adding goes through the
+  ordinary `POST /api/leads` (so all the usual side effects) and then uploads each lead's screenshots
+  to `POST /api/leads/:id/files`. One lead → its card opens; several → back to the list.
+- An origin that is not one of the fixed lead sources (e.g. "כלות אורבניות") is saved as source
+  `manual` with "מקור הפנייה: …" at the top of the note.
+Verified: clean-up rules and the route with a stand-in model; the whole screen in headless Chromium
+with the owner's three screenshots. NOT verified: the real model's reading of real screenshots (no
+API key in the build environment) — first real use is the test.
+
 ### Phase 196 — עובדים: the whole onboarding is behind the employee's password, even when logged in ✅ Built 2026-12-03 (1.72.7) — routes pass node --check, client builds, eslint clean; not seen in a browser
 Oran: "אני רוצה שגם לפתיחת הלינק בוואטסאפ - שמי שהוא לא אותו העובד לא יוכל לפתוח את המילוי פרטים וחתימה על
 החוזה וכו' - כלומר יהיה צריך להקיש שם משתמש וסיסמה".

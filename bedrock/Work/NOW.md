@@ -6,6 +6,10 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-03 — Phase 198 (1.73.0): new leads from screenshots
+
+- `POST /leads/read-screenshots` (vision, read-only) + `LeadsFromScreenshots.jsx` in the ליד חדש window: confirmation list → ordinary `POST /leads` + screenshots attached as lead files. Real-model accuracy not yet seen — waiting for the owner's first real use.
+
 ## 2026-12-03 — Phase 191 (1.72.2): WhatsApp file send — raw upload + real error reasons
 
 - OPEN: owner's .docx send failed with a bare error; root cause unknown (no prod log access). `uploadToGreen` now posts the raw file (documented form) with multipart fallback, and failures return `{error, detail}` shown in the alert. Waiting for his retry / the detail text.
