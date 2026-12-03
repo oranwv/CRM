@@ -2087,6 +2087,19 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 195 — עובדים: the whole onboarding is behind the employee's password, even when logged in ✅ Built 2026-12-03 (1.72.6) — routes pass node --check, client builds, eslint clean; not seen in a browser
+Oran: "אני רוצה שגם לפתיחת הלינק בוואטסאפ - שמי שהוא לא אותו העובד לא יוכל לפתוח את המילוי פרטים וחתימה על
+החוזה וכו' - כלומר יהיה צריך להקיש שם משתמש וסיסמה".
+- Server (`routes/myOnboarding.js`): a `router.use` gate — every route except `/status` (the badge) and
+  `/unlock` answers 423 without a valid pass (`x-doc-pass`, the JWT of Phase 194). One pass now covers
+  the page and the documents and holds 30 minutes; five wrong tries still wait ten minutes.
+- Client: `docPass.js` keeps the pass in memory, attaches it to every `/my-onboarding` request and
+  raises 'crm-onboarding-locked' on a 423. `MyOnboardingPage` shows `Gate` (user name + password)
+  before anything is loaded, and again as an overlay when the pass runs out — the step being filled
+  stays mounted, so nothing typed is lost. `EmployeeDocButtons` (self) no longer has its own form.
+- What it protects against: the link opened by someone else, a device where the employee is still
+  signed in. Not against someone who knows his password.
+
 ### Phase 194 — עובדים: the employee's documents open only after he types his user name and password again ✅ Built 2026-12-03 (1.72.5) — routes pass node --check, client builds, eslint clean; not seen in a browser
 Oran: "כן גם למי שמחובר - שיכניס את שם המשתמש והסיסמה", and that the employee should still be able to
 show the file from the link and press download.

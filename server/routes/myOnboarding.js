@@ -67,6 +67,45 @@ async function finishStep(req, e, key, cols) {
   return { ok: true, steps: stepsState(row), status: row.status, completed: all };
 }
 
+// Phase 194 (Oran: "גם למי שמחובר - שיכניס את שם המשתמש והסיסמה"): being logged in is not enough to open
+// a document. The employee types his user name and password again (POST /unlock) and gets a pass that
+// is good for ten minutes and only for his own documents; GET /pdf/:which refuses (423) without it.
+// So a phone left open, or a link opened on a device where he is still signed in, does not give the
+// files away. Five wrong tries lock the unlocking for ten minutes.
+// Phase 195 (Oran: the same for the onboarding itself — "מי שהוא לא אותו העובד לא יוכל לפתוח את מילוי
+// הפרטים וחתימה על החוזה"): the pass is now needed for everything here except the badge (/status) and
+// /unlock itself — reading the onboarding, saving a step, signing, the documents. It holds 30 minutes;
+// when it runs out in the middle of a step the screen asks for the password again and keeps what was typed.
+const jwt = require('jsonwebtoken');
+const bcrypt = require('bcryptjs');
+const UNLOCK_MIN = 30;   // how long one typing of the password holds
+const LOCKOUT_MIN = 10;  // the wait after five wrong tries
+const tries = new Map(); // user id → { n, until }
+router.post('/unlock', async (req, res) => {
+  const t = tries.get(req.user.id);
+  if (t && t.n >= 5 && Date.now() < t.until) return res.status(429).json({ error: `יותר מדי ניסיונות. נסו שוב בעוד ${LOCKOUT_MIN} דקות.` });
+  try {
+    const { rows: [u] } = await pool.query('SELECT username, password_hash FROM users WHERE id = $1', [req.user.id]);
+    const name = String(req.body?.username || '').trim().toLowerCase();
+    const ok = !!u && name === String(u.username).trim().toLowerCase() && await bcrypt.compare(String(req.body?.password || ''), u.password_hash);
+    if (!ok) {
+      tries.set(req.user.id, { n: (t && Date.now() < t.until ? t.n : 0) + 1, until: Date.now() + LOCKOUT_MIN * 60000 });
+      return res.status(403).json({ error: 'שם המשתמש או הסיסמה לא נכונים' });
+    }
+    tries.delete(req.user.id);
+    res.json({ pass: jwt.sign({ id: req.user.id, scope: 'employee-docs' }, process.env.JWT_SECRET, { expiresIn: `${UNLOCK_MIN}m` }), minutes: UNLOCK_MIN });
+  } catch (err) { console.error('[MyOnboarding] unlock:', err.message); res.status(500).json({ error: 'הבדיקה נכשלה. נסו שוב.' }); }
+});
+function unlocked(req) {
+  try { const p = jwt.verify(String(req.headers['x-doc-pass'] || ''), process.env.JWT_SECRET); return p.scope === 'employee-docs' && p.id === req.user.id; }
+  catch { return false; }
+}
+
+router.use((req, res, next) => {
+  if (req.path === '/status' || req.path === '/unlock' || unlocked(req)) return next();
+  res.status(423).json({ error: 'כדי להמשיך צריך להזין שם משתמש וסיסמה', code: 'locked' });
+});
+
 // For the "קליטה להשלים" badge at the top of the system
 router.get('/status', async (req, res) => {
   try {
@@ -206,37 +245,7 @@ router.post('/consents', async (req, res) => {
 
 // Phase 189 — his own documents: view / download as PDF, and "שלח לי" by WhatsApp or email. Open also
 // after the onboarding was completed (mine() covers waiting_approval and active).
-// Phase 194 (Oran: "גם למי שמחובר - שיכניס את שם המשתמש והסיסמה"): being logged in is not enough to open
-// a document. The employee types his user name and password again (POST /unlock) and gets a pass that
-// is good for ten minutes and only for his own documents; GET /pdf/:which refuses (423) without it.
-// So a phone left open, or a link opened on a device where he is still signed in, does not give the
-// files away. Five wrong tries lock the unlocking for ten minutes.
-const jwt = require('jsonwebtoken');
-const bcrypt = require('bcryptjs');
-const UNLOCK_MIN = 10;
-const tries = new Map(); // user id → { n, until }
-router.post('/unlock', async (req, res) => {
-  const t = tries.get(req.user.id);
-  if (t && t.n >= 5 && Date.now() < t.until) return res.status(429).json({ error: `יותר מדי ניסיונות. נסו שוב בעוד ${UNLOCK_MIN} דקות.` });
-  try {
-    const { rows: [u] } = await pool.query('SELECT username, password_hash FROM users WHERE id = $1', [req.user.id]);
-    const name = String(req.body?.username || '').trim().toLowerCase();
-    const ok = !!u && name === String(u.username).trim().toLowerCase() && await bcrypt.compare(String(req.body?.password || ''), u.password_hash);
-    if (!ok) {
-      tries.set(req.user.id, { n: (t && Date.now() < t.until ? t.n : 0) + 1, until: Date.now() + UNLOCK_MIN * 60000 });
-      return res.status(403).json({ error: 'שם המשתמש או הסיסמה לא נכונים' });
-    }
-    tries.delete(req.user.id);
-    res.json({ pass: jwt.sign({ id: req.user.id, scope: 'employee-docs' }, process.env.JWT_SECRET, { expiresIn: `${UNLOCK_MIN}m` }), minutes: UNLOCK_MIN });
-  } catch (err) { console.error('[MyOnboarding] unlock:', err.message); res.status(500).json({ error: 'הבדיקה נכשלה. נסו שוב.' }); }
-});
-function unlocked(req) {
-  try { const p = jwt.verify(String(req.headers['x-doc-pass'] || ''), process.env.JWT_SECRET); return p.scope === 'employee-docs' && p.id === req.user.id; }
-  catch { return false; }
-}
-
 router.get('/pdf/:which', async (req, res) => {
-  if (!unlocked(req)) return res.status(423).json({ error: 'כדי לפתוח את המסמך צריך להזין שם משתמש וסיסמה', code: 'locked' });
   try {
     const docs = require('../services/employeeDocs');
     const e = await mine(req.user.id);
