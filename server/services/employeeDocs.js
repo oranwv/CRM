@@ -85,20 +85,27 @@ async function form101Pdf(e) {
 }
 
 // ---- the signed contract --------------------------------------------------------------------
-async function contractPdf(e) {
-  const c = e.contract_snapshot;
-  if (!c?.signed) throw new Error('החוזה עוד לא נחתם');
-  const [mine, staff] = await Promise.all([storedImage(e.files?.sig_contract), setting('staff_signature')]);
+// allowDraft (the manager only, Phase 198): before the employee signed, the contract as it stands now
+// with empty date and signature lines — to read on paper or pass to a lawyer.
+async function contractPdf(e, { allowDraft = false } = {}) {
+  let c = e.contract_snapshot;
+  const signed = !!c?.signed;
+  if (!signed) {
+    if (!allowDraft) throw new Error('החוזה עוד לא נחתם');
+    c = await require('../routes/employees').contractFor(e);
+  }
+  const [mine, staff] = signed ? await Promise.all([storedImage(e.files?.sig_contract), setting('staff_signature')]) : ['', ''];
   // Laid out like the customer's signed contract (routes/contracts.js, Oran 3.12.2026): the date at the
   // top as "שנערך ונחתם ביום ____" with the value on an underline, the employee's name and id number
   // underlined in the parties line, and each signature sitting on its line with the party's title under it.
-  const date = new Date(c.signed.at).toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' });
+  const date = signed ? new Date(c.signed.at).toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' }) : '';
+  const blank = '<span style="display:inline-block;min-width:110px;border-bottom:1px solid #333">&nbsp;</span>';
   const ul = (text, pad = 30) => `<span style="display:inline-block;border-bottom:1px solid #333;padding:0 ${pad}px 0 ${pad}px">${esc(text)}</span>`;
   const para = t => `<p>${esc(t).replace(/\n/g, '<br>')}</p>`;
   // the employee's line of the parties: his name and id number get the underline of a filled-in blank
   const party = (t, i) => {
     let h = esc(t);
-    if (i === 1) for (const v of [c.signed.name, e.personal?.id_number]) if (v && h.includes(esc(v))) h = h.replace(esc(v), ul(v, 14));
+    if (i === 1 && signed) for (const v of [c.signed.name, e.personal?.id_number]) if (v && h.includes(esc(v))) h = h.replace(esc(v), ul(v, 14));
     return `<p>${h}</p>`;
   };
   const sig = src => (src ? `<img src="${src}" style="max-height:70px;max-width:180px;display:block;margin:0 auto">` : '<div style="height:70px"></div>');
@@ -111,7 +118,7 @@ async function contractPdf(e) {
     table.sign .who { border-top: 1px solid #333; padding-top: 4pt; margin-top: 4pt }
   </style></head><body>
     <h1>${esc(c.title)}</h1>
-    <p>שנערך ונחתם ביום ${ul(date)}</p>
+    <p>שנערך ונחתם ביום ${signed ? ul(date) : blank}</p>
     ${c.parties.map(party).join('')}
     ${c.recitals.map((t, i) => (i === c.recitals.length - 1 ? `<p class="last">${esc(t)}</p>` : para(t))).join('')}
     ${[...c.sections, ...c.appendices].map(sec => `<h2>${esc(sec.heading)}</h2>${sec.paragraphs.map(para).join('')}`).join('')}
@@ -120,7 +127,7 @@ async function contractPdf(e) {
       <td>${sig(staff.startsWith('data:image/') ? staff : '')}<div class="who">המעסיק</div></td>
     </tr></table>
   </body></html>`;
-  return { buffer: await renderPdf(html, { top: '16mm', bottom: '16mm', left: '16mm', right: '16mm' }), name: `הסכם עבודה חתום ${e.full_name} ${dmy(c.signed.at)}.pdf`, mime: 'application/pdf' };
+  return { buffer: await renderPdf(html, { top: '16mm', bottom: '16mm', left: '16mm', right: '16mm' }), name: signed ? `הסכם עבודה חתום ${e.full_name} ${dmy(c.signed.at)}.pdf` : `הסכם עבודה (טיוטה לא חתומה) ${e.full_name}.pdf`, mime: 'application/pdf' };
 }
 
 const BUILD = { form101: form101Pdf, contract: contractPdf };

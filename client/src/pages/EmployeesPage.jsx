@@ -433,6 +433,7 @@ function ContractModal({ employee, onClose, onSent, onEdit }) {
                 ))}
               </div>
             )}
+            <EmployeeDocButtons base={`/employees/${employee.id}`} which="contract" title={c.signed ? 'החוזה החתום כקובץ PDF' : 'החוזה כקובץ PDF (טיוטה, לפני חתימה)'} onlyFile />
             <ContractText c={c} mark={c.signed ? [] : c.custom} onEdit={c.signed ? undefined : editText} />
             {!c.signed && <EmploymentContractAssistant employeeId={employee.id} onContract={setC} manualEdits={manualEdits} />}
             {!c.signed && c.edited?.length > 0 && (

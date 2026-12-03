@@ -2087,6 +2087,23 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 198 — עובדים: the documents download from a real link ✅ Built 2026-12-03 (1.72.9) — the ticket route was run with Chromium on a sample (inline and attachment); client builds, eslint clean; not seen on a phone
+Oran, after trying 1.72.8: "את ההסכם תעשה שיהיה אפשר להוריד וגם את ה-101". The PDF was fetched with the
+login token and given to the browser as an in-memory blob; on phones the download from such a link is
+unreliable, and the buttons appeared only after a first "פתיחת המסמך".
+- `routes/employeeFile.js`, mounted at `/api/employee-file` outside the login wall: `GET /:which?t=<ticket>
+  [&dl=1]` → the PDF, `inline` or `attachment`. The ticket is a JWT (scope 'employee-file', one employee,
+  one document, 5 minutes), issued by `POST /api/my-onboarding/file-link` (needs the password pass) and
+  `POST /api/employees/:id/file-link` (managers). An expired ticket shows a short Hebrew page.
+- `EmployeeDocButtons.jsx`: הצגה and הורדה are shown from the start. Download = `location.assign(link&dl=1)`;
+  view = a tab opened at the click and then pointed at the link. Self mode: the first click asks for the
+  password and then carries on with the same action. The older `GET …/pdf/:which` routes stay but the
+  screens no longer call them.
+- The manager can download the contract from the contract window too — before the signature as an
+  unsigned draft (`contractPdf(e, { allowDraft: true })`: built from the current terms and edits, empty
+  date and signature lines, file name says "טיוטה לא חתומה").
+- Trade-off, stated: for five minutes the link works without a login for whoever holds it.
+
 ### Phase 197 — עובדים: the login is enough to enter the onboarding; it also lives on the employee's own screen ✅ Built 2026-12-03 (1.72.8) — routes pass node --check, client builds, eslint clean on the new files; not seen in a browser
 Oran, on Phase 196: "לא, אם הוא מחובר אז זה בסדר שזה יכניס אותו - רק שלא יכניס עובד אחר - אני לא רוצה שהוא
 יצטרך להקיש סיסמה פעמיים - ואני גם רוצה שזה יופיע לו באזור האישי".

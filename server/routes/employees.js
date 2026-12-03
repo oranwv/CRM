@@ -477,6 +477,22 @@ router.get('/:id/pdf/:which', async (req, res) => {
   } catch (err) { console.error('[Employees] pdf:', err.message); res.status(500).json({ error: 'יצירת הקובץ נכשלה. נסו שוב.' }); }
 });
 
+// Phase 198 — a five-minute link to one document (routes/employeeFile.js), for הצגה / הורדה. For the
+// contract the manager also gets it before the signature, as an unsigned draft.
+router.post('/:id/file-link', async (req, res) => {
+  const which = req.body?.which;
+  try {
+    const docs = require('../services/employeeDocs');
+    const { rows: [e] } = await pool.query(`SELECT * FROM employees WHERE id = $1 AND status <> 'cancelled'`, [req.params.id]);
+    if (!e || !docs.BUILD[which]) return res.status(404).json({ error: 'המסמך לא נמצא' });
+    const ready = docs.available(e)[which];
+    const draft = which === 'contract' && !ready;
+    if (draft && present(e).terms_error) return res.status(409).json({ error: `אי אפשר להפיק חוזה מטיוטה שלא הושלמה: ${present(e).terms_error}` });
+    if (!ready && !draft) return res.status(409).json({ error: 'המסמך עוד לא מוכן: העובד לא סיים את השלב הזה' });
+    res.json({ url: require('./employeeFile').linkFor(e.id, which, draft), draft });
+  } catch (err) { console.error('[Employees] file-link:', err.message); res.status(500).json({ error: 'יצירת הקישור נכשלה' }); }
+});
+
 router.post('/:id/send-docs', async (req, res) => {
   const to = ['employee', 'accountant', 'email'].includes(req.body?.to) ? req.body.to : 'employee';
   const via = req.body?.via === 'email' ? 'email' : 'whatsapp';
