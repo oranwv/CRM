@@ -2087,6 +2087,12 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 191 — עובדים: the business id number is entered from the contract window ✅ Built 2026-12-03 (1.72.2) — client builds, eslint clean; not seen in a browser
+Oran: "איפה אני מכניס את המס עוסק שלנו?" — there was no place: the contract read settings key
+`biz_company_id`, which nothing wrote. `CompanyIdForm` now appears in the contract window whenever the
+contract lists the number as missing, and `PUT /api/employees/business/form101` saves `company_id` (it
+now saves only the fields it is sent, so the 101 details and this one do not overwrite each other).
+
 ### Phase 190 — עובדים: the signed contract PDF is laid out like the customer's contract ✅ Built 2026-12-03 (1.72.1) — rendered with Chromium on a sample and looked at
 Oran, on the sample PDF: the signature sat under its line, the closing sentence "העובד חתם … באופן
 דיגיטלי" should go, and the date belongs at the top "כמו בחוזה הרגיל שלנו": "שנערך ונחתם ביום" with the

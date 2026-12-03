@@ -366,15 +366,36 @@ function SendSection({ employee, label, onSent }) {
   );
 }
 
+// Phase 191 — the business's own id number (עוסק / ח.פ.) goes into the parties line of every contract.
+// It is asked for right where the contract says it is missing, once, and kept in settings.
+function CompanyIdForm({ onSaved }) {
+  const [id, setId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function save(e) {
+    e.preventDefault(); setBusy(true); setError('');
+    try { await api.put('/employees/business/form101', { company_id: id }); onSaved(); }
+    catch (err) { setError(err.response?.data?.error || 'השמירה נכשלה'); setBusy(false); }
+  }
+  return (
+    <form onSubmit={save} className="rounded-xl bg-amber-50 p-3 flex flex-col gap-2">
+      <label className={labelCls}>מספר עוסק או ח.פ. של העסק (מזינים פעם אחת, נכנס לכל החוזים)
+        <input className={inputCls} value={id} onChange={e => setId(e.target.value.replace(/\D/g, ''))} inputMode="numeric" dir="ltr" maxLength={9} required />
+      </label>
+      {error && <div className="text-red-700 font-bold text-sm" role="alert">{error}</div>}
+      <button type="submit" disabled={busy} className="min-h-11 rounded-xl bg-slate-900 text-white text-sm font-black disabled:opacity-60">{busy ? 'שומר…' : 'שמירה'}</button>
+    </form>
+  );
+}
+
 // ---- the contract for this employee. For an onboarding that was not sent yet this is also where it
 // is sent from (Oran, 2.12.2026: fill the details → "הצג חוזה" → at the end "אשר חוזה ושלח לעובד את
 // תהליך הקליטה"), so the manager always reads the contract before the employee gets it.
 function ContractModal({ employee, onClose, onSent, onEdit }) {
   const [c, setC] = useState(null);
   const [error, setError] = useState('');
-  useEffect(() => {
-    api.get(`/employees/${employee.id}/contract`).then(r => setC(r.data)).catch(err => setError(err.response?.data?.error || 'טעינת החוזה נכשלה'));
-  }, [employee.id]);
+  const loadContract = () => api.get(`/employees/${employee.id}/contract`).then(r => setC(r.data)).catch(err => setError(err.response?.data?.error || 'טעינת החוזה נכשלה'));
+  useEffect(() => { loadContract(); }, [employee.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Phase 181: click any text to edit it (until the employee signs). text '' removes a clause, null restores it.
   const [saving, setSaving] = useState(false);
   const [manualEdits, setManualEdits] = useState(0);
@@ -405,6 +426,7 @@ function ContractModal({ employee, onClose, onSent, onEdit }) {
                   {missing.length > 0 && <div className="pt-1.5 font-bold">חסר להשלמה: {missing.join(' · ')}</div>}
                 </div>
               )}
+            {!c.signed && missing.some(m => m.includes('ח.פ.')) && <CompanyIdForm onSaved={loadContract} />}
             {!c.signed && c.custom?.length > 0 && (
               <div className="text-sm text-slate-900 bg-violet-100 rounded-xl p-3">
                 {c.ai_failed ? 'ה-AI לא הצליח לנסח את הטקסט החופשי, ולכן הוא נכנס לחוזה כמו שכתבת. שמירה חוזרת של הפרטים תנסה שוב.' : 'הסעיפים המסומנים בסגול נוסחו על ידי ה-AI מהטקסט החופשי שכתבת. קרא אותם בעיון: הם חלק מהחוזה.'}

@@ -492,14 +492,25 @@ router.post('/:id/send-docs', async (req, res) => {
 // The employer's details that form 101 needs and the business profile does not hold: the deductions
 // file number (תיק ניכויים) and a phone number. Kept in settings (biz_deductions_file, biz_phone).
 router.put('/business/form101', async (req, res) => {
-  const file = String(req.body?.deductions_file || '').replace(/\D/g, '').slice(0, 9);
-  const phone = String(req.body?.phone || '').replace(/[^\d-]/g, '').slice(0, 12);
-  if (file && file.length < 8) return res.status(400).json({ error: 'מספר תיק ניכויים הוא 9 ספרות' });
+  // only the fields that were sent are saved (Phase 191: the business id number is saved from the contract window)
+  const body = req.body || {}, save = [];
+  if ('deductions_file' in body) {
+    const file = String(body.deductions_file || '').replace(/\D/g, '').slice(0, 9);
+    if (file && file.length < 8) return res.status(400).json({ error: 'מספר תיק ניכויים הוא 9 ספרות' });
+    save.push(['biz_deductions_file', file]);
+  }
+  if ('phone' in body) save.push(['biz_phone', String(body.phone || '').replace(/[^\d-]/g, '').slice(0, 12)]);
+  if ('company_id' in body) {
+    const id = String(body.company_id || '').replace(/\D/g, '').slice(0, 9);
+    if (id.length < 8) return res.status(400).json({ error: 'מספר עוסק או ח.פ. הוא 9 ספרות' });
+    save.push(['biz_company_id', id]);
+  }
   try {
-    for (const [k, v] of [['biz_deductions_file', file], ['biz_phone', phone]]) {
+    for (const [k, v] of save) {
       await pool.query(`INSERT INTO settings (key, value, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = NOW()`, [k, v]);
     }
-    res.json({ deductions_file: file, business_phone: phone });
+    const out = Object.fromEntries(save);
+    res.json({ deductions_file: out.biz_deductions_file, business_phone: out.biz_phone, company_id: out.biz_company_id });
   } catch (err) { console.error('[Employees] business/form101:', err.message); res.status(500).json({ error: 'השמירה נכשלה' }); }
 });
 
