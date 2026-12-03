@@ -537,12 +537,14 @@ router.put('/:id/contract-edits', async (req, res) => {
   } catch (err) { console.error('[Employees] contract-edits:', err.message); res.status(500).json({ error: 'השחזור נכשל' }); }
 });
 
-// An onboarding opened by mistake. Only before anything was sent to the employee.
+// An employee file opened by mistake or as a trial run (Phase 183: at any stage, not only before it was
+// sent — Oran runs the whole onboarding once as a test employee and has to be able to clear it).
+// Nothing is deleted: the row becomes 'cancelled', leaves the lists, and its user is free again.
 router.post('/:id/cancel', async (req, res) => {
   try {
     const { rows: [e] } = await pool.query(
-      `UPDATE employees SET status='cancelled', updated_at=NOW() WHERE id=$1 AND status='draft' RETURNING id`, [req.params.id]);
-    if (!e) return res.status(409).json({ error: 'אפשר לבטל רק קליטה שעוד לא נשלחה לעובד' });
+      `UPDATE employees SET status='cancelled', updated_at=NOW() WHERE id=$1 AND status <> 'ended' AND status <> 'cancelled' RETURNING id`, [req.params.id]);
+    if (!e) return res.status(409).json({ error: 'אי אפשר להסיר את העובד הזה מהרשימה' });
     res.json({ ok: true });
   } catch (err) { console.error('[Employees] cancel:', err.message); res.status(500).json({ error: 'הביטול נכשל' }); }
 });

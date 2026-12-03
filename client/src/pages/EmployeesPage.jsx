@@ -553,7 +553,7 @@ function EmployeeCard({ e, onEdit, onContract, onCancelled, onSend, onFile }) {
   const partial = !!e.terms_error; // Phase 178: a saved draft that still lacks details
 
   async function cancel() {
-    if (!window.confirm(`לבטל את הקליטה של ${e.full_name}?`)) return;
+    if (!window.confirm(e.status === 'draft' ? `לבטל את הקליטה של ${e.full_name}?` : `להסיר את ${e.full_name} מרשימת העובדים? זה מיועד לעובד ניסיון או לקליטה שנפתחה בטעות. הנתונים נשמרים במערכת, והמשתמש שלו מתפנה לקליטה חדשה.`)) return;
     setBusy(true); setError('');
     try { await api.post(`/employees/${e.id}/cancel`); onCancelled(); }
     catch (err) { setError(err.response?.data?.error || 'הביטול נכשל'); setBusy(false); }
@@ -609,6 +609,9 @@ function EmployeeCard({ e, onEdit, onContract, onCancelled, onSend, onFile }) {
             <button onClick={cancel} disabled={busy} className="min-h-11 px-4 rounded-xl border-2 border-slate-300 bg-white text-slate-700 font-black disabled:opacity-60">ביטול</button>
           )}
         </div>
+      )}
+      {e.status !== 'draft' && e.status !== 'ended' && (
+        <button onClick={cancel} disabled={busy} className="min-h-11 text-sm font-bold text-slate-600 underline disabled:opacity-60">הסרה מהרשימה (עובד ניסיון או טעות)</button>
       )}
     </div>
   );

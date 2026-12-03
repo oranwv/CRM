@@ -2087,6 +2087,11 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 183 — עובדים: remove a trial / mistaken employee file at any stage ✅ Built 2026-12-03 (1.71.1) — client builds; route change is one WHERE clause
+Oran wants to run the whole onboarding himself as a test employee. `POST /:id/cancel` now accepts every
+status except 'ended' (was: 'draft' only); the card shows "הסרה מהרשימה (עובד ניסיון או טעות)" with a
+confirmation. Soft: the row becomes 'cancelled', nothing is deleted, the user can get a new onboarding.
+
 ### Phase 182 — עובדים: add a clause, remove a whole section, and the AI assistant on the employment contract ✅ Built 2026-12-03 (1.71.0) — routes run on pg-mem with the model mocked, client builds, eslint clean; the real model was not called, not seen in a browser
 Oran: "אני רוצה גם אפשרות להוספת סעיף חדש לגמרי, וגם את העוזר ai שקיים בחוזה ללידים", and a bug report:
 "ניסיתי למחוק סעיף שלם בחוזה וזה לא מחק אותו".
