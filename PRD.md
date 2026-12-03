@@ -2087,6 +2087,13 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 187 — עובדים: the global-pay clause opens with the total gross ✅ Built 2026-12-03 (1.71.5)
+Oran: "אני רוצה שיופיע בחוזה שהשכר הכולל הוא סה"כ הסכום שכתבתי והוא מורכב משני הסעיפים הבאים". Clause
+7.1 for global pay: "שכרו הכולל של העובד הוא X ₪ ברוטו לחודש. השכר הכולל מורכב משני הרכיבים הבאים,
+שיופיעו בנפרד גם בתלוש השכר:" followed by the base salary and the overtime component as before
+(total = wage + global_amount). The two components stay separate lines — that separation is what the
+arrangement rests on. A file whose 7.1 was edited by hand shows the "stale" warning after this change.
+
 ### Phase 186 — עובדים: a real upload button for the id photo ✅ Built 2026-12-03 (1.71.4) — client only; builds, eslint clean; not seen in a browser
 Oran: "בהעלאת תמונה של תעודת הזהות צריך שיהיה כפתור העלה קובץ - זה לא ברור שם שצריך ללחוץ על משהו".
 `FileButton` in `MyOnboardingPage.jsx` replaces the two bare `<input type="file">`: a violet button with

@@ -44,7 +44,9 @@ function paySection(e) {
   if (e.pay_type === 'hourly') {
     p.push(`7.1 שכר העובד הוא ${money(e.wage)} ₪ ברוטו לכל שעת עבודה בפועל.`);
   } else if (e.pay_type === 'global') {
-    p.push('7.1 שכר העובד מורכב משני רכיבים נפרדים, שיופיעו בנפרד גם בתלוש השכר:');
+    // Phase 187 (Oran): the clause opens with the total he typed, then says what it is made of
+    const total = e.wage != null && e.global_amount != null ? Number(e.wage) + Number(e.global_amount) : null;
+    p.push(`7.1 שכרו הכולל של העובד הוא ${money(total)} ₪ ברוטו לחודש. השכר הכולל מורכב משני הרכיבים הבאים, שיופיעו בנפרד גם בתלוש השכר:`);
     p.push(`שכר יסוד: ${money(e.wage)} ₪ ברוטו לחודש, עבור משרה מלאה.`);
     // Phase 175: say how the hours split between the two legal rates, so the component can be checked
     const h150 = Number(e.global_hours_150) || 0;
