@@ -2087,6 +2087,13 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 186 — עובדים: a real upload button for the id photo ✅ Built 2026-12-03 (1.71.4) — client only; builds, eslint clean; not seen in a browser
+Oran: "בהעלאת תמונה של תעודת הזהות צריך שיהיה כפתור העלה קובץ - זה לא ברור שם שצריך ללחוץ על משהו".
+`FileButton` in `MyOnboardingPage.jsx` replaces the two bare `<input type="file">`: a violet button with
+the action as its label, the chosen file's name with ✓ underneath, "החלפת הקובץ" afterwards, and a note
+when a photo was already uploaded. The input is visually hidden (sr-only), so "missing photo" is now
+checked in `save()` with a message that says which button to press.
+
 ### Phase 185 — עובדים: dates in the employee's onboarding are typed as dd/mm/yyyy ✅ Built 2026-12-03 (1.71.3) — client only; builds, eslint clean; not seen in a browser
 Oran: "בבחירת תאריך ביום הולדת בקליטה תשנה את זה ל-dd/mm/yyyy". `<input type="date">` follows the
 device's language, so it showed mm/dd/yyyy on an English phone. `DateField` in `MyOnboardingPage.jsx`:

@@ -62,6 +62,22 @@ function DateField({ value, onChange, required }) {
     </>
   );
 }
+// Phase 186 — choosing a file is a real button (Oran: with the browser's bare file input it was not
+// clear that something has to be pressed). The input itself is hidden; the button says what to upload,
+// and after a choice shows the file's name and turns into "החלפת הקובץ".
+function FileButton({ label, file, onPick, uploaded }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label className={`min-h-12 rounded-xl px-3 flex items-center justify-center gap-2 text-center font-black cursor-pointer ${file ? 'border-2 border-violet-600 text-violet-700 bg-white' : 'bg-violet-600 text-white'}`}>
+        <input type="file" accept="image/*,application/pdf" className="sr-only" onChange={e => onPick(e.target.files[0] || null)} />
+        <span aria-hidden="true">{file ? '🔄' : '📎'}</span>
+        <span>{file ? 'החלפת הקובץ' : label}</span>
+      </label>
+      {file && <div className="text-sm font-bold text-emerald-800 break-all">✓ נבחר: {file.name}</div>}
+      {!file && uploaded && <div className="text-sm text-slate-600">כבר צורף צילום. אפשר להעלות אחר במקומו.</div>}
+    </div>
+  );
+}
 const Field = ({ label, children }) => <label className={labelCls}>{label}{children}</label>;
 const H = ({ children }) => <div className="text-sm font-black text-slate-900 pt-2 border-t border-slate-200">{children}</div>;
 const Err = ({ children }) => (children ? <div className="text-red-700 font-bold text-sm" role="alert">{children}</div> : null);
@@ -90,11 +106,12 @@ function DetailsStep({ d, onDone }) {
   });
   const [front, setFront] = useState(null);
   const [appendix, setAppendix] = useState(null);
-  const { busy, error, run } = useSave(onDone);
+  const { busy, error, run, setError } = useSave(onDone);
   const set = (k, v) => setF(x => ({ ...x, [k]: v }));
   const inp = (k, extra = {}) => <input className={inputCls} value={f[k]} onChange={e => set(k, e.target.value)} {...extra} />;
   function save(e) {
     e.preventDefault();
+    if (!front && !d.has_id_photo) { setError('חסר צילום של תעודת הזהות. לוחצים על "העלאת צילום של תעודת הזהות" למעלה.'); return; }
     const fd = new FormData();
     fd.append('data', JSON.stringify(f));
     if (front) fd.append('id_front', front);
@@ -126,13 +143,10 @@ function DetailsStep({ d, onDone }) {
       </div>
 
       <div className="text-sm font-black text-slate-900 pt-1">צילום תעודת זהות</div>
-      <div className={noteCls}>טופס 101 מחייב לצרף צילום של תעודת הזהות כולל הספח.{d.has_id_photo ? ' כבר צירפת צילום. אפשר להחליף אותו כאן.' : ''}</div>
-      <Field label="תעודת הזהות">
-        <input type="file" accept="image/*,application/pdf" className="text-sm" required={!d.has_id_photo} onChange={e => setFront(e.target.files[0] || null)} />
-      </Field>
-      <Field label="הספח (אם הוא בצילום נפרד)">
-        <input type="file" accept="image/*,application/pdf" className="text-sm" onChange={e => setAppendix(e.target.files[0] || null)} />
-      </Field>
+      <div className={noteCls}>טופס 101 מחייב לצרף צילום של תעודת הזהות כולל הספח.</div>
+      <FileButton label="העלאת צילום של תעודת הזהות" file={front} onPick={setFront} uploaded={d.has_id_photo} />
+      <FileButton label="העלאת צילום של הספח (אם הוא בצילום נפרד)" file={appendix} onPick={setAppendix} />
+      <div className={noteCls}>אפשר לצלם עכשיו במצלמה או לבחור תמונה או PDF מהמכשיר.</div>
       <Err>{error}</Err>
       <button type="submit" disabled={busy} className={btnCls}>{busy ? 'שומר…' : 'שמירה והמשך'}</button>
     </form>
