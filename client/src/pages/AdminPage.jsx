@@ -1,4 +1,5 @@
 import UserTransferModal from '../components/UserTransferModal';
+import BusinessDetailsCard from '../components/BusinessDetailsCard';
 import { useState, useEffect, useRef } from 'react';
 import CallPromptCard from '../components/CallPromptCard';
 import api from '../api';
@@ -993,6 +994,9 @@ export default function AdminPage() {
             {contractEmailSaving ? 'שומר...' : contractEmailSaved ? 'נשמר' : 'שמור'}
           </button>
         </div>
+
+        {/* ── Business details: id number, deductions file, phone (Phase 192) ── */}
+        <BusinessDetailsCard />
 
         {/* ── Google review link ── */}
         <div className="rounded-2xl p-4 bg-white border border-violet-100 shadow-sm">

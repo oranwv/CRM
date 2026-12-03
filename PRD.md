@@ -2087,6 +2087,16 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 192 — הגדרות: "פרטי העסק" (business id number, deductions file, phone) ✅ Built 2026-12-03 (1.72.3) — client builds, eslint clean; not seen in a browser
+Oran asked whether the settings screen has a place for the business number; it had none, and he said:
+"כן תוסיף במסך הגדרות ותיקח את זה משם". `BusinessDetailsCard.jsx` is a new card in `AdminPage.jsx`
+(before "ביקורות Google", same card style; the page itself is otherwise untouched): `biz_company_id`,
+`biz_deductions_file`, `biz_phone`, saved through the existing `PUT /api/admin/settings/:key`. The
+contract and form 101 already read these keys. The inline forms of Phases 189 / 191 (in the employee
+file and in the contract window) were replaced by a line that points to settings; the route
+`PUT /api/employees/business/form101` stays but no screen calls it. Settings are admin-only, so a
+manager who is not an admin sees the pointer but cannot enter the numbers himself.
+
 ### Phase 191 — עובדים: the business id number is entered from the contract window ✅ Built 2026-12-03 (1.72.2) — client builds, eslint clean; not seen in a browser
 Oran: "איפה אני מכניס את המס עוסק שלנו?" — there was no place: the contract read settings key
 `biz_company_id`, which nothing wrote. `CompanyIdForm` now appears in the contract window whenever the

@@ -366,28 +366,6 @@ function SendSection({ employee, label, onSent }) {
   );
 }
 
-// Phase 191 — the business's own id number (עוסק / ח.פ.) goes into the parties line of every contract.
-// It is asked for right where the contract says it is missing, once, and kept in settings.
-function CompanyIdForm({ onSaved }) {
-  const [id, setId] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  async function save(e) {
-    e.preventDefault(); setBusy(true); setError('');
-    try { await api.put('/employees/business/form101', { company_id: id }); onSaved(); }
-    catch (err) { setError(err.response?.data?.error || 'השמירה נכשלה'); setBusy(false); }
-  }
-  return (
-    <form onSubmit={save} className="rounded-xl bg-amber-50 p-3 flex flex-col gap-2">
-      <label className={labelCls}>מספר עוסק או ח.פ. של העסק (מזינים פעם אחת, נכנס לכל החוזים)
-        <input className={inputCls} value={id} onChange={e => setId(e.target.value.replace(/\D/g, ''))} inputMode="numeric" dir="ltr" maxLength={9} required />
-      </label>
-      {error && <div className="text-red-700 font-bold text-sm" role="alert">{error}</div>}
-      <button type="submit" disabled={busy} className="min-h-11 rounded-xl bg-slate-900 text-white text-sm font-black disabled:opacity-60">{busy ? 'שומר…' : 'שמירה'}</button>
-    </form>
-  );
-}
-
 // ---- the contract for this employee. For an onboarding that was not sent yet this is also where it
 // is sent from (Oran, 2.12.2026: fill the details → "הצג חוזה" → at the end "אשר חוזה ושלח לעובד את
 // תהליך הקליטה"), so the manager always reads the contract before the employee gets it.
@@ -426,7 +404,9 @@ function ContractModal({ employee, onClose, onSent, onEdit }) {
                   {missing.length > 0 && <div className="pt-1.5 font-bold">חסר להשלמה: {missing.join(' · ')}</div>}
                 </div>
               )}
-            {!c.signed && missing.some(m => m.includes('ח.פ.')) && <CompanyIdForm onSaved={loadContract} />}
+            {!c.signed && missing.some(m => m.includes('ח.פ.')) && (
+              <div className="text-sm font-bold text-amber-900 bg-amber-50 rounded-xl p-3">מספר העוסק או הח.פ. של העסק מוזן במסך ההגדרות, תחת "פרטי העסק". אחרי השמירה שם הוא ייכנס לחוזה.</div>
+            )}
             {!c.signed && c.custom?.length > 0 && (
               <div className="text-sm text-slate-900 bg-violet-100 rounded-xl p-3">
                 {c.ai_failed ? 'ה-AI לא הצליח לנסח את הטקסט החופשי, ולכן הוא נכנס לחוזה כמו שכתבת. שמירה חוזרת של הפרטים תנסה שוב.' : 'הסעיפים המסומנים בסגול נוסחו על ידי ה-AI מהטקסט החופשי שכתבת. קרא אותם בעיון: הם חלק מהחוזה.'}
@@ -505,38 +485,6 @@ const H = ({ children }) => <h3 className="font-black text-slate-900 pt-3">{chil
 const Empty = () => <div className="text-sm text-slate-600">העובד עוד לא מילא את השלב הזה</div>;
 const yn = b => (b ? 'כן' : 'לא');
 const FileLink = ({ url, children }) => (url ? <a href={url} target="_blank" rel="noreferrer" className="min-h-11 inline-flex items-center font-bold text-violet-700 underline">{children}</a> : null);
-// Phase 189 — part א of form 101 is the employer's: name and address come from the business profile,
-// the deductions file number (תיק ניכויים) and a phone are asked for here once and kept in settings.
-function EmployerFor101({ f, onSaved }) {
-  const [file, setFile] = useState(f.deductions_file || '');
-  const [phone, setPhone] = useState(f.business_phone || '');
-  const [open, setOpen] = useState(!f.deductions_file);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  async function save(e) {
-    e.preventDefault(); setBusy(true); setError('');
-    try { const r = await api.put('/employees/business/form101', { deductions_file: file, phone }); onSaved(r.data); setOpen(false); }
-    catch (err) { setError(err.response?.data?.error || 'השמירה נכשלה'); }
-    finally { setBusy(false); }
-  }
-  if (!open) return <button type="button" onClick={() => setOpen(true)} className="self-start min-h-11 text-sm font-bold text-violet-700 underline">פרטי המעסיק בטופס: תיק ניכויים {f.deductions_file || 'חסר'} · עריכה</button>;
-  return (
-    <form onSubmit={save} className="rounded-xl bg-amber-50 p-3 flex flex-col gap-2">
-      <div className="text-sm font-bold text-amber-900">חלק א של הטופס הוא של המעסיק. מזינים פעם אחת, וזה נכנס לכל הטפסים:</div>
-      <div className="grid grid-cols-2 gap-2">
-        <label className={labelCls}>מספר תיק ניכויים
-          <input className={inputCls} value={file} onChange={e => setFile(e.target.value.replace(/\D/g, ''))} inputMode="numeric" dir="ltr" maxLength={9} />
-        </label>
-        <label className={labelCls}>טלפון של העסק
-          <input className={inputCls} value={phone} onChange={e => setPhone(e.target.value.replace(/[^\d-]/g, ''))} inputMode="tel" dir="ltr" />
-        </label>
-      </div>
-      {error && <div className="text-red-700 font-bold text-sm" role="alert">{error}</div>}
-      <button type="submit" disabled={busy} className="min-h-11 rounded-xl bg-slate-900 text-white text-sm font-black disabled:opacity-60">{busy ? 'שומר…' : 'שמירה'}</button>
-    </form>
-  );
-}
-
 function FileModal({ employee, onClose, onApproved }) {
   const [f, setF] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -588,7 +536,9 @@ function FileModal({ employee, onClose, onApproved }) {
                 {(t.other_employers || []).map((r, i) => <Row key={i} k={`מעסיק נוסף ${i + 1}`} v={[r.name, r.address, r.file_number && `תיק ${r.file_number}`, r.type, r.monthly && `${r.monthly} ₪ לחודש`, r.tax && `מס ${r.tax} ₪`].filter(Boolean).join(' · ')} />)}
                 <Row k="ההצהרה נחתמה" v={dmy(t.signed_at)} />
                 <FileLink url={f.files.sig101}>החתימה על טופס 101</FileLink>
-                <EmployerFor101 f={f} onSaved={v => setF(x => ({ ...x, ...v }))} />
+                <div className={`text-sm ${f.deductions_file ? 'text-slate-600' : 'font-bold text-amber-900 bg-amber-50 rounded-xl p-3'}`}>
+                  {f.deductions_file ? `חלק א של הטופס (המעסיק): תיק ניכויים ${f.deductions_file}. משנים במסך ההגדרות, תחת "פרטי העסק".` : 'חסר מספר תיק הניכויים של העסק, ולכן חלק א בטופס יוצא בלי המספר. מזינים אותו במסך ההגדרות, תחת "פרטי העסק".'}
+                </div>
                 {f.docs?.form101 && <EmployeeDocButtons base={`/employees/${employee.id}`} which="form101" title="טופס 101 על הטופס הרשמי" hasEmail={!!p?.email} accountantEmail={f.accountant_email || ''} />}
               </>
             ) : <Empty />}
