@@ -2087,6 +2087,29 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 189 — עובדים: form 101 on the official form, the signed contract as PDF, viewing and sending ✅ Built 2026-12-03 (1.72.0) — the layout was checked by drawing sample answers over the form's pages; routes pass node --check, client builds, eslint clean; **the PDF rendering (Chromium), WhatsApp and email were not run** — first real run is on production
+Oran: form 101 should be shown to the employee after he fills it and to the employer who goes over the
+file, downloadable and sendable by WhatsApp or email; the 101 and the signed contract should be sent to
+the employee; and "תיקח את המודולים של החתימה ממה שכבר עשינו בחוזה הדיגיטלי שנשלח ללקוח".
+- **`services/form101Layout.js`** — the map of form 0101/130 (11.2025): `layout(data)` → per page a list
+  of texts, one-character cells, check marks and the signature, in PDF points. Read from the form's own
+  text positions (pdftotext -bbox) and cell ticks, then verified by overlaying a full sample on the page
+  images. Covers parts א–ו, ח (incl. the child counts of items 7 / 8 by age, computed from part ג), ט, י.
+  Part ז (changes during the year) is not filled. The page images are `server/assets/form101/p{1,2}.png`.
+- **`services/employeeDocs.js`** — `form101Pdf(e)` and `contractPdf(e)` (HTML → headless Chromium → PDF,
+  as `routes/contracts.js` does; the employer signs with settings `staff_signature`), `sendDocs(e, {to,
+  via, which, email})` (employee by WhatsApp / email, accountant or any address by email; the
+  accountant's address is kept in `finance_accountant_email`), `sendOnCompletion(e)`. Nothing is stored
+  as PDF: rendered on demand from the answers / the frozen contract snapshot + the stored signatures.
+- **Routes** — manager: `GET /:id/pdf/:which`, `POST /:id/send-docs`, `PUT /business/form101` (settings
+  `biz_deductions_file`, `biz_phone`); employee: `GET /my-onboarding/pdf/:which`, `POST /send-me`.
+  `finishStep` fires `sendOnCompletion` with the last step. Step 2 now requires step 1.
+- **Screens** — `EmployeeDocButtons.jsx` (הצגה / הורדה / וואטסאפ / מייל / רואה החשבון) on the employee's
+  step cards and in the manager's "תיק עובד"; `EmployerFor101` asks once for the deductions file number.
+- **Known limits**: the "kibbutz member: yes" box that is ticked is the one that says the income is not
+  passed to the kibbutz; the street and house number are written together in the street box; a 101
+  filled this way is not the Tax Authority's approved electronic 101 — the accountant has to agree to it.
+
 ### Phase 188 — עובדים: the automatic overtime hours stop at 30 a month ✅ Built 2026-12-03 (1.71.6) — client only; builds
 Oran: "60 נשמע יותר מדי - אולי נעשה שהמקס הוא 30 שעות נוספות?". `AUTO_MAX_HOURS = 30` in
 `EmployeesPage.jsx` (was 60): about an hour and a half a day, all of it inside the 125% band. Only the

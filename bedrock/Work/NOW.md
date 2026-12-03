@@ -6,6 +6,12 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-03 — Phase 189 (1.72.0, branch `employees-ready`): form 101 on the official form + signed contract PDF, view / download / send
+
+- Layout verified on the page images; Chromium rendering, WhatsApp and email NOT run here — Oran's trial onboarding is the first real test. Deductions file number is asked once in the employee file.
+- 1.71.2–1.71.6 (auto overtime hours capped at 30, dd/mm/yyyy dates, upload button, total-gross clause) are on GitHub.
+- Still open: full harassment policy text; the text of the section 14 general approval (appendix א says "attached"); "סיום העסקה"; the Mac folders (`~/Projects/CRM` behind origin, worktree `CRM-employees` to remove at the end).
+
 ## 2026-12-03 — Phase 182 (1.71.0): add clause, remove whole section, AI assistant on the employment contract
 
 - Built in a cloud checkout because the Mac was not connected; delivered to Oran as `employees-1.71.0.patch` to apply on a fresh clone and push. 1.70.0 is on GitHub main.

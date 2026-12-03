@@ -60,7 +60,9 @@ async function finishStep(e, key, cols) {
       WHERE id = $1 RETURNING *`,
     [e.id, JSON.stringify(steps), all ? 'waiting_approval' : 'in_progress',
       ...names.map(c => (c === 'contract_signed_at' ? cols[c] : JSON.stringify(cols[c])))]);
-  return { ok: true, steps: stepsState(row), status: row.status };
+  // Phase 189: with the last step, his copies (form 101 and the signed contract) go out to him by themselves
+  if (all) setImmediate(() => require('../services/employeeDocs').sendOnCompletion(row).catch(() => {}));
+  return { ok: true, steps: stepsState(row), status: row.status, completed: all };
 }
 
 // For the "קליטה להשלים" badge at the top of the system
@@ -92,6 +94,7 @@ router.get('/', async (req, res) => {
       consents: e.consents || null,
       contract: e.contract_snapshot || await contractOf(e),
       contract_signed_at: e.contract_signed_at,
+      docs: { form101: !!(e.form101 && e.personal), contract: !!e.contract_snapshot?.signed }, // Phase 189: what can be viewed / sent as PDF
     });
   } catch (err) { console.error('[MyOnboarding] get:', err.message); res.status(500).json({ error: 'טעינת הקליטה נכשלה' }); }
 });
@@ -140,6 +143,7 @@ const INCOME_TYPES = ['monthly', 'additional', 'partial', 'daily', 'pension', 'g
 router.post('/form101', async (req, res) => {
   try {
     const e = await own(req, res); if (!e) return;
+    if (!e.steps?.details?.done) return res.status(409).json({ error: 'קודם ממלאים את הפרטים האישיים (שלב 1), הם מופיעים בטופס 101' });
     const a = req.body?.answers;
     if (!a || typeof a !== 'object' || Array.isArray(a) || JSON.stringify(a).length > 20000) return res.status(400).json({ error: 'הטופס לא תקין' });
     if (!['male', 'female'].includes(a.gender)) return res.status(400).json({ error: 'חסר: מין' });
@@ -196,6 +200,28 @@ router.post('/consents', async (req, res) => {
     if (typeof req.body?.location !== 'boolean') return res.status(400).json({ error: 'צריך לבחור: מסכים/ה או לא מסכים/ה לרישום מיקום' });
     res.json(await finishStep(e, 'consents', { consents: { location: req.body.location, harassment: true, at: new Date().toISOString(), ip: req.ip } }));
   } catch (err) { console.error('[MyOnboarding] consents:', err.message); res.status(500).json({ error: 'השמירה נכשלה' }); }
+});
+
+// Phase 189 — his own documents: view / download as PDF, and "שלח לי" by WhatsApp or email. Open also
+// after the onboarding was completed (mine() covers waiting_approval and active).
+router.get('/pdf/:which', async (req, res) => {
+  try {
+    const docs = require('../services/employeeDocs');
+    const e = await mine(req.user.id);
+    if (!e || !docs.BUILD[req.params.which] || !docs.available(e)[req.params.which]) return res.status(404).json({ error: 'המסמך עוד לא מוכן' });
+    const d = await docs.BUILD[req.params.which](e);
+    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(d.name)}`, 'Cache-Control': 'no-store' }).send(d.buffer);
+  } catch (err) { console.error('[MyOnboarding] pdf:', err.message); res.status(500).json({ error: 'יצירת הקובץ נכשלה. נסו שוב.' }); }
+});
+
+router.post('/send-me', async (req, res) => {
+  try {
+    const e = await mine(req.user.id);
+    if (!e) return res.status(404).json({ error: 'לא נמצא תהליך קליטה למשתמש שלך' });
+    const which = (Array.isArray(req.body?.which) ? req.body.which : []).filter(k => k === 'form101' || k === 'contract');
+    try { res.json(await require('../services/employeeDocs').sendDocs(e, { to: 'employee', via: req.body?.via === 'email' ? 'email' : 'whatsapp', which })); }
+    catch (err) { console.error('[MyOnboarding] send-me:', err.message); res.status(400).json({ error: /[\u0590-\u05ff]/.test(err.message) ? err.message : 'השליחה נכשלה. נסו שוב.' }); }
+  } catch (err) { console.error('[MyOnboarding] send-me:', err.message); res.status(500).json({ error: 'השליחה נכשלה' }); }
 });
 
 module.exports = router;

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import api from '../api';
 import { ContractText } from './MyOnboardingPage';
 import EmploymentContractAssistant from '../components/EmploymentContractAssistant';
+import EmployeeDocButtons from '../components/EmployeeDocButtons';
 import { GENDER, MARITAL, CREDITS, COORDINATION, incomeLabel } from './employees/form101';
 
 // Phase 172 — "עובדים" (admin / manager). Stage 1: the manager opens "תהליך קליטה לעובד חדש" and
@@ -482,6 +483,38 @@ const H = ({ children }) => <h3 className="font-black text-slate-900 pt-3">{chil
 const Empty = () => <div className="text-sm text-slate-600">העובד עוד לא מילא את השלב הזה</div>;
 const yn = b => (b ? 'כן' : 'לא');
 const FileLink = ({ url, children }) => (url ? <a href={url} target="_blank" rel="noreferrer" className="min-h-11 inline-flex items-center font-bold text-violet-700 underline">{children}</a> : null);
+// Phase 189 — part א of form 101 is the employer's: name and address come from the business profile,
+// the deductions file number (תיק ניכויים) and a phone are asked for here once and kept in settings.
+function EmployerFor101({ f, onSaved }) {
+  const [file, setFile] = useState(f.deductions_file || '');
+  const [phone, setPhone] = useState(f.business_phone || '');
+  const [open, setOpen] = useState(!f.deductions_file);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function save(e) {
+    e.preventDefault(); setBusy(true); setError('');
+    try { const r = await api.put('/employees/business/form101', { deductions_file: file, phone }); onSaved(r.data); setOpen(false); }
+    catch (err) { setError(err.response?.data?.error || 'השמירה נכשלה'); }
+    finally { setBusy(false); }
+  }
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className="self-start min-h-11 text-sm font-bold text-violet-700 underline">פרטי המעסיק בטופס: תיק ניכויים {f.deductions_file || 'חסר'} · עריכה</button>;
+  return (
+    <form onSubmit={save} className="rounded-xl bg-amber-50 p-3 flex flex-col gap-2">
+      <div className="text-sm font-bold text-amber-900">חלק א של הטופס הוא של המעסיק. מזינים פעם אחת, וזה נכנס לכל הטפסים:</div>
+      <div className="grid grid-cols-2 gap-2">
+        <label className={labelCls}>מספר תיק ניכויים
+          <input className={inputCls} value={file} onChange={e => setFile(e.target.value.replace(/\D/g, ''))} inputMode="numeric" dir="ltr" maxLength={9} />
+        </label>
+        <label className={labelCls}>טלפון של העסק
+          <input className={inputCls} value={phone} onChange={e => setPhone(e.target.value.replace(/[^\d-]/g, ''))} inputMode="tel" dir="ltr" />
+        </label>
+      </div>
+      {error && <div className="text-red-700 font-bold text-sm" role="alert">{error}</div>}
+      <button type="submit" disabled={busy} className="min-h-11 rounded-xl bg-slate-900 text-white text-sm font-black disabled:opacity-60">{busy ? 'שומר…' : 'שמירה'}</button>
+    </form>
+  );
+}
+
 function FileModal({ employee, onClose, onApproved }) {
   const [f, setF] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -533,7 +566,8 @@ function FileModal({ employee, onClose, onApproved }) {
                 {(t.other_employers || []).map((r, i) => <Row key={i} k={`מעסיק נוסף ${i + 1}`} v={[r.name, r.address, r.file_number && `תיק ${r.file_number}`, r.type, r.monthly && `${r.monthly} ₪ לחודש`, r.tax && `מס ${r.tax} ₪`].filter(Boolean).join(' · ')} />)}
                 <Row k="ההצהרה נחתמה" v={dmy(t.signed_at)} />
                 <FileLink url={f.files.sig101}>החתימה על טופס 101</FileLink>
-                <div className="text-sm text-slate-600">הדפסה על הטופס הרשמי ושליחה לרואה החשבון ייכנסו בגרסה הבאה.</div>
+                <EmployerFor101 f={f} onSaved={v => setF(x => ({ ...x, ...v }))} />
+                {f.docs?.form101 && <EmployeeDocButtons base={`/employees/${employee.id}`} which="form101" title="טופס 101 על הטופס הרשמי" hasEmail={!!p?.email} accountantEmail={f.accountant_email || ''} />}
               </>
             ) : <Empty />}
 
@@ -548,6 +582,7 @@ function FileModal({ employee, onClose, onApproved }) {
 
             <H>4. חוזה העסקה</H>
             {f.contract_signed_at ? <><Row k="נחתם" v={dmy(f.contract_signed_at)} /><FileLink url={f.files.sig_contract}>החתימה על החוזה</FileLink></> : <Empty />}
+            {f.docs?.contract && <EmployeeDocButtons base={`/employees/${employee.id}`} which="contract" title="הסכם העבודה החתום" hasEmail={!!p?.email} accountantEmail={f.accountant_email || ''} />}
 
             <H>5. הסכמות</H>
             {f.consents ? <><Row k="רישום מיקום בהחתמה" v={f.consents.location ? 'הסכים/ה' : 'לא הסכים/ה'} /><Row k="מניעת הטרדה מינית" v="קרא/ה ואישר/ה" /></> : <Empty />}

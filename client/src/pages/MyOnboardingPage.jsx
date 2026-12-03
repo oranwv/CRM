@@ -1,6 +1,7 @@
 import { createElement, useEffect, useState } from 'react';
 import api from '../api';
 import SignaturePad from '../components/SignaturePad';
+import EmployeeDocButtons from '../components/EmployeeDocButtons';
 import { GENDER, MARITAL, HEALTH_FUNDS, INCOME, CREDITS, COORDINATION } from './employees/form101';
 
 // Phase 174 — "קליטה להשלים": what an employee sees, logged in with his own user, after a manager
@@ -474,7 +475,7 @@ export default function MyOnboardingPage() {
         <h1 className="text-2xl font-black text-slate-900">שלום {d.employee.full_name.split(' ')[0]}, טוב שהצטרפת</h1>
         <div className="text-sm text-slate-700 leading-relaxed">
           {d.open ? '5 שלבים קצרים, כ-7 דקות. כל שלב נשמר בנפרד, אפשר לעצור ולחזור בכל רגע.'
-            : d.employee.status === 'active' ? 'הקליטה שלך הושלמה ואושרה.' : 'סיימת את כל השלבים. המנהל יעבור על הפרטים ויאשר.'}
+            : d.employee.status === 'active' ? 'הקליטה שלך הושלמה ואושרה. המסמכים שלך נשארים כאן.' : 'סיימת את כל השלבים. טופס 101 והחוזה החתום נשלחו אליך בוואטסאפ, והם נשארים גם כאן. המנהל יעבור על הפרטים ויאשר.'}
         </div>
       </div>
       <div className="flex gap-1" role="img" aria-label={`${doneCount} מתוך ${STEPS.length} שלבים הושלמו`}>
@@ -483,7 +484,7 @@ export default function MyOnboardingPage() {
 
       {STEPS.map((s, i) => {
         const done = d.steps[s.key], isOpen = openKey === s.key;
-        const canOpen = d.open || s.key === 'contract'; // a finished file is read-only; the signed contract stays readable
+        const canOpen = d.open || s.key === 'contract' || s.key === 'form101'; // a finished file is read-only; the signed contract stays readable
         const Body = BODY[s.key];
         return (
           <div key={s.key} className={`bg-white rounded-2xl p-3.5 flex flex-col gap-3 ${isOpen ? 'border-2 border-violet-600' : 'border border-slate-200'}`}>
@@ -495,6 +496,9 @@ export default function MyOnboardingPage() {
               </div>
               {done && <span className="shrink-0 text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900">הושלם</span>}
             </button>
+            {/* Phase 189: once the step is done, its document can be viewed, downloaded and sent */}
+            {s.key === 'form101' && d.docs?.form101 && <EmployeeDocButtons base="/my-onboarding" which="form101" title="טופס 101 שלך" self hasEmail={!!d.personal?.email} />}
+            {s.key === 'contract' && d.docs?.contract && <EmployeeDocButtons base="/my-onboarding" which="contract" title="הסכם העבודה החתום שלך" self hasEmail={!!d.personal?.email} />}
             {isOpen && <Body d={d} onDone={() => load('next')} />}
           </div>
         );

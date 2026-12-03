@@ -455,9 +455,52 @@ router.get('/:id/file', async (req, res) => {
     for (const [k, name] of Object.entries(e.files || {})) {
       try { files[k] = await getSignedUrl(name, 600); } catch { files[k] = null; }
     }
-    res.json({ personal: e.personal, form101: e.form101, pension: e.pension, consents: e.consents,
+    const set = async key => ((await pool.query('SELECT value FROM settings WHERE key = $1', [key]).catch(() => ({ rows: [] }))).rows[0]?.value || '').trim();
+    res.json({ docs: { form101: !!(e.form101 && e.personal), contract: !!e.contract_snapshot?.signed },
+      accountant_email: await set('finance_accountant_email'), deductions_file: await set('biz_deductions_file'), business_phone: await set('biz_phone'),
+      personal: e.personal, form101: e.form101, pension: e.pension, consents: e.consents,
       contract_signed_at: e.contract_signed_at, files, steps: e.steps || {} });
   } catch (err) { console.error('[Employees] file:', err.message); res.status(500).json({ error: 'טעינת התיק נכשלה' }); }
+});
+
+// Phase 189 — the employee's documents as PDF (services/employeeDocs.js): form 101 on the official
+// form and the signed contract. Shown / downloaded here, and sent to the employee (WhatsApp or email),
+// to the accountant or to any address (email).
+router.get('/:id/pdf/:which', async (req, res) => {
+  try {
+    const docs = require('../services/employeeDocs');
+    const { rows: [e] } = await pool.query(`SELECT * FROM employees WHERE id = $1 AND status <> 'cancelled'`, [req.params.id]);
+    if (!e || !docs.BUILD[req.params.which]) return res.status(404).json({ error: 'המסמך לא נמצא' });
+    if (!docs.available(e)[req.params.which]) return res.status(409).json({ error: 'המסמך עוד לא מוכן: העובד לא סיים את השלב הזה' });
+    const d = await docs.BUILD[req.params.which](e);
+    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(d.name)}`, 'Cache-Control': 'no-store' }).send(d.buffer);
+  } catch (err) { console.error('[Employees] pdf:', err.message); res.status(500).json({ error: 'יצירת הקובץ נכשלה. נסו שוב.' }); }
+});
+
+router.post('/:id/send-docs', async (req, res) => {
+  const to = ['employee', 'accountant', 'email'].includes(req.body?.to) ? req.body.to : 'employee';
+  const via = req.body?.via === 'email' ? 'email' : 'whatsapp';
+  const which = (Array.isArray(req.body?.which) ? req.body.which : ['form101', 'contract']).filter(k => k === 'form101' || k === 'contract');
+  try {
+    const { rows: [e] } = await pool.query(`SELECT * FROM employees WHERE id = $1 AND status <> 'cancelled'`, [req.params.id]);
+    if (!e) return res.status(404).json({ error: 'העובד לא נמצא' });
+    try { res.json(await require('../services/employeeDocs').sendDocs(e, { to, via, which, email: typeof req.body?.email === 'string' ? req.body.email.trim() : undefined })); }
+    catch (err) { console.error('[Employees] send-docs:', err.message); res.status(400).json({ error: /[\u0590-\u05ff]/.test(err.message) ? err.message : 'השליחה נכשלה. נסו שוב.' }); }
+  } catch (err) { console.error('[Employees] send-docs:', err.message); res.status(500).json({ error: 'השליחה נכשלה' }); }
+});
+
+// The employer's details that form 101 needs and the business profile does not hold: the deductions
+// file number (תיק ניכויים) and a phone number. Kept in settings (biz_deductions_file, biz_phone).
+router.put('/business/form101', async (req, res) => {
+  const file = String(req.body?.deductions_file || '').replace(/\D/g, '').slice(0, 9);
+  const phone = String(req.body?.phone || '').replace(/[^\d-]/g, '').slice(0, 12);
+  if (file && file.length < 8) return res.status(400).json({ error: 'מספר תיק ניכויים הוא 9 ספרות' });
+  try {
+    for (const [k, v] of [['biz_deductions_file', file], ['biz_phone', phone]]) {
+      await pool.query(`INSERT INTO settings (key, value, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = NOW()`, [k, v]);
+    }
+    res.json({ deductions_file: file, business_phone: phone });
+  } catch (err) { console.error('[Employees] business/form101:', err.message); res.status(500).json({ error: 'השמירה נכשלה' }); }
 });
 
 // The manager went over the file → the employee is active
