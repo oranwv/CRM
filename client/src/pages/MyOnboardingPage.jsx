@@ -39,6 +39,29 @@ const Check = ({ checked, onChange, children }) => (
     <span>{children}</span>
   </label>
 );
+// Phase 185 — a date typed as dd/mm/yyyy (Oran: the browser's own date picker showed mm/dd/yyyy to
+// employees whose phone is set to English). The slashes are added while typing; value / onChange speak
+// ISO (yyyy-mm-dd) like the rest of the page, and onChange('') while the date is not complete or real.
+const toDmy = iso => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
+function DateField({ value, onChange, required }) {
+  const [text, setText] = useState(() => toDmy(value));
+  function type(raw) {
+    const d = raw.replace(/\D/g, '').slice(0, 8);
+    const t = [d.slice(0, 2), d.slice(2, 4), d.slice(4, 8)].filter(Boolean).join('/');
+    setText(t);
+    const iso = d.length === 8 ? `${d.slice(4, 8)}-${d.slice(2, 4)}-${d.slice(0, 2)}` : '';
+    const real = iso && !Number.isNaN(Date.parse(iso)) && new Date(iso).toISOString().slice(0, 10) === iso && Number(d.slice(4, 8)) >= 1900;
+    onChange(real ? iso : '');
+  }
+  const bad = text.length === 10 && !value;
+  return (
+    <>
+      <input className={inputCls} value={text} onChange={e => type(e.target.value)} inputMode="numeric" dir="ltr" placeholder="dd/mm/yyyy"
+        maxLength={10} required={required} pattern="\d{2}/\d{2}/\d{4}" aria-invalid={bad} />
+      {bad && <span className="text-red-700">התאריך לא קיים</span>}
+    </>
+  );
+}
 const Field = ({ label, children }) => <label className={labelCls}>{label}{children}</label>;
 const H = ({ children }) => <div className="text-sm font-black text-slate-900 pt-2 border-t border-slate-200">{children}</div>;
 const Err = ({ children }) => (children ? <div className="text-red-700 font-bold text-sm" role="alert">{children}</div> : null);
@@ -86,7 +109,7 @@ function DetailsStep({ d, onDone }) {
       </div>
       <div className="grid grid-cols-2 gap-2">
         <Field label="מספר תעודת זהות">{inp('id_number', { required: true, inputMode: 'numeric', dir: 'ltr', maxLength: 9 })}</Field>
-        <Field label="תאריך לידה">{inp('birth_date', { required: true, type: 'date' })}</Field>
+        <Field label="תאריך לידה"><DateField value={f.birth_date} onChange={v => set('birth_date', v)} required /></Field>
       </div>
       <Field label="רחוב ומספר בית">{inp('street', { required: true, autoComplete: 'street-address' })}</Field>
       <div className="grid grid-cols-2 gap-2">
@@ -156,7 +179,7 @@ function Form101Step({ d, onDone }) {
           {HEALTH_FUNDS.map(h => <option key={h} value={h}>{h}</option>)}
         </select>
       </Field>
-      <Field label="תאריך עלייה (רק אם עלית לישראל)"><input type="date" className={inputCls} value={a.aliya_date} onChange={e => set('aliya_date', e.target.value)} /></Field>
+      <Field label="תאריך עלייה (רק אם עלית לישראל)"><DateField value={a.aliya_date} onChange={v => set('aliya_date', v)} /></Field>
 
       {a.marital === 'married' && (
         <>
@@ -165,7 +188,7 @@ function Form101Step({ d, onDone }) {
             <Field label="שם פרטי"><input className={inputCls} value={a.spouse.first_name} onChange={e => set('spouse', { ...a.spouse, first_name: e.target.value })} required /></Field>
             <Field label="שם משפחה"><input className={inputCls} value={a.spouse.last_name} onChange={e => set('spouse', { ...a.spouse, last_name: e.target.value })} /></Field>
             <Field label="מספר זהות"><input className={inputCls} inputMode="numeric" dir="ltr" maxLength={9} value={a.spouse.id_number} onChange={e => set('spouse', { ...a.spouse, id_number: e.target.value })} /></Field>
-            <Field label="תאריך לידה"><input type="date" className={inputCls} value={a.spouse.birth_date} onChange={e => set('spouse', { ...a.spouse, birth_date: e.target.value })} /></Field>
+            <Field label="תאריך לידה"><DateField value={a.spouse.birth_date} onChange={v => set('spouse', { ...a.spouse, birth_date: v })} /></Field>
           </div>
           <div className={labelCls}>הכנסה של בן/בת הזוג
             <Pills value={a.spouse.income} onChange={v => set('spouse', { ...a.spouse, income: v })}
@@ -179,7 +202,7 @@ function Form101Step({ d, onDone }) {
         <div key={i} className="rounded-xl bg-slate-50 p-3 flex flex-col gap-2">
           <div className="grid grid-cols-2 gap-2">
             <Field label="שם"><input className={inputCls} value={c.name} onChange={e => setRow('children', i, 'name', e.target.value)} required /></Field>
-            <Field label="תאריך לידה"><input type="date" className={inputCls} value={c.birth_date} onChange={e => setRow('children', i, 'birth_date', e.target.value)} required /></Field>
+            <Field label="תאריך לידה"><DateField value={c.birth_date} onChange={v => setRow('children', i, 'birth_date', v)} required /></Field>
           </div>
           <Field label="מספר זהות"><input className={inputCls} inputMode="numeric" dir="ltr" maxLength={9} value={c.id_number} onChange={e => setRow('children', i, 'id_number', e.target.value)} /></Field>
           <Check checked={c.in_custody} onChange={v => setRow('children', i, 'in_custody', v)}>הילד/ה בחזקתי</Check>
@@ -232,7 +255,9 @@ function Form101Step({ d, onDone }) {
             <div className="grid grid-cols-2 gap-2 pr-7 pb-1">
               {c.extra.map(([k, label, type]) => (
                 <Field key={k} label={label}>
-                  <input type={type} className={inputCls} value={a.credits[c.key][k] || ''} onChange={e => setCredit(c.key, { ...a.credits[c.key], [k]: e.target.value })} />
+                  {type === 'date'
+                    ? <DateField value={a.credits[c.key][k] || ''} onChange={v => setCredit(c.key, { ...a.credits[c.key], [k]: v })} />
+                    : <input type={type} className={inputCls} value={a.credits[c.key][k] || ''} onChange={e => setCredit(c.key, { ...a.credits[c.key], [k]: e.target.value })} />}
                 </Field>
               ))}
             </div>

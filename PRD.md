@@ -2087,6 +2087,13 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 185 — עובדים: dates in the employee's onboarding are typed as dd/mm/yyyy ✅ Built 2026-12-03 (1.71.3) — client only; builds, eslint clean; not seen in a browser
+Oran: "בבחירת תאריך ביום הולדת בקליטה תשנה את זה ל-dd/mm/yyyy". `<input type="date">` follows the
+device's language, so it showed mm/dd/yyyy on an English phone. `DateField` in `MyOnboardingPage.jsx`:
+a numeric text box with the slashes added while typing, ISO in and out, a date that does not exist is
+flagged and not accepted. Used for all the dates the employee fills in (birth date, spouse, children,
+aliya, the dates inside the credit requests). The manager's form (start date) is unchanged.
+
 ### Phase 184 — עובדים: global pay — the overtime hours fill in by themselves ✅ Built 2026-12-03 (1.71.2) — client only; builds, eslint clean; not seen in a browser
 Oran (screenshot of the empty "כמה שעות נוספות" field blocking the save): "רציתי שבגלובלי אתה תמלא
 אוטומטית". `autoGlobalHours(total, minMonthly, max125)` in `EmployeesPage.jsx`: the largest whole number

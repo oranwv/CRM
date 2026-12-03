@@ -184,3 +184,4 @@
 {"ts": "2026-12-03T07:50:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.71.0 (Phase 182): employment contract \u2014 add a new clause, remove a whole section (bug: heading removal was refused), and the AI assistant with proposals, undo and contradiction check"}
 {"ts": "2026-12-03T08:00:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.71.1 (Phase 183): an employee file can be removed from the list at any stage (trial run or mistake), soft cancel"}
 {"ts": "2026-12-03T08:25:00Z", "type": "fix", "tool": "cowork", "slug": "CRM", "summary": "1.71.2 (Phase 184): global pay \u2014 overtime hours are filled in automatically from the total gross (max the gross covers at minimum base, cap 60), editable"}
+{"ts": "2026-12-03T08:35:00Z", "type": "fix", "tool": "cowork", "slug": "CRM", "summary": "1.71.3 (Phase 185): dates in the employee's onboarding are typed as dd/mm/yyyy instead of the browser date picker"}
