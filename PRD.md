@@ -2087,6 +2087,15 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
+### Phase 190 — עובדים: the signed contract PDF is laid out like the customer's contract ✅ Built 2026-12-03 (1.72.1) — rendered with Chromium on a sample and looked at
+Oran, on the sample PDF: the signature sat under its line, the closing sentence "העובד חתם … באופן
+דיגיטלי" should go, and the date belongs at the top "כמו בחוזה הרגיל שלנו": "שנערך ונחתם ביום" with the
+value on an underline, and the name and id number underlined too. `contractPdf` in `employeeDocs.js`
+now follows `buildContractHtml` of `routes/contracts.js`: the `ul()` filled-blank span, the date line
+under the title, the employee's name and id underlined inside the parties line, and a two-cell
+signature table (image above the line, "העובד" / "המעסיק" under it). The signing time, IP and browser
+stay in `contract_snapshot.signed`, not on the page.
+
 ### Phase 189 — עובדים: form 101 on the official form, the signed contract as PDF, viewing and sending ✅ Built 2026-12-03 (1.72.0) — the layout was checked by drawing sample answers over the form's pages; routes pass node --check, client builds, eslint clean; **the PDF rendering (Chromium), WhatsApp and email were not run** — first real run is on production
 Oran: form 101 should be shown to the employee after he fills it and to the employer who goes over the
 file, downloadable and sendable by WhatsApp or email; the 101 and the signed contract should be sent to
