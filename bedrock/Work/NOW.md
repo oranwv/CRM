@@ -6,6 +6,12 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-03 — Phase 200 (spec only, no version): inventory count by photo, alcohol first
+
+- Oran's rules (1.12): closed bottles only; storeroom columns are 4 deep, front bottle = product; where unclear the system states its count and asks; bar soft drinks counted by caps as a min–max range, חוסרים from the minimum; shelf-edge labels not used. Spec + his four reference counts in PRD Phase 200. Nothing built.
+- Open: accuracy test on re-shot shelves with real counts; his answer on the mock-up's three points; depth of the non-storeroom shelves; model choice.
+- The Mac folder holds two commits that are NOT on origin (f1b2a17 "1.61.0 email leads", 98ffaa3 "1.62.0 lead from two channels") and is 37+ commits behind — reported to Oran 3.12, not merged from this session.
+
 ## 2026-12-03 — Phase 199 (1.74.0): payment proof picked from the lead's existing files
 
 - `PaymentProofModal` option "האסמכתא כבר בקבצים של הליד" → `POST /payment-signals/read-proof` fills the payment date; `mark` takes `existingFileIds`. Real-model reading unverified.

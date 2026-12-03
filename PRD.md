@@ -2140,6 +2140,82 @@ the invoice request. Extends Phase 151.
 Verified: reader rules and both routes with a stand-in model; the window in headless Chromium.
 NOT verified: the real model's reading of a real proof (no API key in the build environment).
 
+### Phase 200 — Inventory count by photo (alcohol first) 📐 Spec only, 2026-12-01 — nothing built, accuracy not measured yet
+Oran (1.12, in chat, with 13 photos of the storeroom, the soft-drink shelves and the bar fridge): wants the
+תפעול inventory count done by photographing the shelves; start with alcohol. Today the count is typed by
+hand into an inventory checklist (`op_checklists.items` with `expected_qty`, a run in
+`op_checklist_runs.items_state` with `actual_qty` / `missing_qty`, `ChecklistDetail.jsx`).
+
+**What Oran decided**
+- Closed bottles only. Open / partly-used bottles are not counted.
+- Storeroom (the wooden shelves, where most of the alcohol is): bottles stand in columns front-to-back.
+  The front bottle is the product; a full column holds **4** bottles.
+- Where the picture is not clear, the system says how many it counted and asks whether that is right.
+- There are several locations (storeroom, soft-drink shelves, bar fridge).
+
+**Counting rule for column shelves**
+count = full columns × depth + bottles in the last, partly-filled column. The model's job is therefore
+(1) which product stands at the front of each column, (2) how many columns side by side, (3) whether the
+last column looks full. Depth is a property of the shelf location (storeroom = 4), not something the model
+guesses. Shelves photographed from above (bar fridge) are counted by caps instead.
+
+**Reference counts Oran gave for his photos of 1.12 (use as the first test set)**
+| Product | Real count | Columns |
+|---|---|---|
+| Bombay Sapphire | 12 | 3 full |
+| Gordon's | 11 | 2 full + 3 |
+| Martini Bianco | 12 | 3 full |
+| Martini Rosso | 4 | 1 full |
+
+**Flow (proposed, not approved as a screen yet — a mock-up goes to Oran before any UI is built)**
+1. In an inventory checklist: "ספירה בצילום" → pick the location → photograph one shelf per picture.
+2. Server sends the picture + the list of products of that checklist + the location's depth to a vision
+   model, which returns per product: columns, last-column count, confidence, and a reason when unsure.
+3. Result screen per product: clear → the number, editable; unclear → a question ("ספרתי 9 בומביי, הטור
+   האחורי מוסתר — נכון?") with confirm / + / −; not countable (bags, dark picture) → retake or type.
+4. On confirm the numbers are written into the run's `items_state` exactly as a manual count is today
+   (`actual_qty`, `missing_qty`, filled-by), so חוסרים and the rest of the screen keep working unchanged.
+   The pictures are kept with the run so a manager can check later.
+
+**When the system asks (rules in code, not only the model's own confidence — a model can be sure and wrong)**
+- the model reports a hidden column or an unreadable label;
+- the number is far from the previous count of that product;
+- a product that was on this shelf in the previous count was not found;
+- dark / opaque bottle where full and open cannot be told apart (Jack Daniel's, Hendrick's).
+
+**Seen in the photos of 1.12 — limits to design for**
+- Side-on photos at eye level hide the back of the column; the column rule above is what makes them usable.
+- Columns are not always one product (ouzo and arak in front of the rosé, Tanqueray next to Gordon's,
+  glasses and Patrón boxes between bottles).
+- Half-empty and empty bottles stand on the same shelves (Aperol, Campari, arak).
+- Bags on the floor and torn six-packs cannot be counted; closed cartons and six-packs can (carton label
+  "12 bottles", six-pack = 6).
+- The red-lit shelf picture is too dark; flash needed.
+
+**Soft drinks at the bar — counted as a range (Oran, 1.12)**
+The bar fridge is harder than the storeroom: bottles of several kinds stand mixed and deep. Oran's rule:
+count the caps, estimate which drink each one is, and record the result in the inventory as an estimate
+between a minimum and a maximum, with the breakdown shown — his example: "לימונדה — 30–40 (3 ארגזים מלאים
+והערכה של 4 בקבוקים בבר)". So a counted item can be exact (closed cartons / six-packs, storeroom columns)
+plus an estimated part (loose bottles in the fridge), and the run stores min, max and the breakdown text,
+not only one `actual_qty`. The kind is identified from the bottle itself — label, cap colour, liquid colour
+(Coke red cap / Zero black cap; orange vs lemonade by the liquid). The handwritten labels on the fridge
+shelf edge are **not** to be used: Oran says they do not reliably match what stands there.
+Decided (Oran): when the count is a range, חוסרים is calculated from the **minimum**.
+
+**Mock-up (1.12)** — three phone screens shown to Oran: start of a count inside the existing inventory
+checklist, the storeroom result with the two questions, the bar-fridge range. Waiting for his word on three
+points: where the "ספירה בצילום" card sits (top of the checklist), the list of locations (מחסן / בר / מקרר
+שתייה), and the "לא יודע, להשאיר כהערכה" option for caps that were not identified.
+
+**Open before building**
+- Accuracy test: Oran re-shoots 3–4 shelves (one shelf per photo, flash) with the real counts; run them
+  through the model and compare, starting with the four reference counts above.
+- Which model: the server uses OpenAI today (`gpt-4o` for images in `routes/ai.js`); to be chosen by the
+  accuracy test, not assumed.
+- Data model: locations with a depth, and which checklist items live on which shelf — proposal needed.
+- Depth of the soft-drink shelves and of the bar shelves (only the storeroom's 4 is known).
+
 ### Phase 196 — עובדים: the whole onboarding is behind the employee's password, even when logged in ✅ Built 2026-12-03 (1.72.7) — routes pass node --check, client builds, eslint clean; not seen in a browser
 Oran: "אני רוצה שגם לפתיחת הלינק בוואטסאפ - שמי שהוא לא אותו העובד לא יוכל לפתוח את המילוי פרטים וחתימה על
 החוזה וכו' - כלומר יהיה צריך להקיש שם משתמש וסיסמה".
