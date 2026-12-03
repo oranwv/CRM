@@ -446,7 +446,7 @@ function ConsentsStep({ d, onDone }) {
   );
 }
 
-// Phase 195 — the gate: the onboarding opens only after the employee types his user name and password
+// Phase 196 — the gate: the onboarding opens only after the employee types his user name and password
 // again, even when he is already logged in (Oran: someone else who opens the WhatsApp link, or picks
 // up a phone that is signed in, must not get to the details, the contract or the signature). It is
 // drawn over the page, so when the pass runs out in the middle of a step nothing typed is lost.
@@ -488,7 +488,7 @@ export default function MyOnboardingPage() {
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
   const [openKey, setOpenKey] = useState(null);
-  const [locked, setLocked] = useState(() => !hasDocPass()); // Phase 195: nothing is loaded before the password
+  const [locked, setLocked] = useState(() => !hasDocPass()); // Phase 196: nothing is loaded before the password
 
   function load(after) {
     api.get('/my-onboarding')

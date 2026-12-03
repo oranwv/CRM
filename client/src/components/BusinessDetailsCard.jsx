@@ -1,4 +1,4 @@
-// Phase 192 — "פרטי העסק" in the settings screen: the business's own numbers that the employee
+// Phase 193 — "פרטי העסק" in the settings screen: the business's own numbers that the employee
 // documents need — the id number (עוסק / ח.פ.) for the parties line of every employment contract, and
 // the deductions file number (תיק ניכויים) and phone for part א of tax form 101. Kept in settings
 // (biz_company_id, biz_deductions_file, biz_phone); the contract and the 101 read them from there.

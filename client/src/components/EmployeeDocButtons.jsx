@@ -1,7 +1,7 @@
 // Phase 189 / 194 — one of the employee's documents (form 101 / the signed contract).
 // Used on the employee's own onboarding page (self, base '/my-onboarding') and in the manager's
 // employee file (base `/employees/<id>`).
-//   self:    the whole page is behind the password pass (docPass.js, Phase 195), so "פתיחת המסמך"
+//   self:    the whole page is behind the password pass (docPass.js, Phase 196), so "פתיחת המסמך"
 //            just fetches the PDF; if the pass ran out the page asks for the password again.
 //   manager: fetches the PDF straight away; can also send the employee a link (never the file) and
 //            send the accountant the file by email.

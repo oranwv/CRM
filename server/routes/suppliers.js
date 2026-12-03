@@ -338,11 +338,7 @@ router.post('/:id/whatsapp-file', upload.single('file'), async (req, res) => {
     const mime = req.file.mimetype;
 
     // Upload to Green API first (while temp file still exists)
-    const uploadFd = new FormData();
-    uploadFd.append('file', fs.createReadStream(req.file.path), { filename: originalName, contentType: mime });
-    const uploadUrl = `${process.env.GREEN_API_URL}/waInstance${process.env.GREEN_API_INSTANCE}/uploadFile/${process.env.GREEN_API_TOKEN}`;
-    const uploadRes = await axios.post(uploadUrl, uploadFd, { headers: uploadFd.getHeaders() });
-    const urlFile = uploadRes.data.urlFile;
+    const urlFile = await require('../services/waOutbound').uploadToGreen({ path: req.file.path }, originalName, mime);
 
     // Save to Supabase
     const { storedName } = await uploadFile(req.file.path, originalName, mime);

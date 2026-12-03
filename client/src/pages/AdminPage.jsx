@@ -995,7 +995,7 @@ export default function AdminPage() {
           </button>
         </div>
 
-        {/* ── Business details: id number, deductions file, phone (Phase 192) ── */}
+        {/* ── Business details: id number, deductions file, phone (Phase 193) ── */}
         <BusinessDetailsCard />
 
         {/* ── Google review link ── */}

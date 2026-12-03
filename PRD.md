@@ -2087,11 +2087,11 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
-### Phase 195 — עובדים: the whole onboarding is behind the employee's password, even when logged in ✅ Built 2026-12-03 (1.72.6) — routes pass node --check, client builds, eslint clean; not seen in a browser
+### Phase 196 — עובדים: the whole onboarding is behind the employee's password, even when logged in ✅ Built 2026-12-03 (1.72.7) — routes pass node --check, client builds, eslint clean; not seen in a browser
 Oran: "אני רוצה שגם לפתיחת הלינק בוואטסאפ - שמי שהוא לא אותו העובד לא יוכל לפתוח את המילוי פרטים וחתימה על
 החוזה וכו' - כלומר יהיה צריך להקיש שם משתמש וסיסמה".
 - Server (`routes/myOnboarding.js`): a `router.use` gate — every route except `/status` (the badge) and
-  `/unlock` answers 423 without a valid pass (`x-doc-pass`, the JWT of Phase 194). One pass now covers
+  `/unlock` answers 423 without a valid pass (`x-doc-pass`, the JWT of Phase 195). One pass now covers
   the page and the documents and holds 30 minutes; five wrong tries still wait ten minutes.
 - Client: `docPass.js` keeps the pass in memory, attaches it to every `/my-onboarding` request and
   raises 'crm-onboarding-locked' on a 423. `MyOnboardingPage` shows `Gate` (user name + password)
@@ -2100,7 +2100,7 @@ Oran: "אני רוצה שגם לפתיחת הלינק בוואטסאפ - שמי 
 - What it protects against: the link opened by someone else, a device where the employee is still
   signed in. Not against someone who knows his password.
 
-### Phase 194 — עובדים: the employee's documents open only after he types his user name and password again ✅ Built 2026-12-03 (1.72.5) — routes pass node --check, client builds, eslint clean; not seen in a browser
+### Phase 195 — עובדים: the employee's documents open only after he types his user name and password again ✅ Built 2026-12-03 (1.72.6) — routes pass node --check, client builds, eslint clean; not seen in a browser
 Oran: "כן גם למי שמחובר - שיכניס את שם המשתמש והסיסמה", and that the employee should still be able to
 show the file from the link and press download.
 - `POST /api/my-onboarding/unlock {username, password}` checks them against the logged-in user (bcrypt,
@@ -2114,7 +2114,7 @@ show the file from the link and press download.
 - The file still reaches the employee's own device when he downloads it — what changed in 193 / 194 is
   that it is never pushed to him in a message.
 
-### Phase 193 — עובדים: the employee gets a link, never the files ✅ Built 2026-12-03 (1.72.4) — routes pass node --check, client builds, eslint clean; sending was not run
+### Phase 194 — עובדים: the employee gets a link, never the files ✅ Built 2026-12-03 (1.72.5) — routes pass node --check, client builds, eslint clean; sending was not run
 Oran: "אל תשלח את החוזה החתום והטופס 101 בוואטסאפ כי לעוד אנשים יש גישה אליו - תעשה לינק שבשביל להוריד
 את החוזה או ה-101 העובד צריך להזין את שם המשתמש והסיסמה ורק אז זה יורד. אותו הדבר בשביל כניסה לתהליך
 הקליטה - רק אותו העובד".
@@ -2130,7 +2130,7 @@ Oran: "אל תשלח את החוזה החתום והטופס 101 בוואטסא�
 - Not built: asking for the password again at the moment of download when the employee is already
   logged in on the device (a session stays open for a long time).
 
-### Phase 192 — הגדרות: "פרטי העסק" (business id number, deductions file, phone) ✅ Built 2026-12-03 (1.72.3) — client builds, eslint clean; not seen in a browser
+### Phase 193 — הגדרות: "פרטי העסק" (business id number, deductions file, phone) ✅ Built 2026-12-03 (1.72.4) — client builds, eslint clean; not seen in a browser
 Oran asked whether the settings screen has a place for the business number; it had none, and he said:
 "כן תוסיף במסך הגדרות ותיקח את זה משם". `BusinessDetailsCard.jsx` is a new card in `AdminPage.jsx`
 (before "ביקורות Google", same card style; the page itself is otherwise untouched): `biz_company_id`,
@@ -2140,7 +2140,7 @@ file and in the contract window) were replaced by a line that points to settings
 `PUT /api/employees/business/form101` stays but no screen calls it. Settings are admin-only, so a
 manager who is not an admin sees the pointer but cannot enter the numbers himself.
 
-### Phase 191 — עובדים: the business id number is entered from the contract window ✅ Built 2026-12-03 (1.72.2) — client builds, eslint clean; not seen in a browser
+### Phase 192 — עובדים: the business id number is entered from the contract window ✅ Built 2026-12-03 (1.72.3) — client builds, eslint clean; not seen in a browser
 Oran: "איפה אני מכניס את המס עוסק שלנו?" — there was no place: the contract read settings key
 `biz_company_id`, which nothing wrote. `CompanyIdForm` now appears in the contract window whenever the
 contract lists the number as missing, and `PUT /api/employees/business/form101` saves `company_id` (it
@@ -2154,6 +2154,25 @@ now follows `buildContractHtml` of `routes/contracts.js`: the `ul()` filled-blan
 under the title, the employee's name and id underlined inside the parties line, and a two-cell
 signature table (image above the line, "העובד" / "המעסיק" under it). The signing time, IP and browser
 stay in `contract_snapshot.signed`, not on the page.
+
+### Phase 191 — WhatsApp file send: documented upload form + real failure reasons ✅ Built 2026-12-03 (1.72.2)
+Owner: sending a .docx from the lead card answered only "שגיאה בשליחת הוואטסאפ". The cause could
+not be read from here (no access to the production log, and the route answered a bare
+"Failed to send file").
+- `services/waOutbound.js` → `uploadToGreen({ buffer | path }, fileName, mime)`: Green API's
+  `uploadFile` is documented as the raw file in the request body with its Content-Type; all our
+  callers posted a multipart form. Raw goes first, multipart stays as fallback; `realMime()`
+  derives the type from the extension when it arrives as octet-stream. Used by
+  `POST /whatsapp/send-file` (device / Drive / lead file), `sendFileToPhones` and the supplier
+  file send.
+- `POST /whatsapp/send-file` answers `{ error, detail }`: "העלאת הקובץ לוואטסאפ נכשלה" /
+  "שמירת הקובץ במערכת נכשלה" / "וואטסאפ לא קיבל את הקובץ" + the provider's own answer.
+- Client (`utils/waSendError.js`, LeadCard + WhatsAppPage): the alert names the file, says whether
+  the text went out, shows the reason; what was already sent is removed from the box so a retry
+  does not send it twice.
+Verified against a local stand-in for Green API (raw body byte-identical, fallback, error texts,
+Hebrew file name through the real route). NOT verified against the real Green API — whether this
+fixes the owner's failure is unknown until he retries; the new alert will show the reason if not.
 
 ### Phase 189 — עובדים: form 101 on the official form, the signed contract as PDF, viewing and sending ✅ Built 2026-12-03 (1.72.0) — the layout was checked by drawing sample answers over the form's pages; routes pass node --check, client builds, eslint clean; **the PDF rendering (Chromium), WhatsApp and email were not run** — first real run is on production
 Oran: form 101 should be shown to the employee after he fills it and to the employer who goes over the

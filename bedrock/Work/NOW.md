@@ -6,6 +6,10 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-03 — Phase 191 (1.72.2): WhatsApp file send — raw upload + real error reasons
+
+- OPEN: owner's .docx send failed with a bare error; root cause unknown (no prod log access). `uploadToGreen` now posts the raw file (documented form) with multipart fallback, and failures return `{error, detail}` shown in the alert. Waiting for his retry / the detail text.
+
 ## 2026-12-03 — Phase 189 (1.72.0, branch `employees-ready`): form 101 on the official form + signed contract PDF, view / download / send
 
 - Layout verified on the page images; Chromium rendering, WhatsApp and email NOT run here — Oran's trial onboarding is the first real test. Deductions file number is asked once in the employee file.

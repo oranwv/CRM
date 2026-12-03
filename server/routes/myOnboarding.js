@@ -67,12 +67,12 @@ async function finishStep(req, e, key, cols) {
   return { ok: true, steps: stepsState(row), status: row.status, completed: all };
 }
 
-// Phase 194 (Oran: "גם למי שמחובר - שיכניס את שם המשתמש והסיסמה"): being logged in is not enough to open
+// Phase 195 (Oran: "גם למי שמחובר - שיכניס את שם המשתמש והסיסמה"): being logged in is not enough to open
 // a document. The employee types his user name and password again (POST /unlock) and gets a pass that
 // is good for ten minutes and only for his own documents; GET /pdf/:which refuses (423) without it.
 // So a phone left open, or a link opened on a device where he is still signed in, does not give the
 // files away. Five wrong tries lock the unlocking for ten minutes.
-// Phase 195 (Oran: the same for the onboarding itself — "מי שהוא לא אותו העובד לא יוכל לפתוח את מילוי
+// Phase 196 (Oran: the same for the onboarding itself — "מי שהוא לא אותו העובד לא יוכל לפתוח את מילוי
 // הפרטים וחתימה על החוזה"): the pass is now needed for everything here except the badge (/status) and
 // /unlock itself — reading the onboarding, saving a step, signing, the documents. It holds 30 minutes;
 // when it runs out in the middle of a step the screen asks for the password again and keeps what was typed.
