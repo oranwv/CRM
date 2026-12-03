@@ -587,6 +587,12 @@ export default function LeadsPage() {
                       <span className={`font-semibold px-2 py-0.5 rounded-full ${SOURCE_COLORS[lead.source] || 'bg-stone-100 text-stone-600'}`}>
                         {SOURCE_LABELS[lead.source] || lead.source}
                       </span>
+                      {/* Phase 164: the lead also arrived through another channel */}
+                      {(lead.also_sources || []).map(a => (
+                        <span key={a.source} className="block w-fit mt-1 font-semibold px-2 py-0.5 rounded-full border border-dashed border-amber-400 bg-amber-50 text-amber-800 whitespace-nowrap">
+                          הגיע גם מ-{SOURCE_LABELS[a.source] || a.source} · {new Date(a.at).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric', timeZone: 'Asia/Jerusalem' })}
+                        </span>
+                      ))}
                     </td>
                     <td className="px-2 py-3 text-slate-500">{lead.assigned_name || '—'}</td>
                     <td className="px-2 py-3">

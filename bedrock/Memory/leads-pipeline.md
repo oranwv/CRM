@@ -27,6 +27,11 @@ WhatsApp dedup via `messages.external_id`. See `server/utils/phoneUtils.js`,
 (`gmailService.cleanEmail`) — lead platforms type one letter as a placeholder and that used to
 merge unrelated leads. Phone match goes through `findLeadByPhone`.
 
+**Arrivals (Phase 202):** `lead_arrivals` keeps every automatic arrival (new lead or an existing
+one) with the prior channel; it drives the "הגיע גם מ-…" chip and the Call Event report
+(duplicate = known ≤ 60 days before). Record new automatic channels through
+`leadArrivals.recordArrival`.
+
 ## Pipeline stages
 
 Defined in PRD "Pipeline Stages". Stage changes are audit-trailed. Leads have

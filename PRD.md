@@ -2243,6 +2243,28 @@ over the mailbox (some leads write a free-text email).
 - Not built (waiting for Oran's OK on the design): marking a lead that arrived from more than one channel, and
   the Call Event "already had this lead" report for the billing argument.
 
+### Phase 202 — A lead that arrived from two channels + the Call Event report ✅ Built 2026-12-01 (1.76.0) — logic run on a scratch Postgres with a stubbed Gmail; UI built, not seen with production data
+Oran pays Call Event per lead; a lead he already had from another channel is a payment for nothing. He
+approved the mock-up (dashed chip next to the source + three tiles in ניתוח) and set the window: a Call
+Event inquiry is a duplicate only if the customer was already known in the **60 days** before it.
+Duplicates are never opened as a second lead.
+- **`lead_arrivals`** (`services/leadArrivals.js`): one row per automatic arrival (gmail_id unique, source,
+  arrived_at, name, normalized phone, email, lead_id) plus what was known just before it — `prior_source /
+  prior_at / prior_lead_id` (NULL = really new). Prior = a lead with that phone / email created more than
+  5 minutes before the email, or an earlier arrival; inside the window another channel is preferred over a
+  repeat of the same one. Written by `gmailService.upsertLead` (every known source) and by the daily mail
+  check (source `email`). The table is created in the boot migrations of every installation.
+- **Backfill** (once, settings key `lead_arrivals_backfill_callevent`): the hafakot emails since 1.4.2026,
+  oldest first, after the November restore. Reads Gmail, writes only `lead_arrivals`.
+- **Chip**: `GET /api/leads` and `GET /api/leads/:id` return `also_sources` (first arrival per channel other
+  than the lead's own source); `LeadsPage` shows "הגיע גם מ-X · d.m" under the source chip, `LeadCard` in
+  the header line.
+- **Report**: `GET /api/analytics/call-event-report?month=YYYY-MM` → received / fresh / duplicates + the
+  duplicates list; `components/CallEventReport.jsx` at the bottom of ניתוח (month picker, "העתק רשימה").
+- Limits: WhatsApp / phone-call contact with an existing lead is not an "arrival" (every lead is contacted
+  there), so the chip only appears for the email-borne channels. An inquiry swallowed before November and
+  never restored counts as received + new, with no lead behind it.
+
 ### Phase 196 — עובדים: the whole onboarding is behind the employee's password, even when logged in ✅ Built 2026-12-03 (1.72.7) — routes pass node --check, client builds, eslint clean; not seen in a browser
 Oran: "אני רוצה שגם לפתיחת הלינק בוואטסאפ - שמי שהוא לא אותו העובד לא יוכל לפתוח את המילוי פרטים וחתימה על
 החוזה וכו' - כלומר יהיה צריך להקיש שם משתמש וסיסמה".

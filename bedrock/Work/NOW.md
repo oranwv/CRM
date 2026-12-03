@@ -6,6 +6,11 @@ updated: 2026-12-02
 
 # Now
 
+## 2026-12-03 (built 2026-12-01 on the Mac, merged and pushed 3.12) — Phase 202 (1.76.0): lead from two channels + Call Event report
+
+- `lead_arrivals` records every automatic arrival with what was known before it; chip "הגיע גם מ-…" in the lead list / card; Call Event monthly report in ניתוח (duplicate = known in the 60 days before — Oran's rule). Backfilled from Gmail since April 2026.
+- Merged into main and pushed 3.12 as 1.75.0 + 1.76.0. Nothing has run on production before this push: the November restore, the first 30-day mail check and the arrivals backfill all happen on the first boot after it. Check their results then (settings keys `callevent_restore_nov2026`, `lead_arrivals_backfill_callevent`, table `email_ai_checks`).
+
 ## 2026-12-03 (built 2026-12-01 on the Mac, merged and pushed 3.12) — Phase 201 (1.75.0): email leads — swallowed Call Event leads, restore, daily AI mail check
 
 - Cause: placeholder email ("l", "מ") matched an old lead with the same letter; 76 Call Event inquiries since April were written into 13 unrelated leads. Fixed in `gmailService.upsertLead` (`cleanEmail`, phone via `findLeadByPhone`).
@@ -17,7 +22,6 @@ updated: 2026-12-02
 
 - Oran's rules (1.12): closed bottles only; storeroom columns are 4 deep, front bottle = product; where unclear the system states its count and asks; bar soft drinks counted by caps as a min–max range, חוסרים from the minimum; shelf-edge labels not used. Spec + his four reference counts in PRD Phase 200. Nothing built.
 - Open: accuracy test on re-shot shelves with real counts; his answer on the mock-up's three points; depth of the non-storeroom shelves; model choice.
-- The Mac folder holds two commits that are NOT on origin (f1b2a17 "1.61.0 email leads", 98ffaa3 "1.62.0 lead from two channels") and is 37+ commits behind — reported to Oran 3.12, not merged from this session.
 
 ## 2026-12-03 — Phase 199 (1.74.0): payment proof picked from the lead's existing files
 

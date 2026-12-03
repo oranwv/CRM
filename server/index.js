@@ -409,6 +409,10 @@ migrate(`
     CHECK (source IN ('website_popup','website_form','call_event','telekol','vonage','whatsapp','facebook','instagram','manual','landing','phone_call','email'));
 `).catch(err => console.error('[DB] source constraint migration error:', err.message));
 
+// Phase 164: every automatic arrival of a lead. The lead list reads it for the "הגיע גם מ-…"
+// chip, so the table must exist on every installation (also one without a connected mailbox).
+migrate(require('./services/leadArrivals').MIGRATION).catch(err => console.error('[DB] lead_arrivals migration error:', err.message));
+
 // In-app calling (Twilio Voice) — call log + per-user routing prefs
 migrate(`
   CREATE TABLE IF NOT EXISTS calls (

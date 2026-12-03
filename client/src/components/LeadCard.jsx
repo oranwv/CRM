@@ -614,6 +614,11 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
             )}
             <p className="text-white/60 text-xs sm:text-sm">
               {SOURCE_LABELS[lead.source] || lead.source}
+              {(lead.also_sources || []).map(a => (
+                <span key={a.source} className="mx-1 px-1.5 py-0.5 rounded-full border border-dashed border-amber-300 text-amber-200 whitespace-nowrap">
+                  הגיע גם מ-{SOURCE_LABELS[a.source] || a.source} · {new Date(a.at).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric', timeZone: 'Asia/Jerusalem' })}
+                </span>
+              ))}
               {' · '}התקבל {formatFull(lead.created_at)}
               {lastActivity && ` · פעילות אחרונה ${formatFull(lastActivity)}`}
             </p>

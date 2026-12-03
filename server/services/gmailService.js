@@ -300,6 +300,12 @@ async function upsertLead(parsed, emailId, emailTs) {
     `INSERT INTO processed_emails (gmail_id) VALUES ($1) ON CONFLICT DO NOTHING`,
     [emailId]
   );
+  // Phase 164: the arrival itself is kept (new lead or one that already existed) — the
+  // "הגיע גם מ-…" chip and the Call Event report read it.
+  await require('./leadArrivals').recordArrival({
+    gmailId: emailId, source: parsed.source, ts: emailTs || Date.now(),
+    name: parsed.name, phone: parsed.phone, email: parsed.email, leadId: createdId || existing?.id || null,
+  }).catch(err => console.error('[Arrivals] record failed:', err.message));
   return { leadId: createdId || existing?.id || null, created: !!createdId };
 }
 

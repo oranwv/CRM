@@ -2,6 +2,18 @@ const express = require('express');
 const router  = express.Router();
 const pool    = require('../db/pool');
 
+// Phase 164 — GET /api/analytics/call-event-report?month=YYYY-MM
+// The Call Event inquiries of one month: how many arrived, how many were really new, and the ones
+// that were already known from another channel in the 60 days before (with that channel and date).
+router.get('/call-event-report', async (req, res) => {
+  try {
+    res.json(await require('../services/leadArrivals').monthlyReport('call_event', req.query.month));
+  } catch (err) {
+    console.error('[Analytics] call-event-report:', err.message);
+    res.status(500).json({ error: 'server error' });
+  }
+});
+
 // GET /api/analytics/overview?from=YYYY-MM-DD&to=YYYY-MM-DD
 // from/to are optional; when both are present, lead-based stats are limited to
 // leads created within the range. Absent = all-time (original behavior).
