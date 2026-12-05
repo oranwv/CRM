@@ -1,8 +1,10 @@
 // Inventory count by photo (Phase 203). Two pieces used by ChecklistDetail:
 //   <PhotoCountCard>   — the "ספירה בצילום" card at the top of an inventory checklist: pick the
 //                        location, photograph one shelf (or pick a photo), the server counts it.
-//   <PhotoCountResult> — what was counted: clear rows, questions where the photo is not clear,
-//                        bottles that were not identified; "אשר ושמור" hands the numbers back.
+//   <PhotoCountSummary> — ONE summary for all the photos of a count (Phase 206, Oran 5.12: "don't
+//                        walk me through every photo"): everything that was identified with its
+//                        total, a range ("בין 5 ל-8") where the system is not sure, and at the end
+//                        the bottles it could not identify, framed on their photo.
 // The numbers are a proposal — nothing reaches the inventory until the worker confirms.
 import { useState, useRef, useEffect } from 'react';
 import api from '../../api';
@@ -41,7 +43,7 @@ function CameraIcon() {
   );
 }
 
-export function PhotoCountCard({ run, onResult }) {
+export function PhotoCountCard({ run, onResult, onDone }) {
   const [location, setLocation] = useState('storeroom');
   const [busy,     setBusy]     = useState(false);
   const [progress, setProgress] = useState(null); // { at, of } while photos are being counted
@@ -51,8 +53,8 @@ export function PhotoCountCard({ run, onResult }) {
   const galleryRef = useRef(null);
 
   // One photo from the camera, or several picked from the gallery (Phase 205). They are counted
-  // one after the other; every finished count is handed to onResult, which queues it — the worker
-  // confirms the first result while the next photos are still being counted.
+  // one after the other; every finished count is handed to onResult and onDone is called after the
+  // last one — ChecklistDetail then shows one summary for all of them (Phase 206).
   async function send(files) {
     const list = [...(files || [])].filter(f => /^image\//.test(f.type || '')).slice(0, MAX_PHOTOS);
     if (!list.length || !run) return;
@@ -75,6 +77,7 @@ export function PhotoCountCard({ run, onResult }) {
     if (failed) setError(list.length === 1 ? lastError : `${failed} מתוך ${list.length} תמונות לא נספרו — ${lastError}`);
     setProgress(null);
     setBusy(false);
+    onDone?.();
   }
 
   async function togglePhotos() {
@@ -159,52 +162,81 @@ function Stepper({ value, onChange, tone = 'slate' }) {
   );
 }
 
-// One question per row: the reason that matters most decides how it is asked.
-function questionFor(row) {
-  const r = row.reasons;
-  if (r.includes('hidden')) return { kind: 'range', text: `רואים ${row.min}, וסוף הטור מוסתר. אם הטורים מלאים יש ${row.max}. כמה יש?` };
-  if (r.includes('fill_unclear') && row.fill_unclear > 0) return { kind: 'fill', text: row.fill_unclear === 1
-    ? 'בקבוק אחד כהה ולא רואים אם הוא מלא. לספור אותו?' : `${row.fill_unclear} בקבוקים כהים ולא רואים אם הם מלאים. לספור אותם?` };
-  if (r.includes('over_capacity')) return { kind: 'confirm', text: `ספרתי ${row.seen} בקבוקים ב-${row.columns} טורים של ${row.per_column} — יותר ממה שנכנס. כמה יש?` };
-  if (r.includes('carton_size')) return { kind: 'confirm', text: 'יש ארגזים סגורים ולא כתוב כמה בקבוקים בארגז. הם לא נספרו — הוסף אותם ידנית.' };
-  if (r.includes('boxes')) return { kind: 'confirm', text: 'יש קופסאות סגורות ואי אפשר לראות אם הן מלאות. נכון?' };
-  if (r.includes('unsure_product')) return { kind: 'confirm', text: `לא בטוח שזה ${row.name}${row.label ? ` (על התווית: ${row.label})` : ''}. נכון?` };
-  if (r.includes('more_than_before')) return { kind: 'confirm', text: `יותר מהספירה הקודמת (${row.prev}). נכון?` };
-  return { kind: 'confirm', text: 'נכון?' };
+const REASONS = {
+  hidden:           'סוף הטור מוסתר',
+  fill_unclear:     'בקבוק כהה — לא רואים אם הוא מלא',
+  boxes:            'קופסאות סגורות — לא רואים אם הן מלאות',
+  unsure_product:   'לא בטוח בזיהוי',
+  over_capacity:    'נספרו יותר בקבוקים ממה שנכנס בטורים',
+  carton_size:      'ארגזים סגורים לא נספרו — לא כתוב כמה בארגז',
+  more_than_before: 'יותר מהספירה הקודמת',
+};
+const norm = (name) => String(name || '').trim().toLowerCase().replace(/[’'`´"״׳.]/g, '').replace(/\s+/g, ' ');
+
+// All the photos of one count → one line per drink. Where the system is not sure the line is a
+// range: lo = what is certain (dark bottles whose fill cannot be seen and closed gift boxes are
+// left out), hi = the most it can be (a hidden column counted as full).
+function mergeResults(results) {
+  const by = new Map();
+  const line = (key, base) => { if (!by.has(key)) by.set(key, { key, lo: 0, hi: 0, reasons: [], details: [], open: 0, exact: null, include: true, editing: false, ...base }); return by.get(key); };
+  for (const res of results) {
+    for (const r of [...res.rows, ...res.unlisted]) {
+      const isNew = r.item === null;
+      if (isNew && !r.max) continue; // only closed cartons / nothing countable
+      const l = line(isNew ? `n${norm(r.name)}` : `i${r.item}`, { item: r.item, name: r.name, isNew });
+      l.lo += Math.max(0, r.min - (r.fill_unclear || 0) - (r.boxes || 0));
+      l.hi += r.max;
+      l.open += r.open || 0;
+      for (const x of r.reasons) if (!l.reasons.includes(x)) l.reasons.push(x);
+      if (r.detail) l.details.push(r.detail);
+    }
+  }
+  return [...by.values()];
 }
 
-export function PhotoCountResult({ result, items, waiting = 0, onCancel, onSave }) {
-  // rows: value = what will be saved as the count; keepRange = save min–max as an estimate
-  const [rows, setRows] = useState(() => result.rows.map(r => ({ ...r, value: r.suggested, keepRange: r.max > r.min, answered: r.status === 'clear', editing: false })));
-  // unidentified: choice = item index | 'unknown' | null (not answered → treated as unknown)
-  const [unknowns, setUnknowns] = useState(() => result.unidentified.map(u => ({ ...u, choice: null })));
-  useEffect(() => () => { if (result.previewUrl) URL.revokeObjectURL(result.previewUrl); }, [result.previewUrl]);
+export function PhotoCountSummary({ results, onCancel, onSave }) {
+  const [lines, setLines] = useState(() => mergeResults(results));
+  // unidentified: choice = line key | { name } (typed) | 'unknown' | null (not answered)
+  const [unknowns, setUnknowns] = useState(() => results.flatMap((res, p) => res.unidentified.map(u => ({ ...u, photo: p, choice: null, typed: '' }))));
+  useEffect(() => () => { for (const r of results) if (r.previewUrl) URL.revokeObjectURL(r.previewUrl); }, [results]);
 
-  const patch = (i, p) => setRows(rs => rs.map((r, j) => (j === i ? { ...r, ...p } : r)));
-  const clear = rows.filter(r => r.status === 'clear');
-  const asks  = rows.filter(r => r.status === 'ask');
+  const patch = (key, p) => setLines(ls => ls.map(l => (l.key === key ? { ...l, ...p } : l)));
+  const setChoice = (i, p) => setUnknowns(us => us.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const btnPrimary   = 'flex-1 bg-violet-600 text-white border border-violet-600 rounded-lg min-h-[44px] text-sm font-bold';
   const btnSecondary = 'flex-1 bg-white text-slate-600 border border-slate-300 rounded-lg min-h-[44px] text-sm font-bold';
 
-  function save() {
-    // Per item: { item, min, max, detail }. Unidentified bottles the worker assigned are added to
-    // that item; ones left as an estimate widen the maximum of every product they could be.
-    const by = new Map();
-    const add = (item, min, max, detail) => {
-      const a = by.get(item) || { item, min: 0, max: 0, details: [] };
-      a.min += min; a.max += max; if (detail) a.details.push(detail);
-      by.set(item, a);
-    };
-    for (const r of rows) {
-      const range = r.keepRange && r.max > r.min;
-      add(r.item, range ? r.min : r.value, range ? r.max : r.value,
-        range ? `${r.detail} (סוף הטור מוסתר)` : r.value !== r.suggested ? `${r.detail} (תוקן ל-${r.value})` : r.detail);
-    }
+  // Unidentified bottles the worker assigned are added to that drink; ones left open widen the
+  // maximum of every list item the model said they could be.
+  const extra = (l) => {
+    let lo = 0, hi = 0;
     for (const u of unknowns) {
-      if (Number.isInteger(u.choice)) add(u.choice, u.count, u.count, `${u.count} זוהו ידנית`);
-      else for (const c of u.candidates) add(c, 0, u.count, `עד ${u.count} לא מזוהים (${u.description || 'רואים רק פקק'})`);
+      if (u.choice === l.key) { lo += u.count; hi += u.count; }
+      else if ((u.choice === null || u.choice === 'unknown') && l.item !== null && u.candidates.includes(l.item)) hi += u.count;
     }
-    onSave([...by.values()].map(a => ({ item: a.item, min: a.min, max: a.max, detail: a.details.join(' · ') })), result);
+    return { lo, hi };
+  };
+  const total = (l) => {
+    const e = extra(l);
+    return l.exact !== null ? { lo: l.exact + e.lo, hi: l.exact + e.hi } : { lo: l.lo + e.lo, hi: l.hi + e.hi };
+  };
+  const typedLines = unknowns.filter(u => u.choice && u.choice.name?.trim());
+  const shown = lines.filter(l => l.include);
+  const location = results[0]?.location;
+  const problems = [...new Set(results.map(r => r.photo_problem).filter(Boolean))];
+
+  function save() {
+    const out = [];
+    for (const l of shown) {
+      const t = total(l);
+      const notes = [...l.details];
+      if (l.exact !== null) notes.push(`תוקן ל-${l.exact}`);
+      else for (const x of l.reasons) notes.push(REASONS[x]);
+      const assigned = unknowns.filter(u => u.choice === l.key).reduce((a, u) => a + u.count, 0);
+      if (assigned) notes.push(`${assigned} זוהו ידנית`);
+      out.push({ ...(l.isNew ? { newName: l.name } : { item: l.item }), min: t.lo, max: t.hi, detail: notes.join(' · ') });
+    }
+    for (const u of typedLines) out.push({ newName: u.choice.name.trim(), min: u.count, max: u.count, detail: `${u.count} זוהו ידנית` });
+    onSave(out, { location });
   }
 
   return (
@@ -214,116 +246,97 @@ export function PhotoCountResult({ result, items, waiting = 0, onCancel, onSave 
           <span>→</span> חזרה
         </button>
         <div className="text-center">
-          <p className="font-black text-slate-800 text-base">{locationLabel(result.location)} · תוצאת ספירה</p>
-          {result.of > 1 && <p className="text-[11px] text-slate-500">תמונה {result.seq} מתוך {result.of}</p>}
+          <p className="font-black text-slate-800 text-base">{locationLabel(location)} · סיכום ספירה</p>
+          <p className="text-[11px] text-slate-500">{results.length === 1 ? 'תמונה אחת' : `${results.length} תמונות`}</p>
         </div>
         <div className="w-16" />
       </div>
 
       <div className="flex-1 overflow-auto pb-3">
-        {result.previewUrl && (
-          <img src={result.previewUrl} alt="התמונה שצולמה" className="mx-4 mt-3 w-[calc(100%-2rem)] max-h-44 object-cover rounded-xl bg-slate-200" />
-        )}
-        {result.photo_problem && (
-          <p className="mx-4 mt-3 px-3 py-2 bg-amber-50 border border-amber-300 rounded-lg text-[13px] font-semibold text-amber-900">{PROBLEMS[result.photo_problem]}</p>
-        )}
-        <p className="mx-4 mt-2.5 mb-2 text-[13px] text-slate-600">
-          {rows.length === 0 && unknowns.length === 0
-            ? 'לא זוהה בתמונה אף פריט מהרשימה.'
-            : `זוהו ${rows.length} מוצרים · ${clear.length} ברורים · ${asks.length + unknowns.length} שאלות`}
-        </p>
+        <div className="flex gap-2 overflow-x-auto px-4 pt-3">
+          {results.map((r, i) => r.previewUrl && (
+            <img key={i} src={r.previewUrl} alt={`תמונה ${i + 1}`} className="h-20 w-20 flex-none object-cover rounded-lg bg-slate-200" />
+          ))}
+        </div>
+        {problems.map(p => (
+          <p key={p} className="mx-4 mt-3 px-3 py-2 bg-amber-50 border border-amber-300 rounded-lg text-[13px] font-semibold text-amber-900">{PROBLEMS[p]}</p>
+        ))}
 
-        {clear.length > 0 && (
+        <p className="mx-4 mt-3 mb-2 text-[13px] font-bold text-slate-800">
+          {shown.length === 0 ? 'לא זוהו משקאות בתמונות.' : `סך הכל זיהיתי ${shown.length} ${shown.length === 1 ? 'משקה' : 'משקאות'}:`}
+        </p>
+        {shown.length > 0 && (
           <div className="border-t border-slate-100">
-            {rows.map((r, i) => r.status !== 'clear' ? null : (
-              <div key={r.item} className="flex items-center gap-3 px-4 py-2.5 bg-white border-b border-slate-100">
-                <svg role="img" aria-label="ברור" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15803d" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5 9-10" /></svg>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold text-slate-800">{r.name}</p>
-                  <p className="text-xs text-slate-500">{r.detail}{r.open > 0 ? ` · ${r.open} פתוחים לא נספרו` : ''}</p>
+            {shown.map(l => {
+              const t = total(l);
+              const range = t.hi > t.lo;
+              const why = l.exact === null ? l.reasons.map(x => REASONS[x]) : [];
+              return (
+                <div key={l.key} className={`flex items-center gap-3 px-4 py-2.5 border-b border-slate-100 ${range ? 'bg-amber-50' : 'bg-white'}`}>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-bold text-slate-800">{l.name}</p>
+                    {l.isNew && <p className="text-xs font-semibold text-violet-700">לא ברשימה — יתווסף כפריט חדש</p>}
+                    {why.length > 0 && <p className="text-xs text-amber-800">{why.join(' · ')}</p>}
+                    {l.open > 0 && <p className="text-xs text-slate-500">{l.open === 1 ? 'בקבוק פתוח אחד לא נספר' : `${l.open} בקבוקים פתוחים לא נספרו`}</p>}
+                  </div>
+                  {l.editing
+                    ? <Stepper value={l.exact ?? t.lo} onChange={v => patch(l.key, { exact: v })} />
+                    : <button aria-label={`תיקון הכמות של ${l.name}`} onClick={() => patch(l.key, { editing: true, exact: l.exact ?? l.lo })}
+                        className={`min-w-[56px] min-h-[44px] px-2 border rounded-lg bg-white text-base font-bold ${range ? 'border-amber-300 text-amber-900' : 'border-slate-200 text-slate-800'}`}>
+                        {range ? `בין ${t.lo} ל-${t.hi}` : t.lo}
+                      </button>}
+                  {l.isNew && (
+                    <button aria-label={`לא להוסיף את ${l.name}`} onClick={() => patch(l.key, { include: false })}
+                      className="text-slate-300 hover:text-red-500 text-xl leading-none px-1 min-h-[44px]">×</button>
+                  )}
                 </div>
-                {r.editing
-                  ? <Stepper value={r.value} onChange={v => patch(i, { value: v })} />
-                  : <button aria-label={`תיקון הכמות של ${r.name}`} onClick={() => patch(i, { editing: true })}
-                      className="min-w-[56px] min-h-[44px] border border-slate-200 rounded-lg bg-white text-base font-bold text-slate-800">{r.value}</button>}
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
+        {shown.some(l => total(l).hi > total(l).lo) && (
+          <p className="mx-4 mt-2 text-xs text-slate-500">שורה עם "בין … ל-…" נשמרת כהערכה, והחוסרים מחושבים לפי המספר הנמוך. לחיצה על המספר מאפשרת לקבוע כמות מדויקת.</p>
+        )}
 
-        {rows.map((r, i) => {
-          if (r.status !== 'ask') return null;
-          const q = questionFor(r);
-          const range = r.keepRange && r.max > r.min;
+        {unknowns.length > 0 && (
+          <p className="mx-4 mt-4 text-[13px] font-bold text-slate-800">
+            לא זיהיתי {unknowns.reduce((a, u) => a + u.count, 0)} בקבוקים. אפשר להגיד לי מה הם, או להשאיר:
+          </p>
+        )}
+        {unknowns.map((u, i) => {
+          const url = results[u.photo]?.previewUrl;
           return (
-            <div key={r.item} className="mx-4 mt-2.5 p-3 bg-amber-50 border border-amber-300 rounded-xl space-y-2">
-              <p className="text-sm font-bold text-amber-900">
-                {r.name} — {range ? `בין ${r.min} ל-${r.max}` : `ספרתי ${r.value}`}{r.answered ? ' ✓' : ''}
-              </p>
-              {r.detail && <p className="text-xs text-amber-800">{r.detail}{r.open > 0 ? ` · ${r.open} פתוחים לא נספרו` : ''}</p>}
-              <p className="text-[13px] text-amber-800">{q.text}</p>
-              {r.notes?.map((n, k) => <p key={k} className="text-xs text-amber-800">{n}</p>)}
-              {q.kind === 'fill' ? (
-                <div className="flex gap-2">
-                  <button className={btnPrimary} onClick={() => patch(i, { value: r.suggested, answered: true })}>כן, סגור</button>
-                  <button className={btnSecondary} onClick={() => patch(i, { value: Math.max(0, r.suggested - r.fill_unclear), answered: true })}>לא, פתוח</button>
-                </div>
-              ) : q.kind === 'range' ? (
-                <>
-                  <div className="flex gap-2 items-center">
-                    <button className={btnSecondary} onClick={() => patch(i, { value: r.min, keepRange: false, answered: true })}>{r.min}</button>
-                    <button className={btnSecondary} onClick={() => patch(i, { value: r.max, keepRange: false, answered: true })}>{r.max}</button>
-                    <Stepper tone="amber" value={r.value} onChange={v => patch(i, { value: v, keepRange: false, answered: true })} />
-                  </div>
-                  <button className={`${btnSecondary} w-full`} onClick={() => patch(i, { keepRange: true, answered: true })}>
-                    לא יודע, להשאיר כהערכה: {r.min} עד {r.max}
-                  </button>
-                </>
-              ) : (
-                <div className="flex gap-2 items-center">
-                  <button className={btnPrimary} onClick={() => patch(i, { answered: true })}>נכון</button>
-                  <Stepper tone="amber" value={r.value} onChange={v => patch(i, { value: v, answered: true })} />
+            <div key={`u${i}`} className="mx-4 mt-2.5 p-3 bg-white border border-slate-200 rounded-xl space-y-2">
+              <p className="text-sm font-bold text-slate-800">{u.count === 1 ? 'בקבוק אחד' : `${u.count} בקבוקים`}{u.description ? ` — ${u.description}` : ''}</p>
+              {url && (
+                <div className="relative rounded-lg overflow-hidden bg-slate-200">
+                  <img src={url} alt="התמונה, עם סימון הבקבוקים שלא זוהו" className="block w-full" />
+                  {u.box && (
+                    <div aria-hidden="true" className="absolute border-[3px] border-red-500 rounded-md"
+                      style={{ left: `${u.box[0] * 100}%`, top: `${u.box[1] * 100}%`, width: `${(u.box[2] - u.box[0]) * 100}%`, height: `${(u.box[3] - u.box[1]) * 100}%`, boxShadow: '0 0 0 2px #ffffff' }} />
+                  )}
                 </div>
               )}
+              {u.box && <p className="text-xs text-slate-500">הבקבוקים מסומנים במסגרת האדומה.</p>}
+              {shown.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {shown.map(l => (
+                    <button key={l.key} onClick={() => setChoice(i, { choice: l.key, typed: '' })}
+                      className={`${u.choice === l.key ? btnPrimary : btnSecondary} px-3 flex-none`}>{l.name}</button>
+                  ))}
+                </div>
+              )}
+              <input value={u.typed} placeholder={shown.length > 0 ? 'או הקלד את שם המשקה' : 'הקלד את שם המשקה'} aria-label="שם המשקה"
+                onChange={e => setChoice(i, { typed: e.target.value, choice: e.target.value.trim() ? { name: e.target.value } : null })}
+                className="w-full min-h-[44px] border border-slate-300 rounded-lg px-3 text-sm bg-white" />
             </div>
           );
         })}
-
-        {unknowns.map((u, i) => (
-          <div key={`u${i}`} className="mx-4 mt-2.5 p-3 bg-amber-50 border border-amber-300 rounded-xl space-y-2">
-            <p className="text-sm font-bold text-amber-900">{u.count} בקבוקים שלא זוהו{u.choice !== null ? ' ✓' : ''}</p>
-            <p className="text-[13px] text-amber-800">{u.description ? `${u.description}. ` : ''}איזה משקה זה?</p>
-            {u.candidates.length > 0 ? (
-              <div className="flex flex-wrap gap-2">
-                {u.candidates.map(c => (
-                  <button key={c} onClick={() => setUnknowns(us => us.map((x, j) => (j === i ? { ...x, choice: c } : x)))}
-                    className={`${u.choice === c ? btnPrimary : btnSecondary} px-3`}>{items[c]?.name}</button>
-                ))}
-              </div>
-            ) : (
-              <select value={Number.isInteger(u.choice) ? u.choice : ''} onChange={e => setUnknowns(us => us.map((x, j) => (j === i ? { ...x, choice: e.target.value === '' ? null : parseInt(e.target.value) } : x)))}
-                className="w-full min-h-[44px] border border-slate-300 rounded-lg px-2 text-sm bg-white">
-                <option value="">בחר פריט מהרשימה…</option>
-                {items.map((it, c) => <option key={c} value={c}>{it.name}</option>)}
-              </select>
-            )}
-            <button onClick={() => setUnknowns(us => us.map((x, j) => (j === i ? { ...x, choice: 'unknown' } : x)))}
-              className={`${u.choice === 'unknown' ? btnPrimary : btnSecondary} w-full`}>
-              {u.candidates.length > 0 ? 'לא יודע, להשאיר כהערכה' : 'לא יודע, לא לספור'}
-            </button>
-          </div>
-        ))}
-
-        {result.unlisted.length > 0 && (
-          <p className="mx-4 mt-3 text-xs text-slate-500">
-            בתמונה ולא ברשימה: {result.unlisted.map(u => `${u.label}${u.count ? ` (${u.count})` : ''}`).join(', ')}
-          </p>
-        )}
       </div>
 
       <div className="flex gap-2 px-4 py-3 bg-white border-t border-slate-100">
-        <button className={btnSecondary} onClick={onCancel}>{result.of > 1 ? 'דלג על התמונה' : 'צלם שוב'}</button>
-        <button className={`${btnPrimary} flex-[2] disabled:opacity-50`} disabled={rows.length === 0 && unknowns.every(u => !Number.isInteger(u.choice) && u.candidates.length === 0)} onClick={save}>{waiting > 0 || (result.of > 1 && result.seq < result.of) ? 'אשר והמשך לתמונה הבאה' : 'אשר ושמור'}</button>
+        <button className={btnSecondary} onClick={onCancel}>בטל</button>
+        <button className={`${btnPrimary} flex-[2] disabled:opacity-50`} disabled={shown.length === 0 && typedLines.length === 0} onClick={save}>אשר ושמור</button>
       </div>
     </div>
   );

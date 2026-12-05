@@ -6,6 +6,11 @@ updated: 2026-12-05
 
 # Now
 
+## 2026-12-05 — Phase 206 (1.80.0): inventory photo count — one summary with ranges, unidentified bottles framed
+
+- Oran's rules from first use: no photo-by-photo walk-through — one "סך הכל זיהיתי" summary; unsure = a range ("בין 5 ל-8"), not a question; unidentified bottles shown framed on the photo, named from the drinks seen or by typing — never from the whole list. Drinks not on the list are added on save.
+- Open: accuracy of the real model (counts and the frame position) — he tested on a non-drinks list, so no comparison with his reference counts yet.
+
 ## 2026-12-05 — Phase 205 (1.79.0): inventory photo count — several gallery photos at once
 
 - Gallery input is `multiple` (≤12); counted sequentially, results queued in `ChecklistDetail.photoQueue`, confirmed one by one. Still open from Phase 203: how accurate the real model is on Oran's storeroom photos — waiting for his comparison.

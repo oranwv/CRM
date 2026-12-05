@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import api from '../../api';
-import { PhotoCountCard, PhotoCountResult } from './PhotoCount';
+import { PhotoCountCard, PhotoCountSummary } from './PhotoCount';
 import { locationLabel, PHOTO_SESSION_MS } from './photoCountShared';
 
 function fmtFilledAt(iso) {
@@ -28,10 +28,16 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
   const [expandedNotes, setExpandedNotes] = useState({});
   const [noteInputs,    setNoteInputs]    = useState({});
   const [savingNote,    setSavingNote]    = useState(null);
-  // Phase 203/205: counted shelf photos waiting for confirmation, oldest first (several can be picked at once)
-  const [photoQueue,    setPhotoQueue]    = useState([]);
-  const photoResult = photoQueue[0] || null;
-  const nextPhoto = () => setPhotoQueue(q => q.slice(1));
+  // Phase 203/205/206: the counted shelf photos of one pick; when the last one is counted they are
+  // shown together in one summary (photoSummary) and saved together.
+  const photoBatch = useRef([]);
+  const [photoSummary,  setPhotoSummary]  = useState(null);
+  const closePhotoSummary = () => setPhotoSummary(null);
+  const showPhotoSummary = () => {
+    const batch = photoBatch.current;
+    photoBatch.current = [];
+    if (batch.length) setPhotoSummary(batch);
+  };
   const saveTimer = useRef(null);
 
   const currentUser = (() => { try { return JSON.parse(localStorage.getItem('crm_user') || '{}'); } catch { return {}; } })();
@@ -117,8 +123,25 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
   // to a previous count and are replaced, and that previous number is kept as prev_qty.
   function applyPhotoCount(decisions, result) {
     const now = Date.now();
-    const updated = items.map((item, idx) => {
-      const d = decisions.find(x => x.item === idx);
+    // Phase 206: a drink that is not on the list (seen in the photo, or typed for an unidentified
+    // bottle) joins an item with the same name, otherwise it is added to the list as a new item.
+    const list = [...items];
+    const byIndex = new Map();
+    for (const d of decisions) {
+      let idx = d.item;
+      if (d.newName) {
+        const name = d.newName.trim();
+        idx = list.findIndex(it => (it.name || '').trim().toLowerCase() === name.toLowerCase());
+        if (idx < 0) {
+          list.push({ name, unit: '', expected_qty: 0, per_column: null, actual_qty: null, missing_qty: 0, assigned_to: null });
+          idx = list.length - 1;
+        }
+      }
+      const a = byIndex.get(idx);
+      byIndex.set(idx, a ? { ...a, min: a.min + d.min, max: a.max + d.max, detail: [a.detail, d.detail].filter(Boolean).join(' · ') } : d);
+    }
+    const updated = list.map((item, idx) => {
+      const d = byIndex.get(idx);
       if (!d) return item;
       const old = Array.isArray(item.photo_parts) ? item.photo_parts : [];
       const fresh = old.filter(p => now - Date.parse(p.at) < PHOTO_SESSION_MS);
@@ -128,7 +151,7 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
     });
     setItems(updated);
     scheduleSave(updated);
-    nextPhoto();
+    closePhotoSummary();
   }
 
   function removePhotoPart(idx, partIdx) {
@@ -225,14 +248,13 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
     <div className="flex-1 flex items-center justify-center py-16 text-slate-400 text-sm">טוען...</div>
   );
 
-  // The list stays mounted (hidden) under a result: the card goes on counting the next photos.
+  // The list stays mounted (hidden) under the summary of a photo count.
   return (
     <>
-    {photoResult && (
-      <PhotoCountResult key={`${photoResult.photo_id}-${photoResult.seq}`} result={photoResult} items={items}
-        waiting={photoQueue.length - 1} onCancel={nextPhoto} onSave={applyPhotoCount} />
+    {photoSummary && (
+      <PhotoCountSummary results={photoSummary} onCancel={closePhotoSummary} onSave={applyPhotoCount} />
     )}
-    <div className={`flex-1 flex-col overflow-hidden ${photoResult ? 'hidden' : 'flex'}`} dir="rtl">
+    <div className={`flex-1 flex-col overflow-hidden ${photoSummary ? 'hidden' : 'flex'}`} dir="rtl">
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 bg-white border-b border-slate-100">
         <button onClick={onBack} className="text-violet-600 font-bold text-sm flex items-center gap-1">
@@ -256,7 +278,7 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
         </div>
 
         {/* Phase 203 — count by photo */}
-        {run && <PhotoCountCard run={run} onResult={r => setPhotoQueue(q => [...q, r])} />}
+        {run && <PhotoCountCard run={run} onResult={r => { photoBatch.current.push(r); }} onDone={showPhotoSummary} />}
 
         {/* Items */}
         <div className="divide-y divide-slate-100 mt-3 border-t border-slate-100">

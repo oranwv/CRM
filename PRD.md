@@ -2343,6 +2343,29 @@ result so the card keeps counting. "דלג על התמונה" drops a result wit
 not stop the rest and is reported at the end ("1 מתוך 4 תמונות לא נספרו"). The camera button still takes
 one photo. All photos of one pick use the location chosen in the card.
 
+### Phase 206 — Inventory count by photo: one summary, ranges instead of questions, unidentified bottles framed on the photo ✅ Built 2026-12-05 (1.80.0) — run in headless Chromium with a stubbed model
+Oran's first real use (5.12, on a list of napkins / pens — no drinks on it) and what he asked for:
+1. *"I don't want it to walk me through every photo. At the end it should say: in total I identified A, B,
+   C, D; where it is not sure, a range — Jack Daniel's between 5 and 8."* → `PhotoCountResult` (one screen
+   per photo, a question card per unclear product) is replaced by `PhotoCountSummary`: shown once, after
+   the last photo of the pick. `mergeResults()` adds the photos up per drink; `lo` = what is certain (dark
+   bottles whose fill cannot be seen and closed gift boxes left out), `hi` = the most it can be (hidden
+   column counted as full). A sure line shows a number, an unsure one "בין lo ל-hi" with the reason under
+   it. Tapping the number sets an exact count. This supersedes the question cards of Phase 203 and the
+   photo-by-photo queue of Phase 205.
+2. *The list it offered for an unidentified bottle was the whole inventory list (napkins…).* → the choices
+   are the drinks identified in these photos, plus free typing. Nothing has to be answered.
+3. *"It has to show the photo with the bottles it did not identify — how will we know which?"* → the model
+   returns a `box` ([x1,y1,x2,y2] as fractions of the photo) per unidentified group; `cleanBox()` validates
+   it and the summary draws a red frame on that photo. How accurately the real model places the frame is
+   not known yet.
+- **Drinks that are not on the list** are now counted like listed ones (`resolveCounts` → `unlisted` holds
+  full rows, 4 per column) and appear in the summary as "לא ברשימה — יתווסף כפריט חדש"; on save
+  `applyPhotoCount` adds them to the list (or joins an item with the same name). × leaves one out. A typed
+  name for an unidentified bottle is added the same way.
+- Saving: one `photo_parts` entry per drink for the whole pick (no `photo_id`).
+- Not changed: the card, the photo limit (12), the per-item `per_column`, חוסרים from the minimum.
+
 ### Phase 196 — עובדים: the whole onboarding is behind the employee's password, even when logged in ✅ Built 2026-12-03 (1.72.7) — routes pass node --check, client builds, eslint clean; not seen in a browser
 Oran: "אני רוצה שגם לפתיחת הלינק בוואטסאפ - שמי שהוא לא אותו העובד לא יוכל לפתוח את המילוי פרטים וחתימה על
 החוזה וכו' - כלומר יהיה צריך להקיש שם משתמש וסיסמה".

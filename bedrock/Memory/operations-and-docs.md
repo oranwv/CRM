@@ -60,3 +60,6 @@ the numbers and decides what to ask (hidden column end → range, dark bottle, b
 Owner rules: closed bottles only; bottles stand in columns, `per_column` per item (default 4); a range is
 saved as min + max and חוסרים uses the minimum; shelf-edge labels are never used to identify a product.
 Confirmed counts live in the item's `photo_parts` inside `items_state`; photos in `op_checklist_runs.photos`.
+From Phase 206: one summary for all photos of a pick (no per-photo review), unsure = a range, not a
+question; unidentified bottles are framed on the photo and named from the drinks seen or by typing; drinks
+not on the list are added to it on save.

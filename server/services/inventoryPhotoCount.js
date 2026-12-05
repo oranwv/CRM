@@ -38,7 +38,7 @@ ${list}
 החזר JSON בלבד, במבנה:
 {"photo_problem":null|"dark"|"blurry"|"several_shelves"|"no_bottles",
  "products":[{"item":number|null,"label":string,"columns":number,"seen":number,"back_hidden":boolean,"open":number,"fill_unclear":number,"cartons":number,"per_carton":number|null,"boxes":number,"sure":boolean,"note":string|null}],
- "unidentified":[{"description":string,"count":number,"candidates":[number]}]}
+ "unidentified":[{"description":string,"count":number,"candidates":[number],"box":[x1,y1,x2,y2]}]}
 
 כללים:
 - שורה אחת לכל מוצר שמופיע בתמונה. item = המספר שלו ברשימה; אם המוצר לא ברשימה — item:null ושם המוצר ב-label.
@@ -54,14 +54,25 @@ ${list}
 - boxes: קופסאות מתנה / קרטון של בקבוק בודד, סגורות. הן לא נכללות ב-seen.
 - sure: false אם אינך בטוח בזיהוי המוצר.
 - note: משפט קצר בעברית רק אם יש משהו שהסופר צריך לדעת (למשל "פקק כחול, נראה פתוח"). אחרת null.
-- unidentified: בקבוקים שרואים מהם רק פקק או חלק ואי אפשר לדעת איזה מוצר הם. count = כמה, description = מה רואים (למשל "פקק ירוק בשורה האחורית"), candidates = מספרי הפריטים מהרשימה שזה יכול להיות.
+- unidentified: בקבוקים שרואים מהם רק פקק או חלק ואי אפשר לדעת איזה מוצר הם. count = כמה, description = מה רואים (למשל "פקק ירוק בשורה האחורית"), candidates = מספרי הפריטים מהרשימה שזה יכול להיות. box = המלבן בתמונה שבו הבקבוקים האלה נמצאים, כשברים מרוחב וגובה התמונה בין 0 ל-1: [שמאל, למעלה, ימין, למטה]. המלבן צריך להקיף את כל הבקבוקים של הקבוצה, כדי שהסופר יראה על מה מדובר.
 - כוסות, קופסאות ריקות וציוד אחר אינם נספרים.`;
+}
+
+// [x1, y1, x2, y2] as fractions of the photo → the same, clamped and ordered; null when unusable.
+// Shown to the worker as a frame on the photo, so he sees WHICH bottles were not identified.
+function cleanBox(b) {
+  if (!Array.isArray(b) || b.length !== 4 || !b.every(n => typeof n === 'number' && Number.isFinite(n))) return null;
+  const v = b.map(n => Math.min(1, Math.max(0, n)));
+  const [x1, x2] = [Math.min(v[0], v[2]), Math.max(v[0], v[2])];
+  const [y1, y2] = [Math.min(v[1], v[3]), Math.max(v[1], v[3])];
+  return x2 - x1 < 0.02 || y2 - y1 < 0.02 ? null : [x1, y1, x2, y2].map(n => Math.round(n * 1000) / 1000);
 }
 
 // What the model saw → what the worker is shown. Pure (no I/O) so it is unit-testable.
 //   items: [{ name, unit, per_column, prev }]  (prev = the count before this session, or null)
 //   → { photo_problem, rows: [...], unidentified: [...], unlisted: [...] }
 // row: { item, name, label, min, max, suggested, status: 'clear'|'ask', reasons: [..], detail, open }
+// unlisted: the same rows for drinks that are not on the list (item: null, name = what the label says)
 function resolveCounts(raw, items) {
   const problems = ['dark', 'blurry', 'several_shelves', 'no_bottles'];
   const out = { photo_problem: problems.includes(raw?.photo_problem) ? raw.photo_problem : null, rows: [], unidentified: [], unlisted: [] };
@@ -71,12 +82,12 @@ function resolveCounts(raw, items) {
     const idx = Number.isInteger(p.item) && p.item >= 0 && p.item < items.length ? p.item : null;
     const label = typeof p.label === 'string' ? p.label.trim().slice(0, 80) : '';
     const seen = int(p.seen), columns = int(p.columns, 60), cartons = int(p.cartons, 100), boxes = int(p.boxes, 100);
-    if (idx === null) {
-      if (label && (seen || cartons || boxes)) out.unlisted.push({ label, count: seen + boxes, cartons });
-      continue;
-    }
+    // A drink that is not on the list is counted exactly like a listed one (4 per column) — the
+    // worker can add it to the list from the summary.
+    if (idx === null && !(label && (seen || cartons || boxes))) continue;
+    const key = idx === null ? `n:${label.toLowerCase().replace(/[’'`´".]/g, '').replace(/\s+/g, ' ')}` : idx;
     // The model sometimes returns one product twice (front row / back row) — add them up.
-    const a = byItem.get(idx) || { label, columns: 0, seen: 0, back_hidden: false, open: 0, fill_unclear: 0, cartons: 0, per_carton: null, boxes: 0, sure: true, notes: [] };
+    const a = byItem.get(key) || { label, columns: 0, seen: 0, back_hidden: false, open: 0, fill_unclear: 0, cartons: 0, per_carton: null, boxes: 0, sure: true, notes: [] };
     a.columns += columns; a.seen += seen; a.open += int(p.open); a.fill_unclear += int(p.fill_unclear);
     a.cartons += cartons; a.boxes += boxes;
     a.back_hidden = a.back_hidden || p.back_hidden === true;
@@ -85,11 +96,12 @@ function resolveCounts(raw, items) {
     if (Number.isFinite(pc) && pc >= 1 && pc <= 48) a.per_carton = pc;
     if (typeof p.note === 'string' && p.note.trim()) a.notes.push(p.note.trim().slice(0, 160));
     if (!a.label) a.label = label;
-    byItem.set(idx, a);
+    byItem.set(key, a);
   }
 
-  for (const [idx, a] of [...byItem.entries()].sort((x, y) => x[0] - y[0])) {
-    const item = items[idx];
+  const listed = (k) => typeof k === 'number';
+  for (const [idx, a] of [...byItem.entries()].sort((x, y) => (listed(x[0]) && listed(y[0]) ? x[0] - y[0] : listed(y[0]) - listed(x[0])))) {
+    const item = listed(idx) ? items[idx] : { name: a.label, prev: null };
     const depth = perColumnOf(item);
     const capacity = a.columns * depth;
     const reasons = [];
@@ -116,11 +128,11 @@ function resolveCounts(raw, items) {
     const prev = Number.isFinite(Number(item.prev)) && item.prev !== null ? Number(item.prev) : null;
     if (prev !== null && min > prev * 1.5 && min - prev >= 3) reasons.push('more_than_before');
     if (min === 0 && max === 0 && !a.cartons) continue; // only open bottles / nothing countable
-    out.rows.push({
-      item: idx, name: item.name, label: a.label, min, max, suggested: min,
+    (listed(idx) ? out.rows : out.unlisted).push({
+      item: listed(idx) ? idx : null, name: item.name, count: min, cartons: a.cartons, label: a.label, min, max, suggested: min,
       status: reasons.length ? 'ask' : 'clear', reasons, detail: parts.join(' · '),
       open: a.open, fill_unclear: a.fill_unclear, notes: a.notes, prev,
-      columns: a.columns, seen: a.seen, per_column: depth,
+      columns: a.columns, seen: a.seen, per_column: depth, boxes: a.boxes,
     });
   }
 
@@ -128,7 +140,7 @@ function resolveCounts(raw, items) {
     const count = int(u?.count, 200);
     if (!count) continue;
     const candidates = [...new Set((Array.isArray(u.candidates) ? u.candidates : []).filter(i => Number.isInteger(i) && i >= 0 && i < items.length))];
-    out.unidentified.push({ description: typeof u.description === 'string' ? u.description.trim().slice(0, 120) : '', count, candidates });
+    out.unidentified.push({ description: typeof u.description === 'string' ? u.description.trim().slice(0, 120) : '', count, candidates, box: cleanBox(u.box) });
   }
   return out;
 }
