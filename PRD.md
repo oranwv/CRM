@@ -2377,6 +2377,13 @@ list. The list starts empty — the empty-list refusal is gone; with no items ev
 (it had been in every list since 1.77.0). Drinks already saved into another list by an earlier count are
 not moved.
 
+### Phase 208 — Inventory count by photo: photos counted in parallel ✅ Built 2026-12-05 (1.81.1) — timing measured only against a stubbed server
+Oran (5.12, 12 photos picked): "is it reasonable that counting takes this long?" — the photos were sent one
+after the other, about half a minute each. `PhotoCountCard.send()` now runs `PARALLEL = 4` workers; the
+button shows "נספרו 3 מתוך 12…" (finished, not "counting number 3"). The limit per pick went from 12 to 24,
+and the over-the-limit notice is grey text, not the red error line. `ChecklistDetail` sorts the batch back
+into the order picked before the summary. Per-photo time is the model's and is unchanged.
+
 ### Phase 196 — עובדים: the whole onboarding is behind the employee's password, even when logged in ✅ Built 2026-12-03 (1.72.7) — routes pass node --check, client builds, eslint clean; not seen in a browser
 Oran: "אני רוצה שגם לפתיחת הלינק בוואטסאפ - שמי שהוא לא אותו העובד לא יוכל לפתוח את המילוי פרטים וחתימה על
 החוזה וכו' - כלומר יהיה צריך להקיש שם משתמש וסיסמה".

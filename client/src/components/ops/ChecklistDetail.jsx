@@ -34,7 +34,7 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
   const [photoSummary,  setPhotoSummary]  = useState(null);
   const closePhotoSummary = () => setPhotoSummary(null);
   const showPhotoSummary = () => {
-    const batch = photoBatch.current;
+    const batch = [...photoBatch.current].sort((x, y) => x.seq - y.seq); // counted in parallel — back in the order picked
     photoBatch.current = [];
     if (batch.length) setPhotoSummary(batch);
   };

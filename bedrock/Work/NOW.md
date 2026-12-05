@@ -6,6 +6,10 @@ updated: 2026-12-05
 
 # Now
 
+## 2026-12-05 — Phase 208 (1.81.1): photo count runs 4 photos in parallel, up to 24 per pick
+
+- First real run by Oran: 12 photos, sequential, ~5 minutes. Still waiting for his summary screen vs the reference counts.
+
 ## 2026-12-05 — Phase 207 (1.81.0): photo count lives in a separate "מלאי משקאות" list
 
 - `op_checklists.kind = 'drinks'`, auto-created; the card and the route work only there (Oran's choice — drinks and napkins must not share a list). The list starts empty and fills from the first count.

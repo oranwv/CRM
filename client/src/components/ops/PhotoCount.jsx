@@ -10,7 +10,8 @@ import { useState, useRef, useEffect } from 'react';
 import api from '../../api';
 import { PHOTO_LOCATIONS, locationLabel } from './photoCountShared';
 
-const MAX_PHOTOS = 12; // picked from the gallery in one go
+const MAX_PHOTOS = 24; // picked from the gallery in one go
+const PARALLEL = 4;    // photos counted at the same time
 
 const PROBLEMS = {
   dark:            'התמונה חשוכה — כדאי לצלם שוב עם פלאש.',
@@ -48,6 +49,7 @@ export function PhotoCountCard({ run, onResult, onDone }) {
   const [busy,     setBusy]     = useState(false);
   const [progress, setProgress] = useState(null); // { at, of } while photos are being counted
   const [error,    setError]    = useState('');
+  const [notice,   setNotice]   = useState('');
   const [photos,   setPhotos]   = useState(null); // null = closed
   const cameraRef  = useRef(null);
   const galleryRef = useRef(null);
@@ -58,22 +60,30 @@ export function PhotoCountCard({ run, onResult, onDone }) {
   async function send(files) {
     const list = [...(files || [])].filter(f => /^image\//.test(f.type || '')).slice(0, MAX_PHOTOS);
     if (!list.length || !run) return;
-    setBusy(true); setError(files.length > MAX_PHOTOS ? `נספרות ${MAX_PHOTOS} התמונות הראשונות (עד ${MAX_PHOTOS} בבת אחת).` : '');
-    let failed = 0, lastError = '';
-    for (let i = 0; i < list.length; i++) {
-      setProgress({ at: i + 1, of: list.length });
-      try {
-        const blob = await shrink(list[i]);
-        const fd = new FormData();
-        fd.append('photo', blob, 'shelf.jpg');
-        fd.append('location', location);
-        const { data } = await api.post(`/operations/checklist-runs/${run.id}/photo-count`, fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 });
-        onResult({ ...data, previewUrl: URL.createObjectURL(blob), seq: i + 1, of: list.length });
-      } catch (err) {
-        failed++;
-        lastError = err.response?.data?.error || 'הספירה מהתמונה נכשלה, נסה שוב';
+    setBusy(true); setError('');
+    setNotice(files.length > MAX_PHOTOS ? `נבחרו ${files.length} תמונות — נספרות ${MAX_PHOTOS} הראשונות (עד ${MAX_PHOTOS} בבת אחת).` : '');
+    let failed = 0, lastError = '', next = 0, done = 0;
+    setProgress({ at: 0, of: list.length });
+    // Phase 208: PARALLEL photos are counted at the same time — one after the other, twelve photos
+    // took about five minutes (Oran, 5.12).
+    const worker = async () => {
+      while (next < list.length) {
+        const i = next++;
+        try {
+          const blob = await shrink(list[i]);
+          const fd = new FormData();
+          fd.append('photo', blob, 'shelf.jpg');
+          fd.append('location', location);
+          const { data } = await api.post(`/operations/checklist-runs/${run.id}/photo-count`, fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 });
+          onResult({ ...data, previewUrl: URL.createObjectURL(blob), seq: i + 1, of: list.length });
+        } catch (err) {
+          failed++;
+          lastError = err.response?.data?.error || 'הספירה מהתמונה נכשלה, נסה שוב';
+        }
+        setProgress({ at: ++done, of: list.length });
       }
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(PARALLEL, list.length) }, worker));
     if (failed) setError(list.length === 1 ? lastError : `${failed} מתוך ${list.length} תמונות לא נספרו — ${lastError}`);
     setProgress(null);
     setBusy(false);
@@ -136,7 +146,7 @@ export function PhotoCountCard({ run, onResult, onDone }) {
       <div className="flex gap-2">
         <button onClick={() => cameraRef.current?.click()} disabled={busy}
           className="flex-[2] flex items-center justify-center gap-2 bg-violet-600 text-white rounded-lg min-h-[48px] text-[15px] font-bold disabled:opacity-60">
-          <CameraIcon /> {busy ? (progress?.of > 1 ? `סופר ${progress.at} מתוך ${progress.of}…` : 'סופר…') : 'צלם מדף'}
+          <CameraIcon /> {busy ? (progress?.of > 1 ? `נספרו ${progress.at} מתוך ${progress.of}…` : 'סופר…') : 'צלם מדף'}
         </button>
         <button onClick={() => galleryRef.current?.click()} disabled={busy}
           className="flex-1 border border-slate-300 text-slate-600 rounded-lg min-h-[48px] text-sm font-bold disabled:opacity-60">
@@ -144,8 +154,9 @@ export function PhotoCountCard({ run, onResult, onDone }) {
         </button>
       </div>
       <p className="text-xs text-slate-500">
-        {busy ? 'הספירה לוקחת עד חצי דקה לכל תמונה.' : `מהגלריה אפשר לבחור כמה תמונות יחד (עד ${MAX_PHOTOS}) — מדף אחד בכל תמונה.`}
+        {busy ? (progress?.of > 1 ? `${PARALLEL} תמונות נספרות במקביל, כחצי דקה לכל אחת. הסיכום ייפתח כשכולן יסתיימו.` : 'הספירה לוקחת עד חצי דקה.') : `מהגלריה אפשר לבחור כמה תמונות יחד (עד ${MAX_PHOTOS}) — מדף אחד בכל תמונה.`}
       </p>
+      {notice && <p className="text-xs text-slate-500">{notice}</p>}
       {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
     </div>
   );
