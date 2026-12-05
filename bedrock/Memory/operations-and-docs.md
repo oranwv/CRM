@@ -63,3 +63,5 @@ Confirmed counts live in the item's `photo_parts` inside `items_state`; photos i
 From Phase 206: one summary for all photos of a pick (no per-photo review), unsure = a range, not a
 question; unidentified bottles are framed on the photo and named from the drinks seen or by typing; drinks
 not on the list are added to it on save.
+From Phase 207 the photo count works only in the system-created drinks list (`op_checklists.kind = 'drinks'`,
+"מלאי משקאות") — owner rule: drinks and other supplies (napkins…) never share a list.

@@ -278,7 +278,7 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
         </div>
 
         {/* Phase 203 — count by photo */}
-        {run && <PhotoCountCard run={run} onResult={r => { photoBatch.current.push(r); }} onDone={showPhotoSummary} />}
+        {run && checklist.kind === 'drinks' && <PhotoCountCard run={run} onResult={r => { photoBatch.current.push(r); }} onDone={showPhotoSummary} />}
 
         {/* Items */}
         <div className="divide-y divide-slate-100 mt-3 border-t border-slate-100">

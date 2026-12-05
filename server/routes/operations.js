@@ -123,8 +123,21 @@ router.delete('/tasks/:id', async (req, res) => {
 });
 
 // ── CHECKLISTS ────────────────────────────────────────────────────────
+// The drinks inventory ("מלאי משקאות", kind = 'drinks') is the one list the count by photo works
+// in (Phase 207, Oran: drinks and napkins must not share a list). It is created by the system the
+// first time the lists are loaded, and again if someone deletes it.
+const DRINKS_LIST_NAME = 'מלאי משקאות';
+async function ensureDrinksList() {
+  await pool.query(
+    `INSERT INTO op_checklists (name, items, kind)
+     SELECT $1, '[]'::jsonb, 'drinks' WHERE NOT EXISTS (SELECT 1 FROM op_checklists WHERE kind = 'drinks')`,
+    [DRINKS_LIST_NAME]
+  );
+}
+
 router.get('/checklists', async (req, res) => {
   try {
+    await ensureDrinksList();
     const { rows } = await pool.query(`
       SELECT c.*,
         (SELECT row_to_json(r) FROM (
@@ -278,10 +291,12 @@ router.post('/checklist-runs/:id/photo-count', (req, res, next) => photoUpload.s
   const { countShelfPhoto, LOCATIONS } = require('../services/inventoryPhotoCount');
   const location = LOCATIONS[req.body.location] ? req.body.location : 'storeroom';
   try {
-    const { rows } = await pool.query('SELECT id, items_state FROM op_checklist_runs WHERE id=$1', [req.params.id]);
+    const { rows } = await pool.query(
+      `SELECT r.id, r.items_state, c.kind FROM op_checklist_runs r JOIN op_checklists c ON c.id = r.checklist_id WHERE r.id=$1`, [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Not found' });
+    if (rows[0].kind !== 'drinks') return res.status(400).json({ error: 'ספירה בצילום עובדת רק ברשימת "מלאי משקאות"' });
+    // An empty list is fine: every drink in the photo comes back as "not on the list" and is added on save.
     const state = Array.isArray(rows[0].items_state) ? rows[0].items_state : [];
-    if (!state.length) return res.status(400).json({ error: 'ברשימה אין פריטים — הוסף פריטים לפני ספירה בצילום' });
     const now = Date.now();
     const items = state.map(it => {
       const fresh = (Array.isArray(it.photo_parts) ? it.photo_parts : []).some(p => now - Date.parse(p.at) < PHOTO_SESSION_MS);

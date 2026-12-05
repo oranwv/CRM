@@ -2366,6 +2366,17 @@ Oran's first real use (5.12, on a list of napkins / pens — no drinks on it) an
 - Saving: one `photo_parts` entry per drink for the whole pick (no `photo_id`).
 - Not changed: the card, the photo limit (12), the per-item `per_column`, חוסרים from the minimum.
 
+### Phase 207 — A separate drinks inventory list for the photo count ✅ Built 2026-12-05 (1.81.0) — route run with a stubbed DB / model
+Oran (5.12): "if it is for drinks, things like napkins should not appear there" — he had run the count
+inside a list of napkins and pens, and Phase 206 would have added the drinks to it. He chose: one separate
+list, created by the system. New column `op_checklists.kind`; `ensureDrinksList()` (on `GET
+/operations/checklists`) creates "מלאי משקאות" with `kind = 'drinks'` when none exists (also after it is
+deleted). The "ספירה בצילום" card shows only in that list, and `POST …/photo-count` refuses any other
+list. The list starts empty — the empty-list refusal is gone; with no items every drink comes back as
+"not on the list" and is added on save. Other inventory lists are unchanged apart from losing the card
+(it had been in every list since 1.77.0). Drinks already saved into another list by an earlier count are
+not moved.
+
 ### Phase 196 — עובדים: the whole onboarding is behind the employee's password, even when logged in ✅ Built 2026-12-03 (1.72.7) — routes pass node --check, client builds, eslint clean; not seen in a browser
 Oran: "אני רוצה שגם לפתיחת הלינק בוואטסאפ - שמי שהוא לא אותו העובד לא יוכל לפתוח את המילוי פרטים וחתימה על
 החוזה וכו' - כלומר יהיה צריך להקיש שם משתמש וסיסמה".

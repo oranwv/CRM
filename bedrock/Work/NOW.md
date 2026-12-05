@@ -6,6 +6,11 @@ updated: 2026-12-05
 
 # Now
 
+## 2026-12-05 — Phase 207 (1.81.0): photo count lives in a separate "מלאי משקאות" list
+
+- `op_checklists.kind = 'drinks'`, auto-created; the card and the route work only there (Oran's choice — drinks and napkins must not share a list). The list starts empty and fills from the first count.
+- Open: real-model accuracy on his storeroom photos; whether an earlier count left drinks inside his napkins list (not moved).
+
 ## 2026-12-05 — Phase 206 (1.80.0): inventory photo count — one summary with ranges, unidentified bottles framed
 
 - Oran's rules from first use: no photo-by-photo walk-through — one "סך הכל זיהיתי" summary; unsure = a range ("בין 5 ל-8"), not a question; unidentified bottles shown framed on the photo, named from the drinks seen or by typing — never from the whole list. Drinks not on the list are added on save.
