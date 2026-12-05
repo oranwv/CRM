@@ -2419,6 +2419,31 @@ Cost (asked 5.12, estimate only): about 2,000 input tokens a photo plus the mode
 on `gpt-6.2-sol` ($2 / $10 per 1M) — roughly 1–10 US cents a photo depending on how much it thinks; the
 real figure is in the costs panel under `inventory-photo-count`.
 
+### Phase 210 — Inventory count by photo: all the photos in ONE model call ✅ Built 2026-12-05 (1.83.0) — run with a stubbed model only; the new prompt has not met the real model
+First real result (Oran, 5.12, 12 storeroom photos, screenshots in the chat) — unusable: 42 "drinks", almost
+every line a range starting at 0, 47 unidentified bottles. Three causes, read off his screenshots:
+1. **Overlapping photos were added up.** Each photo was counted on its own and the lines summed; his photos
+   show the shelf above / below too, so Gordon's came out 28–36 (real: 11), Bombay 12–20 (12), Binyamina 48–96.
+2. **One drink under several names** ("Jack Daniel's Old No. 7" / "…Tennessee Whiskey", "Arak Galilee" /
+   "ערק גליל – Arak Galilee", Hebrew and English labels of the same wine) — the per-photo calls could not
+   agree on a name and the list was empty, so nothing tied them together.
+3. **The range logic trusted two weak signals.** The model flagged nearly every bottle "dark, cannot see if
+   full" and `lo` left those out (→ "בין 0 ל-4"); closed gift boxes were left out the same way.
+Changes:
+- `countShelfPhotos(images[])` sends all the photos (≤ 24, numbered) in one call. The prompt says the photos
+  overlap, each physical bottle is counted once, pick the best photo per product (`photo`), one row and one
+  short stable name per product, and check the other photos before calling a bottle unidentified.
+- `fill_unclear` is gone (a sealed bottle counts as full); a closed gift box counts as a bottle. A line is a
+  range only for a hidden column end. `nameKey()` (case, punctuation, accents, vintage year) merges rows and
+  finds a listed item by name when the model leaves `item:null`.
+- Route: `POST …/photo-count` takes `photos[]`; one background job per pick (2 jobs at a time); result has
+  `photo_ids[]`, rows / unlisted with `photo` (0-based), unidentified with `photo` + `box`, `problems[]`.
+  Each kept photo records the drinks counted from it; each saved `photo_parts` entry has the `photo_id`.
+- Client: one upload request, one poll; `PhotoCountSummary` takes the single result. Per-photo progress is
+  gone ("סופר 12 תמונות…"). Supersedes the per-photo parallel counting of Phases 208–209.
+- Unknown: time and cost of one call with 12–24 high-detail photos on gpt-6.2-sol (timeout 8 min, no retry),
+  and whether the model really de-duplicates across photos. Reference counts: PRD Phase 203.
+
 ### Phase 196 — עובדים: the whole onboarding is behind the employee's password, even when logged in ✅ Built 2026-12-03 (1.72.7) — routes pass node --check, client builds, eslint clean; not seen in a browser
 Oran: "אני רוצה שגם לפתיחת הלינק בוואטסאפ - שמי שהוא לא אותו העובד לא יוכל לפתוח את המילוי פרטים וחתימה על
 החוזה וכו' - כלומר יהיה צריך להקיש שם משתמש וסיסמה".

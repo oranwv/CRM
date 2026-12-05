@@ -30,14 +30,8 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
   const [savingNote,    setSavingNote]    = useState(null);
   // Phase 203/205/206: the counted shelf photos of one pick; when the last one is counted they are
   // shown together in one summary (photoSummary) and saved together.
-  const photoBatch = useRef([]);
   const [photoSummary,  setPhotoSummary]  = useState(null);
   const closePhotoSummary = () => setPhotoSummary(null);
-  const showPhotoSummary = () => {
-    const batch = [...photoBatch.current].sort((x, y) => x.seq - y.seq); // counted in parallel — back in the order picked
-    photoBatch.current = [];
-    if (batch.length) setPhotoSummary(batch);
-  };
   const saveTimer = useRef(null);
 
   const currentUser = (() => { try { return JSON.parse(localStorage.getItem('crm_user') || '{}'); } catch { return {}; } })();
@@ -146,7 +140,7 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
       const old = Array.isArray(item.photo_parts) ? item.photo_parts : [];
       const fresh = old.filter(p => now - Date.parse(p.at) < PHOTO_SESSION_MS);
       const base = fresh.length ? item : { ...item, prev_qty: item.actual_qty ?? item.prev_qty ?? null };
-      const part = { loc: result.location, min: d.min, max: d.max, detail: d.detail, at: new Date(now).toISOString(), photo_id: result.photo_id || null };
+      const part = { loc: result.location, min: d.min, max: d.max, detail: d.detail, at: new Date(now).toISOString(), photo_id: d.photo_id || null };
       return withPhotoParts(base, [...fresh, part]);
     });
     setItems(updated);
@@ -252,7 +246,7 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
   return (
     <>
     {photoSummary && (
-      <PhotoCountSummary results={photoSummary} onCancel={closePhotoSummary} onSave={applyPhotoCount} />
+      <PhotoCountSummary result={photoSummary} onCancel={closePhotoSummary} onSave={applyPhotoCount} />
     )}
     <div className={`flex-1 flex-col overflow-hidden ${photoSummary ? 'hidden' : 'flex'}`} dir="rtl">
       {/* Header */}
@@ -278,7 +272,7 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
         </div>
 
         {/* Phase 203 — count by photo */}
-        {run && checklist.kind === 'drinks' && <PhotoCountCard run={run} onResult={r => { photoBatch.current.push(r); }} onDone={showPhotoSummary} />}
+        {run && checklist.kind === 'drinks' && <PhotoCountCard run={run} onResult={setPhotoSummary} />}
 
         {/* Items */}
         <div className="divide-y divide-slate-100 mt-3 border-t border-slate-100">

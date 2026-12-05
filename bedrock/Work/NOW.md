@@ -6,6 +6,11 @@ updated: 2026-12-06
 
 # Now
 
+## 2026-12-05 — Phase 210 (1.83.0): photo count — all photos in one model call
+
+- First real run was unusable (overlapping photos summed, one drink under several names, almost all ranges from 0). Now one call with all photos, best photo per product, one name per product; no fill_unclear; boxes count. Details + causes: PRD Phase 210.
+- Open: the real model on the new prompt — Oran re-runs his storeroom photos; compare with the reference counts (PRD Phase 203). If still poor: try gpt-6.2-astra for this feature, or ask for one shelf per photo with no neighbours in frame. Photo viewing (strip in the card + button per item) was proposed with a mock-up, not answered yet.
+
 ## 2026-12-05 — Phase 209 (1.82.1): photo count runs as background jobs on the server
 
 - Phone uploads (`background=1`) → in-memory jobs, 4 at a time → phone polls `…/photo-count/jobs`. Reason: Oran's run crawled (6 of 12 after ~16 min), most likely the page paused while he was in another app — not confirmed from logs.

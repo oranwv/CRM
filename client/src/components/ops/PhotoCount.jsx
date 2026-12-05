@@ -43,7 +43,7 @@ function CameraIcon() {
   );
 }
 
-export function PhotoCountCard({ run, onResult, onDone }) {
+export function PhotoCountCard({ run, onResult }) {
   const [location, setLocation] = useState('storeroom');
   const [busy,     setBusy]     = useState(false);
   const [progress, setProgress] = useState(null); // { at, of } while photos are being counted
@@ -61,51 +61,43 @@ export function PhotoCountCard({ run, onResult, onDone }) {
     if (!list.length || !run) return;
     setBusy(true); setError('');
     setNotice(files.length > MAX_PHOTOS ? `נבחרו ${files.length} תמונות — נספרות ${MAX_PHOTOS} הראשונות (עד ${MAX_PHOTOS} בבת אחת).` : '');
-    let failed = 0, lastError = '';
-    const fail = (msg) => { failed++; lastError = msg || 'הספירה מהתמונה נכשלה, נסה שוב'; };
-    // Phase 209: the photos are uploaded and the SERVER counts them in the background (4 at a time),
-    // so the count goes on when the worker leaves the app; this screen only asks where it stands.
-    const pending = new Map(); // job id → { blob, seq }
-    for (let i = 0; i < list.length; i++) {
-      setProgress({ stage: 'upload', at: i + 1, of: list.length });
-      try {
-        const blob = await shrink(list[i]);
-        const fd = new FormData();
-        fd.append('photo', blob, 'shelf.jpg');
-        fd.append('location', location);
-        fd.append('background', '1');
-        const { data } = await api.post(`/operations/checklist-runs/${run.id}/photo-count`, fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 });
-        pending.set(data.job_id, { blob, seq: i + 1 });
-      } catch (err) {
-        fail(err.response?.data?.error || 'העלאת התמונה נכשלה');
-      }
+    const fail = (msg) => { setError(msg || 'הספירה מהתמונות נכשלה, נסה שוב'); setProgress(null); setBusy(false); };
+    // Phase 210: ALL the photos go up in one request and the server counts them TOGETHER, in one
+    // model call — photos of the same storeroom overlap, and counted one by one the same bottles
+    // were added up several times. The count runs in the background on the server (Phase 209), so
+    // it goes on when the worker leaves the app; this screen only asks whether it is ready.
+    setProgress({ stage: 'upload', of: list.length });
+    let jobId;
+    const blobs = [];
+    try {
+      const fd = new FormData();
+      for (const f of list) { const blob = await shrink(f); blobs.push(blob); fd.append('photos', blob, 'shelf.jpg'); }
+      fd.append('location', location);
+      fd.append('background', '1');
+      const { data } = await api.post(`/operations/checklist-runs/${run.id}/photo-count`, fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 300000 });
+      jobId = data.job_id;
+    } catch (err) {
+      return fail(err.response?.data?.error || 'העלאת התמונות נכשלה, נסה שוב');
     }
-    const total = pending.size;
-    let done = 0, misses = 0;
-    while (pending.size) {
-      setProgress({ stage: 'count', at: done, of: total });
-      await new Promise(r => setTimeout(r, 3000));
-      let jobs;
+    setProgress({ stage: 'count', of: list.length });
+    for (let misses = 0; ;) {
+      await new Promise(r => setTimeout(r, 4000));
+      let job;
       try {
-        ({ data: jobs } = await api.get(`/operations/checklist-runs/${run.id}/photo-count/jobs`, { params: { ids: [...pending.keys()].join(',') }, timeout: 20000 }));
-        misses = 0;
+        const { data } = await api.get(`/operations/checklist-runs/${run.id}/photo-count/jobs`, { params: { ids: jobId }, timeout: 20000 });
+        job = data[0]; misses = 0;
       } catch {
         // no network for a moment (the phone was in a pocket) — the server is still counting
-        if (++misses > 100) { for (let k = pending.size; k > 0; k--) fail('אין חיבור לשרת'); break; }
+        if (++misses > 100) return fail('אין חיבור לשרת');
         continue;
       }
-      for (const j of jobs) {
-        const p = pending.get(j.id);
-        if (!p || j.status === 'queued' || j.status === 'running') continue;
-        pending.delete(j.id); done++;
-        if (j.status === 'done') onResult({ ...j.result, previewUrl: URL.createObjectURL(p.blob), seq: p.seq, of: list.length });
-        else fail(j.status === 'lost' ? 'השרת הופעל מחדש באמצע הספירה' : j.error);
-      }
+      if (!job || job.status === 'queued' || job.status === 'running') continue;
+      if (job.status !== 'done') return fail(job.status === 'lost' ? 'השרת הופעל מחדש באמצע הספירה — צריך להעלות שוב' : job.error);
+      onResult({ ...job.result, previewUrls: blobs.map(b => URL.createObjectURL(b)) });
+      break;
     }
-    if (failed) setError(list.length === 1 ? lastError : `${failed} מתוך ${list.length} תמונות לא נספרו — ${lastError}`);
     setProgress(null);
     setBusy(false);
-    onDone?.();
   }
 
   async function togglePhotos() {
@@ -164,7 +156,7 @@ export function PhotoCountCard({ run, onResult, onDone }) {
       <div className="flex gap-2">
         <button onClick={() => cameraRef.current?.click()} disabled={busy}
           className="flex-[2] flex items-center justify-center gap-2 bg-violet-600 text-white rounded-lg min-h-[48px] text-[15px] font-bold disabled:opacity-60">
-          <CameraIcon /> {busy ? (progress?.stage === 'upload' && progress.of > 1 ? `מעלה ${progress.at} מתוך ${progress.of}…` : progress?.of > 1 ? `נספרו ${progress.at} מתוך ${progress.of}…` : 'סופר…') : 'צלם מדף'}
+          <CameraIcon /> {busy ? (progress?.stage === 'upload' ? (progress.of > 1 ? `מעלה ${progress.of} תמונות…` : 'מעלה…') : progress?.of > 1 ? `סופר ${progress.of} תמונות…` : 'סופר…') : 'צלם מדף'}
         </button>
         <button onClick={() => galleryRef.current?.click()} disabled={busy}
           className="flex-1 border border-slate-300 text-slate-600 rounded-lg min-h-[48px] text-sm font-bold disabled:opacity-60">
@@ -172,7 +164,7 @@ export function PhotoCountCard({ run, onResult, onDone }) {
         </button>
       </div>
       <p className="text-xs text-slate-500">
-        {busy ? (progress?.stage === 'upload' ? 'מעלה את התמונות. אל תסגור את המסך עד שההעלאה מסתיימת.' : 'הספירה רצה בשרת, אפשר לעבור לאפליקציה אחרת ולחזור. הסיכום ייפתח כאן כשהיא תסתיים.') : `מהגלריה אפשר לבחור כמה תמונות יחד (עד ${MAX_PHOTOS}) — מדף אחד בכל תמונה.`}
+        {busy ? (progress?.stage === 'upload' ? 'מעלה את התמונות. אל תסגור את המסך עד שההעלאה מסתיימת.' : 'כל התמונות נספרות יחד בשרת, וזה לוקח כמה דקות. אפשר לעבור לאפליקציה אחרת ולחזור; הסיכום ייפתח כאן.') : `מהגלריה אפשר לבחור את כל תמונות המקום יחד (עד ${MAX_PHOTOS}). הן נספרות ביחד, ובקבוק שמופיע בכמה תמונות נספר פעם אחת.`}
       </p>
       {notice && <p className="text-xs text-slate-500">{notice}</p>}
       {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
@@ -193,41 +185,28 @@ function Stepper({ value, onChange, tone = 'slate' }) {
 
 const REASONS = {
   hidden:           'סוף הטור מוסתר',
-  fill_unclear:     'בקבוק כהה — לא רואים אם הוא מלא',
-  boxes:            'קופסאות סגורות — לא רואים אם הן מלאות',
   unsure_product:   'לא בטוח בזיהוי',
   over_capacity:    'נספרו יותר בקבוקים ממה שנכנס בטורים',
   carton_size:      'ארגזים סגורים לא נספרו — לא כתוב כמה בארגז',
   more_than_before: 'יותר מהספירה הקודמת',
 };
-const norm = (name) => String(name || '').trim().toLowerCase().replace(/[’'`´"״׳.]/g, '').replace(/\s+/g, ' ');
 
-// All the photos of one count → one line per drink. Where the system is not sure the line is a
-// range: lo = what is certain (dark bottles whose fill cannot be seen and closed gift boxes are
-// left out), hi = the most it can be (a hidden column counted as full).
-function mergeResults(results) {
-  const by = new Map();
-  const line = (key, base) => { if (!by.has(key)) by.set(key, { key, lo: 0, hi: 0, reasons: [], details: [], open: 0, exact: null, include: true, editing: false, ...base }); return by.get(key); };
-  for (const res of results) {
-    for (const r of [...res.rows, ...res.unlisted]) {
-      const isNew = r.item === null;
-      if (isNew && !r.max) continue; // only closed cartons / nothing countable
-      const l = line(isNew ? `n${norm(r.name)}` : `i${r.item}`, { item: r.item, name: r.name, isNew });
-      l.lo += Math.max(0, r.min - (r.fill_unclear || 0) - (r.boxes || 0));
-      l.hi += r.max;
-      l.open += r.open || 0;
-      for (const x of r.reasons) if (!l.reasons.includes(x)) l.reasons.push(x);
-      if (r.detail) l.details.push(r.detail);
-    }
-  }
-  return [...by.values()];
+// The server's rows → the lines of the summary. A line is a range only where the end of a column
+// is hidden: lo = the bottles seen, hi = the columns counted as full.
+function toLines(result) {
+  return [...result.rows, ...result.unlisted].filter(r => r.max > 0).map((r, k) => ({
+    key: r.item === null ? `n${k}` : `i${r.item}`, item: r.item, name: r.name, isNew: r.item === null,
+    lo: r.min, hi: r.max, reasons: r.reasons, details: r.detail ? [r.detail] : [], open: r.open || 0, photo: r.photo,
+    exact: null, include: true, editing: false,
+  }));
 }
 
-export function PhotoCountSummary({ results, onCancel, onSave }) {
-  const [lines, setLines] = useState(() => mergeResults(results));
+export function PhotoCountSummary({ result, onCancel, onSave }) {
+  const previews = result.previewUrls || [];
+  const [lines, setLines] = useState(() => toLines(result));
   // unidentified: choice = line key | { name } (typed) | 'unknown' | null (not answered)
-  const [unknowns, setUnknowns] = useState(() => results.flatMap((res, p) => res.unidentified.map(u => ({ ...u, photo: p, choice: null, typed: '' }))));
-  useEffect(() => () => { for (const r of results) if (r.previewUrl) URL.revokeObjectURL(r.previewUrl); }, [results]);
+  const [unknowns, setUnknowns] = useState(() => result.unidentified.map(u => ({ ...u, choice: null, typed: '' })));
+  useEffect(() => () => { for (const u of result.previewUrls || []) URL.revokeObjectURL(u); }, [result]);
 
   const patch = (key, p) => setLines(ls => ls.map(l => (l.key === key ? { ...l, ...p } : l)));
   const setChoice = (i, p) => setUnknowns(us => us.map((x, j) => (j === i ? { ...x, ...p } : x)));
@@ -250,8 +229,8 @@ export function PhotoCountSummary({ results, onCancel, onSave }) {
   };
   const typedLines = unknowns.filter(u => u.choice && u.choice.name?.trim());
   const shown = lines.filter(l => l.include);
-  const location = results[0]?.location;
-  const problems = [...new Set(results.map(r => r.photo_problem).filter(Boolean))];
+  const location = result.location;
+  const problems = result.problems || [];
 
   function save() {
     const out = [];
@@ -262,7 +241,7 @@ export function PhotoCountSummary({ results, onCancel, onSave }) {
       else for (const x of l.reasons) notes.push(REASONS[x]);
       const assigned = unknowns.filter(u => u.choice === l.key).reduce((a, u) => a + u.count, 0);
       if (assigned) notes.push(`${assigned} זוהו ידנית`);
-      out.push({ ...(l.isNew ? { newName: l.name } : { item: l.item }), min: t.lo, max: t.hi, detail: notes.join(' · ') });
+      out.push({ ...(l.isNew ? { newName: l.name } : { item: l.item }), min: t.lo, max: t.hi, detail: notes.join(' · '), photo_id: result.photo_ids?.[l.photo] || null });
     }
     for (const u of typedLines) out.push({ newName: u.choice.name.trim(), min: u.count, max: u.count, detail: `${u.count} זוהו ידנית` });
     onSave(out, { location });
@@ -276,15 +255,15 @@ export function PhotoCountSummary({ results, onCancel, onSave }) {
         </button>
         <div className="text-center">
           <p className="font-black text-slate-800 text-base">{locationLabel(location)} · סיכום ספירה</p>
-          <p className="text-[11px] text-slate-500">{results.length === 1 ? 'תמונה אחת' : `${results.length} תמונות`}</p>
+          <p className="text-[11px] text-slate-500">{previews.length === 1 ? 'תמונה אחת' : `${previews.length} תמונות`}</p>
         </div>
         <div className="w-16" />
       </div>
 
       <div className="flex-1 overflow-auto pb-3">
         <div className="flex gap-2 overflow-x-auto px-4 pt-3">
-          {results.map((r, i) => r.previewUrl && (
-            <img key={i} src={r.previewUrl} alt={`תמונה ${i + 1}`} className="h-20 w-20 flex-none object-cover rounded-lg bg-slate-200" />
+          {previews.map((url, i) => (
+            <img key={i} src={url} alt={`תמונה ${i + 1}`} className="h-20 w-20 flex-none object-cover rounded-lg bg-slate-200" />
           ))}
         </div>
         {problems.map(p => (
@@ -333,7 +312,7 @@ export function PhotoCountSummary({ results, onCancel, onSave }) {
           </p>
         )}
         {unknowns.map((u, i) => {
-          const url = results[u.photo]?.previewUrl;
+          const url = u.photo === null ? null : previews[u.photo];
           return (
             <div key={`u${i}`} className="mx-4 mt-2.5 p-3 bg-white border border-slate-200 rounded-xl space-y-2">
               <p className="text-sm font-bold text-slate-800">{u.count === 1 ? 'בקבוק אחד' : `${u.count} בקבוקים`}{u.description ? ` — ${u.description}` : ''}</p>
