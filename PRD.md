@@ -2447,6 +2447,15 @@ Changes:
 - Unknown: time and cost of one call with 12–24 high-detail photos on gpt-6.2-sol (timeout 8 min, no retry),
   and whether the model really de-duplicates across photos. Reference counts: PRD Phase 203.
 
+
+### Phase 211 — One drinks list in the inventory ✅ Built 2026-12-05 (1.83.2) — SQL run on a throwaway local Postgres only
+Oran: "אני לא רוצה שיהיה פעמיים רשימת משקאות ומשקאות". Asked which to keep, he chose "מלאי משקאות" (the
+system list of the photo count). A one-time boot migration in `server/index.js` (key
+`drop_old_drinks_list` in `crm_one_time`) deletes the hand-made list named exactly "משקאות" that is not
+`kind = 'drinks'`, with its runs (cascade). Not reversible. Lists with other names ("משקאות קלים") and a
+list named "משקאות" created later are untouched. Checked locally: only that list and its runs go; a second
+boot deletes nothing.
+
 ### Phase 196 — עובדים: the whole onboarding is behind the employee's password, even when logged in ✅ Built 2026-12-03 (1.72.7) — routes pass node --check, client builds, eslint clean; not seen in a browser
 Oran: "אני רוצה שגם לפתיחת הלינק בוואטסאפ - שמי שהוא לא אותו העובד לא יוכל לפתוח את המילוי פרטים וחתימה על
 החוזה וכו' - כלומר יהיה צריך להקיש שם משתמש וסיסמה".

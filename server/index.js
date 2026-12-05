@@ -640,6 +640,19 @@ migrate(`
   );
 `).catch(err => console.error('[DB] operations tables migration error:', err.message));
 
+// One-time (Phase 211): Oran did not want two drinks lists in the inventory. He chose to keep the
+// system list "מלאי משקאות" (kind = 'drinks', the photo count) and to drop his old hand-made list
+// "משקאות" with its counts (runs go with it, ON DELETE CASCADE). Runs once; a list with that name
+// created later is left alone.
+migrate(`
+  DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM crm_one_time WHERE key = 'drop_old_drinks_list') THEN
+      DELETE FROM op_checklists WHERE btrim(name) = 'משקאות' AND kind IS DISTINCT FROM 'drinks';
+      INSERT INTO crm_one_time (key) VALUES ('drop_old_drinks_list');
+    END IF;
+  END $$;
+`).catch(err => console.error('[DB] drop old drinks list error:', err.message));
+
 migrate(`ALTER TABLE op_maintenance ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'open'`)
   .catch(err => console.error('[DB] op_maintenance status migration error:', err.message));
 

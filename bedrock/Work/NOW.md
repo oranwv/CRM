@@ -6,6 +6,10 @@ updated: 2026-12-06
 
 # Now
 
+## 2026-12-05 — Phase 211 (1.83.2): old hand-made "משקאות" inventory list dropped, only "מלאי משקאות" stays
+
+- One-time boot migration (`drop_old_drinks_list`). Oran's choice; not seen on production from here.
+
 ## 2026-12-05 — Phase 210 (1.83.0): photo count — all photos in one model call
 
 - First real run was unusable (overlapping photos summed, one drink under several names, almost all ranges from 0). Now one call with all photos, best photo per product, one name per product; no fill_unclear; boxes count. Details + causes: PRD Phase 210.
