@@ -8,6 +8,8 @@ import { useState, useRef, useEffect } from 'react';
 import api from '../../api';
 import { PHOTO_LOCATIONS, locationLabel } from './photoCountShared';
 
+const MAX_PHOTOS = 12; // picked from the gallery in one go
+
 const PROBLEMS = {
   dark:            'התמונה חשוכה — כדאי לצלם שוב עם פלאש.',
   blurry:          'התמונה מטושטשת — כדאי לצלם שוב.',
@@ -42,24 +44,36 @@ function CameraIcon() {
 export function PhotoCountCard({ run, onResult }) {
   const [location, setLocation] = useState('storeroom');
   const [busy,     setBusy]     = useState(false);
+  const [progress, setProgress] = useState(null); // { at, of } while photos are being counted
   const [error,    setError]    = useState('');
   const [photos,   setPhotos]   = useState(null); // null = closed
   const cameraRef  = useRef(null);
   const galleryRef = useRef(null);
 
-  async function send(file) {
-    if (!file || !run) return;
-    setBusy(true); setError('');
-    try {
-      const blob = await shrink(file);
-      const fd = new FormData();
-      fd.append('photo', blob, 'shelf.jpg');
-      fd.append('location', location);
-      const { data } = await api.post(`/operations/checklist-runs/${run.id}/photo-count`, fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 });
-      onResult({ ...data, previewUrl: URL.createObjectURL(blob) });
-    } catch (err) {
-      setError(err.response?.data?.error || 'הספירה מהתמונה נכשלה, נסה שוב');
+  // One photo from the camera, or several picked from the gallery (Phase 205). They are counted
+  // one after the other; every finished count is handed to onResult, which queues it — the worker
+  // confirms the first result while the next photos are still being counted.
+  async function send(files) {
+    const list = [...(files || [])].filter(f => /^image\//.test(f.type || '')).slice(0, MAX_PHOTOS);
+    if (!list.length || !run) return;
+    setBusy(true); setError(files.length > MAX_PHOTOS ? `נספרות ${MAX_PHOTOS} התמונות הראשונות (עד ${MAX_PHOTOS} בבת אחת).` : '');
+    let failed = 0, lastError = '';
+    for (let i = 0; i < list.length; i++) {
+      setProgress({ at: i + 1, of: list.length });
+      try {
+        const blob = await shrink(list[i]);
+        const fd = new FormData();
+        fd.append('photo', blob, 'shelf.jpg');
+        fd.append('location', location);
+        const { data } = await api.post(`/operations/checklist-runs/${run.id}/photo-count`, fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 });
+        onResult({ ...data, previewUrl: URL.createObjectURL(blob), seq: i + 1, of: list.length });
+      } catch (err) {
+        failed++;
+        lastError = err.response?.data?.error || 'הספירה מהתמונה נכשלה, נסה שוב';
+      }
     }
+    if (failed) setError(list.length === 1 ? lastError : `${failed} מתוך ${list.length} תמונות לא נספרו — ${lastError}`);
+    setProgress(null);
     setBusy(false);
   }
 
@@ -71,7 +85,7 @@ export function PhotoCountCard({ run, onResult }) {
     } catch { setPhotos([]); }
   }
 
-  const pick = (e) => { const f = e.target.files?.[0]; e.target.value = ''; send(f); };
+  const pick = (e) => { const files = [...(e.target.files || [])]; e.target.value = ''; send(files); };
 
   return (
     <div className="mx-4 mt-3 p-3.5 bg-white border border-violet-200 rounded-xl space-y-3">
@@ -115,18 +129,20 @@ export function PhotoCountCard({ run, onResult }) {
       </div>
 
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={pick} />
-      <input ref={galleryRef} type="file" accept="image/*" className="hidden" onChange={pick} />
+      <input ref={galleryRef} type="file" accept="image/*" multiple className="hidden" onChange={pick} />
       <div className="flex gap-2">
         <button onClick={() => cameraRef.current?.click()} disabled={busy}
           className="flex-[2] flex items-center justify-center gap-2 bg-violet-600 text-white rounded-lg min-h-[48px] text-[15px] font-bold disabled:opacity-60">
-          <CameraIcon /> {busy ? 'סופר…' : 'צלם מדף'}
+          <CameraIcon /> {busy ? (progress?.of > 1 ? `סופר ${progress.at} מתוך ${progress.of}…` : 'סופר…') : 'צלם מדף'}
         </button>
         <button onClick={() => galleryRef.current?.click()} disabled={busy}
           className="flex-1 border border-slate-300 text-slate-600 rounded-lg min-h-[48px] text-sm font-bold disabled:opacity-60">
           מהגלריה
         </button>
       </div>
-      {busy && <p className="text-xs text-slate-500">הספירה לוקחת עד חצי דקה.</p>}
+      <p className="text-xs text-slate-500">
+        {busy ? 'הספירה לוקחת עד חצי דקה לכל תמונה.' : `מהגלריה אפשר לבחור כמה תמונות יחד (עד ${MAX_PHOTOS}) — מדף אחד בכל תמונה.`}
+      </p>
       {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
     </div>
   );
@@ -157,7 +173,7 @@ function questionFor(row) {
   return { kind: 'confirm', text: 'נכון?' };
 }
 
-export function PhotoCountResult({ result, items, onCancel, onSave }) {
+export function PhotoCountResult({ result, items, waiting = 0, onCancel, onSave }) {
   // rows: value = what will be saved as the count; keepRange = save min–max as an estimate
   const [rows, setRows] = useState(() => result.rows.map(r => ({ ...r, value: r.suggested, keepRange: r.max > r.min, answered: r.status === 'clear', editing: false })));
   // unidentified: choice = item index | 'unknown' | null (not answered → treated as unknown)
@@ -197,7 +213,10 @@ export function PhotoCountResult({ result, items, onCancel, onSave }) {
         <button onClick={onCancel} className="text-violet-600 font-bold text-sm flex items-center gap-1 min-h-[44px]">
           <span>→</span> חזרה
         </button>
-        <p className="font-black text-slate-800 text-base">{locationLabel(result.location)} · תוצאת ספירה</p>
+        <div className="text-center">
+          <p className="font-black text-slate-800 text-base">{locationLabel(result.location)} · תוצאת ספירה</p>
+          {result.of > 1 && <p className="text-[11px] text-slate-500">תמונה {result.seq} מתוך {result.of}</p>}
+        </div>
         <div className="w-16" />
       </div>
 
@@ -303,8 +322,8 @@ export function PhotoCountResult({ result, items, onCancel, onSave }) {
       </div>
 
       <div className="flex gap-2 px-4 py-3 bg-white border-t border-slate-100">
-        <button className={btnSecondary} onClick={onCancel}>צלם שוב</button>
-        <button className={`${btnPrimary} flex-[2] disabled:opacity-50`} disabled={rows.length === 0 && unknowns.every(u => !Number.isInteger(u.choice) && u.candidates.length === 0)} onClick={save}>אשר ושמור</button>
+        <button className={btnSecondary} onClick={onCancel}>{result.of > 1 ? 'דלג על התמונה' : 'צלם שוב'}</button>
+        <button className={`${btnPrimary} flex-[2] disabled:opacity-50`} disabled={rows.length === 0 && unknowns.every(u => !Number.isInteger(u.choice) && u.candidates.length === 0)} onClick={save}>{waiting > 0 || (result.of > 1 && result.seq < result.of) ? 'אשר והמשך לתמונה הבאה' : 'אשר ושמור'}</button>
       </div>
     </div>
   );

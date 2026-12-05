@@ -28,7 +28,10 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
   const [expandedNotes, setExpandedNotes] = useState({});
   const [noteInputs,    setNoteInputs]    = useState({});
   const [savingNote,    setSavingNote]    = useState(null);
-  const [photoResult,   setPhotoResult]   = useState(null); // Phase 203: a counted shelf photo waiting for confirmation
+  // Phase 203/205: counted shelf photos waiting for confirmation, oldest first (several can be picked at once)
+  const [photoQueue,    setPhotoQueue]    = useState([]);
+  const photoResult = photoQueue[0] || null;
+  const nextPhoto = () => setPhotoQueue(q => q.slice(1));
   const saveTimer = useRef(null);
 
   const currentUser = (() => { try { return JSON.parse(localStorage.getItem('crm_user') || '{}'); } catch { return {}; } })();
@@ -125,7 +128,7 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
     });
     setItems(updated);
     scheduleSave(updated);
-    setPhotoResult(null);
+    nextPhoto();
   }
 
   function removePhotoPart(idx, partIdx) {
@@ -222,12 +225,14 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
     <div className="flex-1 flex items-center justify-center py-16 text-slate-400 text-sm">טוען...</div>
   );
 
-  if (photoResult) return (
-    <PhotoCountResult result={photoResult} items={items} onCancel={() => setPhotoResult(null)} onSave={applyPhotoCount} />
-  );
-
+  // The list stays mounted (hidden) under a result: the card goes on counting the next photos.
   return (
-    <div className="flex-1 flex flex-col overflow-hidden" dir="rtl">
+    <>
+    {photoResult && (
+      <PhotoCountResult key={`${photoResult.photo_id}-${photoResult.seq}`} result={photoResult} items={items}
+        waiting={photoQueue.length - 1} onCancel={nextPhoto} onSave={applyPhotoCount} />
+    )}
+    <div className={`flex-1 flex-col overflow-hidden ${photoResult ? 'hidden' : 'flex'}`} dir="rtl">
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 bg-white border-b border-slate-100">
         <button onClick={onBack} className="text-violet-600 font-bold text-sm flex items-center gap-1">
@@ -251,7 +256,7 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
         </div>
 
         {/* Phase 203 — count by photo */}
-        {run && <PhotoCountCard run={run} onResult={setPhotoResult} />}
+        {run && <PhotoCountCard run={run} onResult={r => setPhotoQueue(q => [...q, r])} />}
 
         {/* Items */}
         <div className="divide-y divide-slate-100 mt-3 border-t border-slate-100">
@@ -445,5 +450,6 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
         )}
       </div>
     </div>
+    </>
   );
 }
