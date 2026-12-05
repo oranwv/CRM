@@ -2334,6 +2334,15 @@ photos shot from above.
   product lives on which shelf); a separate cap-counting mode for the bar fridge (the location only changes
   the prompt wording today).
 
+### Phase 205 — Inventory count by photo: several photos from the gallery at once ✅ Built 2026-12-05 (1.79.0) — run in headless Chromium with a stubbed server
+Oran (5.12, first use): the gallery button let him pick only one photo. The gallery input is now
+`multiple` (up to 12). `PhotoCountCard.send()` counts them one after the other and hands each finished
+count to `ChecklistDetail`, which keeps a queue (`photoQueue`) and shows the oldest: the worker confirms
+"תמונה 1 מתוך 4" while the next ones are being counted. The checklist stays mounted (hidden) under the
+result so the card keeps counting. "דלג על התמונה" drops a result without saving; a photo that fails does
+not stop the rest and is reported at the end ("1 מתוך 4 תמונות לא נספרו"). The camera button still takes
+one photo. All photos of one pick use the location chosen in the card.
+
 ### Phase 196 — עובדים: the whole onboarding is behind the employee's password, even when logged in ✅ Built 2026-12-03 (1.72.7) — routes pass node --check, client builds, eslint clean; not seen in a browser
 Oran: "אני רוצה שגם לפתיחת הלינק בוואטסאפ - שמי שהוא לא אותו העובד לא יוכל לפתוח את המילוי פרטים וחתימה על
 החוזה וכו' - כלומר יהיה צריך להקיש שם משתמש וסיסמה".

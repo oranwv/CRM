@@ -6,6 +6,10 @@ updated: 2026-12-05
 
 # Now
 
+## 2026-12-05 — Phase 205 (1.79.0): inventory photo count — several gallery photos at once
+
+- Gallery input is `multiple` (≤12); counted sequentially, results queued in `ChecklistDetail.photoQueue`, confirmed one by one. Still open from Phase 203: how accurate the real model is on Oran's storeroom photos — waiting for his comparison.
+
 ## 2026-12-05 — Phase 204 (1.78.0): clock-in without a CRM user — "אין לי משתמש" (pushed, deploying)
 
 - Login screen reached from the NFC link offers name + phone; creates/finds a guest attendance user (`attendance_guest`, kept `blocked` so no user list shows him; auth lets a blocked guest through). Details: PRD Phase 204.
