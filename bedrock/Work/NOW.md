@@ -6,6 +6,11 @@ updated: 2026-12-05
 
 # Now
 
+## 2026-12-05 — Phase 204 (1.78.0): clock-in without a CRM user — "אין לי משתמש" (pushed, deploying)
+
+- Login screen reached from the NFC link offers name + phone; creates/finds a guest attendance user (`attendance_guest`, kept `blocked` so no user list shows him; auth lets a blocked guest through). Details: PRD Phase 204.
+- Not verified on a real phone. Oran to try with the phone that has no user.
+
 ## 2026-12-05 — Phase 203 (1.77.0): inventory count by photo, first build
 
 - "ספירה בצילום" card in an inventory checklist → `POST /operations/checklist-runs/:id/photo-count` → result screen with questions → saved into `items_state` as `photo_parts` (min/max; חוסרים from the minimum). Model reports what it sees, `inventoryPhotoCount.resolveCounts` does the arithmetic and decides what to ask. Item field `per_column` (default 4; rosé 5).

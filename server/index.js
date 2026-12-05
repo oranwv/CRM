@@ -1307,6 +1307,7 @@ migrate(`
 
 migrate(attendanceRoutes.SCHEMA_SQL).catch(err => console.error('[Attendance] migration error:', err.message));
 app.use('/api/attendance',         requireAuth, attendanceRoutes);
+app.use('/api/attendance-guest',   require('./routes/attendanceGuest')); // Phase 204: PUBLIC — clock-in without a CRM user (name + phone)
 // Phase 172: עובדים — employee files, starting with the onboarding a manager opens
 const employeesRoutes = require('./routes/employees');
 migrate(employeesRoutes.SCHEMA_SQL).catch(err => console.error('[Employees] migration error:', err.message));

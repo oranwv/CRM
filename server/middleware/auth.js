@@ -32,8 +32,10 @@ function userState(userId) {
   const state = (async () => {
     try {
       const pool = require('../db/pool');
-      const { rows } = await pool.query('SELECT blocked FROM users WHERE id = $1', [userId]);
-      return !rows.length ? 'missing' : rows[0].blocked ? 'blocked' : 'ok';
+      // Phase 204: an attendance guest is kept `blocked` so no user list shows him, but his own
+      // clock-only session is valid.
+      const { rows } = await pool.query('SELECT blocked, attendance_guest FROM users WHERE id = $1', [userId]);
+      return !rows.length ? 'missing' : rows[0].blocked && !rows[0].attendance_guest ? 'blocked' : 'ok';
     } catch {
       blockedCache.delete(userId); // do not remember a failed lookup
       return 'ok';
@@ -85,8 +87,8 @@ async function requireAuth(req, res, next) {
       // Re-issue only for users who still exist and are not blocked — the one moment a
       // long-lived session is re-checked against the DB.
       const pool = require('../db/pool');
-      const { rows } = await pool.query('SELECT blocked FROM users WHERE id = $1', [req.user.id]);
-      if (!rows.length || rows[0].blocked) return authFail(req, res, rows.length ? 'blocked' : 'missing', 'at token refresh');
+      const { rows } = await pool.query('SELECT blocked, attendance_guest FROM users WHERE id = $1', [req.user.id]);
+      if (!rows.length || (rows[0].blocked && !rows[0].attendance_guest)) return authFail(req, res, rows.length ? 'blocked' : 'missing', 'at token refresh');
       res.setHeader('X-Refresh-Token', signToken(req.user));
     }
   } catch { /* best-effort — never block the request */ }

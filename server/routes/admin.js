@@ -74,7 +74,7 @@ router.get('/users', adminOnly, async (req, res) => {
     const { rows } = await pool.query(
       `SELECT id, username, display_name, email, phone, role, roles, blocked, shabbat_mode, created_at, app_platform, app_version, app_registered_at,
               EXISTS (SELECT 1 FROM user_transfers x WHERE x.from_user = users.id AND x.restored_at IS NULL) AS has_open_transfer
-       FROM users ORDER BY display_name`
+       FROM users WHERE NOT COALESCE(attendance_guest, false) ORDER BY display_name`
     );
     res.json(rows);
   } catch (err) {

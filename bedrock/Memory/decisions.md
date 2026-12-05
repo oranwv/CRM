@@ -74,3 +74,6 @@ stable key across channels.
 ## 2026-12-02 — Attendance location check is the manager's switch (off by default)
 - Corrected the same day: Oran does not want location forced; a manager turns "החתמה רק במיקום העסק" on or off in נוכחות → הגדרות. The note below describes the behaviour only when the switch is on.
 - Oran: clock-in/out only when at the location. No saved venue position, or no position from the phone, means no punch (previously accepted / flagged). The clock screen uses the dark brand design he chose.
+
+## 2026-12-05 — Workers without a CRM user clock in as attendance guests
+- Name + phone from the NFC login screen creates a `users` row with `attendance_guest`, kept `blocked` so it is absent from every user list; only attendance treats it as active. Do not unblock these rows or add guests to user pickers.

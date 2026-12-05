@@ -244,7 +244,7 @@ function Setup({ onChanged }) {
         <div className="bg-white rounded-2xl divide-y divide-slate-200 overflow-hidden">
           {emps.map(u => (
             <button key={u.id} onClick={() => setEditEmp({ ...u, balance_date: u.balance_date || todayIL(), reset_devices: false })} className="w-full px-3.5 py-3 flex items-center justify-between text-right">
-              <span className="font-bold text-slate-900">{u.name}</span>
+              <span className="font-bold text-slate-900">{u.name}{u.guest && <span className="block text-xs font-semibold text-slate-600">בלי משתמש · <span dir="ltr">{u.phone}</span></span>}</span>
               <span className={`text-sm font-black px-2.5 py-1 rounded-full ${u.attendance_enabled ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>{u.attendance_enabled ? 'מחתים' : 'לא מחתים'}</span>
             </button>
           ))}

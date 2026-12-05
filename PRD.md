@@ -2265,6 +2265,37 @@ Duplicates are never opened as a second lead.
   there), so the chip only appears for the email-borne channels. An inquiry swallowed before November and
   never restored counts as received + new, with no lead behind it.
 
+### Phase 204 — נוכחות: clock-in without a CRM user (name + phone) ✅ Built 2026-12-05 (1.78.0)
+Oran tapped with a phone that has no user and got the login screen: "לעובדים שאין שם משתמש אני פשוט
+רוצה שיהיה כפתור — אין משתמש (זה רק במידה ומגיעים לקישור) — ואז הם יוכלו להכניס שם ומספר טלפון וזה
+יספור להם את המשמרת."
+- Login screen: when it was reached from the NFC link (`/nfc`, `/clock`, or a session that expired
+  on those pages) it shows "אין לי משתמש" under the form; the plain `/login` does not. The button
+  opens name + mobile number → `POST /api/attendance-guest/enter` (PUBLIC) → the phone is signed in
+  and sent to `/nfc`, which punches. From then on the same phone just taps.
+- A guest is a `users` row: `roles = ['attendance']` (clock-only session — 403 on every API except
+  attendance / my-onboarding), `attendance_enabled`, new column `attendance_guest = TRUE`, user
+  name `guest_<phone>`, a random password nobody knows, and **`blocked = TRUE`**. Blocked on purpose:
+  every user list in the CRM already leaves blocked users out, so guests never appear as assignees,
+  in reminders, hand-overs etc. `requireAuth` (both the per-request state check and the token
+  refresh) and the attendance queries let a blocked *guest* through; a blocked regular user is
+  still thrown out. הגדרות → משתמשים hides guests (`GET /admin/users`).
+- Same phone again (new phone, cleared browser, expired session) → the same record, the first name
+  is kept. A number that belongs to a regular user → 409 "מתחברים עם שם המשתמש והסיסמה". Israeli
+  mobile numbers only (05XXXXXXXX, +972 accepted). 8 attempts per IP per 15 minutes.
+- Managers: WhatsApp note when a new guest registers; נוכחות → הגדרות → "מי מחתים נוכחות" shows him
+  with "בלי משתמש · <phone>"; switching off "מחתים נוכחות" stops him (`not_enabled`). His shifts are
+  in the month summary like anyone's. The registered-phone check still applies: the same number
+  typed on a different phone gives a punch flagged "מכשיר חדש" for a manager.
+- Known limit, accepted: anyone who reaches the link can register a name and clock. The guards are
+  the manager's view of who registered, the device flag, and the location switch when it is on.
+- Files: `server/routes/attendanceGuest.js` (new), `server/middleware/auth.js`, `server/routes/attendance.js`,
+  `server/routes/admin.js`, `server/index.js`, `client/src/pages/LoginPage.jsx`, `AttendancePage.jsx`.
+- Verified: 15 checks against a scratch Postgres (validation, 409 for a regular user's number,
+  guest row, 403 outside attendance, punch, same-phone re-entry, manager list, switch-off, blocked
+  regular user still rejected, rate limit) and the tap → "אין לי משתמש" → punch flow in headless
+  Chromium with simulated answers. NOT verified: a real phone, and the WhatsApp note to managers.
+
 ### Phase 203 — Inventory count by photo: first build ✅ Built 2026-12-05 (1.77.0) — logic and screens run with a stubbed model; the real model has not counted a single photo yet
 Builds the Phase 200 spec after Oran approved the mock-up (5.12) and gave real counts for a second set of
 photos shot from above.
