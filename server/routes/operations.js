@@ -4,7 +4,7 @@ const A       = require('../utils/assignees');
 const multer  = require('multer');
 const os      = require('os');
 const fs      = require('fs');
-const { uploadFile, getSignedUrl, storedNameFromUrl } = require('../services/storageService');
+const { uploadFile, uploadBuffer, getSignedUrl, storedNameFromUrl } = require('../services/storageService');
 const upload = multer({ dest: os.tmpdir(), limits: { fileSize: 20 * 1024 * 1024 } });
 
 const STATUS_LABELS = { open: 'פתוח', in_progress: 'בטיפול', done: 'הושלם', resolved: 'נפתר' };
@@ -234,6 +234,7 @@ router.post('/checklist-runs', async (req, res) => {
     const items_state = (cl[0].items || []).map(item => ({
       name: item.name, unit: item.unit || '', expected_qty: item.expected_qty || 0,
       actual_qty: null, missing_qty: 0, assigned_to: null,
+      ...(item.per_column ? { per_column: item.per_column } : {}),
     }));
     const { rows } = await pool.query(
       `INSERT INTO op_checklist_runs (checklist_id, created_by, items_state) VALUES ($1, $2, $3) RETURNING *`,
@@ -256,6 +257,68 @@ router.put('/checklist-runs/:id', async (req, res) => {
     );
     if (!rows.length) return res.status(404).json({ error: 'Not found' });
     res.json(rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── INVENTORY COUNT BY PHOTO (Phase 203) ──────────────────────────────
+// POST /checklist-runs/:id/photo-count (multipart `photo`, field `location`) — a vision model reads
+// one shelf photo against the run's items; returns what it counted and what it is unsure about.
+// Saves only the photo (so a manager can check the count later); the numbers are saved by the
+// client through PUT /checklist-runs/:id after the worker confirms them.
+const photoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024, files: 1 } });
+const PHOTO_SESSION_MS = 18 * 60 * 60 * 1000; // photo parts older than this belong to a previous count
+router.post('/checklist-runs/:id/photo-count', (req, res, next) => photoUpload.single('photo')(req, res, err => {
+  if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'התמונה גדולה מדי (עד 12MB)' : 'העלאת התמונה נכשלה' });
+  next();
+}), async (req, res) => {
+  const f = req.file;
+  if (!f || !/^image\/(png|jpe?g|webp)$/i.test(f.mimetype)) return res.status(400).json({ error: 'לא נבחרה תמונה (JPG / PNG / WEBP)' });
+  const { countShelfPhoto, LOCATIONS } = require('../services/inventoryPhotoCount');
+  const location = LOCATIONS[req.body.location] ? req.body.location : 'storeroom';
+  try {
+    const { rows } = await pool.query('SELECT id, items_state FROM op_checklist_runs WHERE id=$1', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'Not found' });
+    const state = Array.isArray(rows[0].items_state) ? rows[0].items_state : [];
+    if (!state.length) return res.status(400).json({ error: 'ברשימה אין פריטים — הוסף פריטים לפני ספירה בצילום' });
+    const now = Date.now();
+    const items = state.map(it => {
+      const fresh = (Array.isArray(it.photo_parts) ? it.photo_parts : []).some(p => now - Date.parse(p.at) < PHOTO_SESSION_MS);
+      // "before" = the count this session replaces: a remembered previous count, or what is typed now.
+      const prev = fresh ? (it.prev_qty ?? null) : (it.actual_qty ?? it.prev_qty ?? null);
+      return { name: it.name, unit: it.unit, per_column: it.per_column, prev };
+    });
+    const result = await countShelfPhoto({ buffer: f.buffer, mime: f.mimetype }, items, location);
+    let photoId = null;
+    try {
+      const { storedName } = await uploadBuffer(f.buffer, `inventory-${req.params.id}.jpg`, f.mimetype);
+      photoId = `${now}-${Math.round(Math.random() * 1e6)}`;
+      const entry = { id: photoId, stored_name: storedName, location, by: req.user.id, at: new Date(now).toISOString(),
+        counted: result.rows.map(r => ({ name: r.name, min: r.min, max: r.max })) };
+      await pool.query(`UPDATE op_checklist_runs SET photos = COALESCE(photos, '[]'::jsonb) || $1::jsonb WHERE id=$2`, [JSON.stringify([entry]), req.params.id]);
+    } catch (e) { console.error('[Operations] photo-count: photo not kept:', e.message); }
+    res.json({ photo_id: photoId, location, ...result });
+  } catch (err) {
+    console.error('[Operations] photo-count error:', err.message);
+    res.status(500).json({ error: 'הספירה מהתמונה נכשלה, נסה שוב', detail: String(err.message || '').slice(0, 200) });
+  }
+});
+
+// GET /checklist-runs/:id/photos — the photos of the count, newest first, with short-lived links
+router.get('/checklist-runs/:id/photos', async (req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT photos FROM op_checklist_runs WHERE id=$1', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'Not found' });
+    const photos = (Array.isArray(rows[0].photos) ? rows[0].photos : []).slice(-60).reverse();
+    const { rows: users } = await pool.query('SELECT id, display_name FROM users');
+    const out = [];
+    for (const p of photos) {
+      let url = null;
+      try { url = await getSignedUrl(p.stored_name, 600); } catch {}
+      out.push({ id: p.id, location: p.location, at: p.at, by_name: users.find(u => u.id === p.by)?.display_name || '', counted: p.counted || [], url });
+    }
+    res.json(out);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

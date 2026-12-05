@@ -1,10 +1,16 @@
 ---
 note_type: work-now
 project: CRM
-updated: 2026-12-02
+updated: 2026-12-05
 ---
 
 # Now
+
+## 2026-12-05 — Phase 203 (1.77.0): inventory count by photo, first build
+
+- "ספירה בצילום" card in an inventory checklist → `POST /operations/checklist-runs/:id/photo-count` → result screen with questions → saved into `items_state` as `photo_parts` (min/max; חוסרים from the minimum). Model reports what it sees, `inventoryPhotoCount.resolveCounts` does the arithmetic and decides what to ask. Item field `per_column` (default 4; rosé 5).
+- Open: the real model has never counted a photo — Oran uploads the 11 storeroom photos of 5.12 from the gallery and we compare with his counts (PRD Phase 203), then tune the prompt / model. He needs an inventory checklist that lists those products.
+- Not built: missing-from-shelf rule, separate cap mode for the bar fridge.
 
 ## 2026-12-03 (built 2026-12-01 on the Mac, merged and pushed 3.12) — Phase 202 (1.76.0): lead from two channels + Call Event report
 

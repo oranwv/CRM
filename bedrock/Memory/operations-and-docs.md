@@ -53,3 +53,10 @@ Covers the post-booking side: event production, sales documents, and guest RSVP.
 
 ## Contract overrides — three renderers (from 2026-11-20, Phase 106)
 - A contract is rendered in three places: the editor preview (`LeadCard.jsx`), the PDF (`buildContractHtml` in `routes/contracts.js`) and the signing page (`SignaturePage.jsx`). Edited values live in `texts.*Label`; `null`/missing = use the calculated value, `''` = the user deleted it. All three must use `?? ` / `!= null`, never truthiness.
+
+**Inventory count by photo (Phase 203):** an inventory checklist has a "ספירה בצילום" card. A shelf
+photo goes to `inventoryPhotoCount.js`; the model only reports what it sees, `resolveCounts` computes
+the numbers and decides what to ask (hidden column end → range, dark bottle, boxes, unidentified caps).
+Owner rules: closed bottles only; bottles stand in columns, `per_column` per item (default 4); a range is
+saved as min + max and חוסרים uses the minimum; shelf-edge labels are never used to identify a product.
+Confirmed counts live in the item's `photo_parts` inside `items_state`; photos in `op_checklist_runs.photos`.

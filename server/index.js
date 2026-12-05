@@ -617,6 +617,7 @@ migrate(`
     completed_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT NOW()
   );
+  ALTER TABLE op_checklist_runs ADD COLUMN IF NOT EXISTS photos JSONB NOT NULL DEFAULT '[]';
   CREATE TABLE IF NOT EXISTS op_maintenance (
     id SERIAL PRIMARY KEY,
     name TEXT NOT NULL,

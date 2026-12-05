@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import api from '../../api';
+import { PhotoCountCard, PhotoCountResult } from './PhotoCount';
+import { locationLabel, PHOTO_SESSION_MS } from './photoCountShared';
 
 function fmtFilledAt(iso) {
   if (!iso) return '';
@@ -19,13 +21,14 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
   const [loading,    setLoading]    = useState(true);
   const [saving,     setSaving]     = useState(false);
   const [editingIdx,    setEditingIdx]    = useState(null);
-  const [editForm,      setEditForm]      = useState({ name: '', unit: '', expected_qty: '' });
+  const [editForm,      setEditForm]      = useState({ name: '', unit: '', expected_qty: '', per_column: '' });
   const [addingItem,    setAddingItem]    = useState(false);
-  const [addForm,       setAddForm]       = useState({ name: '', unit: '', expected_qty: '' });
+  const [addForm,       setAddForm]       = useState({ name: '', unit: '', expected_qty: '', per_column: '' });
   const [itemNotes,     setItemNotes]     = useState({});
   const [expandedNotes, setExpandedNotes] = useState({});
   const [noteInputs,    setNoteInputs]    = useState({});
   const [savingNote,    setSavingNote]    = useState(null);
+  const [photoResult,   setPhotoResult]   = useState(null); // Phase 203: a counted shelf photo waiting for confirmation
   const saveTimer = useRef(null);
 
   const currentUser = (() => { try { return JSON.parse(localStorage.getItem('crm_user') || '{}'); } catch { return {}; } })();
@@ -82,8 +85,51 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
         assigned_to: missing > 0 ? item.assigned_to : null,
         filled_by:   parsed !== null ? (currentUser.id || null) : null,
         filled_at:   parsed !== null ? new Date().toISOString() : null,
+        actual_max:  null,   // a typed number replaces a photo count
+        photo_parts: [],
       };
     });
+    setItems(updated);
+    scheduleSave(updated);
+  }
+
+  // Phase 203 — an item's count from its photo parts: actual = sum of minimums (חוסרים is
+  // calculated from the minimum — Oran), actual_max = sum of maximums when the count is a range.
+  function withPhotoParts(item, parts) {
+    if (!parts.length) {
+      return { ...item, photo_parts: [], actual_max: null, actual_qty: null, missing_qty: 0, assigned_to: null, filled_by: null, filled_at: null };
+    }
+    const min = parts.reduce((a, p) => a + p.min, 0);
+    const max = parts.reduce((a, p) => a + p.max, 0);
+    const missing = min < (item.expected_qty || 0) ? (item.expected_qty || 0) - min : 0;
+    return {
+      ...item, photo_parts: parts, actual_qty: min, actual_max: max > min ? max : null,
+      missing_qty: missing, assigned_to: missing > 0 ? item.assigned_to : null,
+      filled_by: currentUser.id || null, filled_at: new Date().toISOString(),
+    };
+  }
+
+  // Confirmed result of one shelf photo → into the items. Photo parts of the same count add up
+  // (the same product in the storeroom and at the bar); parts older than PHOTO_SESSION_MS belong
+  // to a previous count and are replaced, and that previous number is kept as prev_qty.
+  function applyPhotoCount(decisions, result) {
+    const now = Date.now();
+    const updated = items.map((item, idx) => {
+      const d = decisions.find(x => x.item === idx);
+      if (!d) return item;
+      const old = Array.isArray(item.photo_parts) ? item.photo_parts : [];
+      const fresh = old.filter(p => now - Date.parse(p.at) < PHOTO_SESSION_MS);
+      const base = fresh.length ? item : { ...item, prev_qty: item.actual_qty ?? item.prev_qty ?? null };
+      const part = { loc: result.location, min: d.min, max: d.max, detail: d.detail, at: new Date(now).toISOString(), photo_id: result.photo_id || null };
+      return withPhotoParts(base, [...fresh, part]);
+    });
+    setItems(updated);
+    scheduleSave(updated);
+    setPhotoResult(null);
+  }
+
+  function removePhotoPart(idx, partIdx) {
+    const updated = items.map((item, i) => (i === idx ? withPhotoParts(item, (item.photo_parts || []).filter((_, j) => j !== partIdx)) : item));
     setItems(updated);
     scheduleSave(updated);
   }
@@ -102,6 +148,7 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
       name:         items[idx].name || '',
       unit:         items[idx].unit || '',
       expected_qty: String(items[idx].expected_qty ?? ''),
+      per_column:   String(items[idx].per_column ?? ''),
     });
     setAddingItem(false);
   }
@@ -113,7 +160,9 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
       const newExpected = parseInt(editForm.expected_qty) || 0;
       const missing = item.actual_qty !== null && item.actual_qty < newExpected
         ? newExpected - item.actual_qty : 0;
-      return { ...item, name: editForm.name.trim(), unit: editForm.unit.trim(), expected_qty: newExpected, missing_qty: missing };
+      const perColumn = parseInt(editForm.per_column);
+      return { ...item, name: editForm.name.trim(), unit: editForm.unit.trim(), expected_qty: newExpected, missing_qty: missing,
+        per_column: perColumn > 0 ? perColumn : null };
     });
     setItems(updated);
     scheduleSave(updated);
@@ -126,6 +175,7 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
       name:         addForm.name.trim(),
       unit:         addForm.unit.trim(),
       expected_qty: parseInt(addForm.expected_qty) || 0,
+      per_column:   parseInt(addForm.per_column) > 0 ? parseInt(addForm.per_column) : null,
       actual_qty:   null,
       missing_qty:  0,
       assigned_to:  null,
@@ -135,7 +185,7 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
     const updated = [...items, newItem];
     setItems(updated);
     scheduleSave(updated);
-    setAddForm({ name: '', unit: '', expected_qty: '' });
+    setAddForm({ name: '', unit: '', expected_qty: '', per_column: '' });
     setAddingItem(false);
   }
 
@@ -172,6 +222,10 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
     <div className="flex-1 flex items-center justify-center py-16 text-slate-400 text-sm">טוען...</div>
   );
 
+  if (photoResult) return (
+    <PhotoCountResult result={photoResult} items={items} onCancel={() => setPhotoResult(null)} onSave={applyPhotoCount} />
+  );
+
   return (
     <div className="flex-1 flex flex-col overflow-hidden" dir="rtl">
       {/* Header */}
@@ -196,8 +250,11 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
           </div>
         </div>
 
+        {/* Phase 203 — count by photo */}
+        {run && <PhotoCountCard run={run} onResult={setPhotoResult} />}
+
         {/* Items */}
-        <div className="divide-y divide-slate-100">
+        <div className="divide-y divide-slate-100 mt-3 border-t border-slate-100">
           {items.map((item, idx) => {
             const isMissing = (item.missing_qty || 0) > 0;
             const isEditing = editingIdx === idx;
@@ -218,6 +275,12 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
                         onChange={e => setEditForm(f => ({ ...f, expected_qty: e.target.value }))}
                         placeholder="כמות" className={`w-16 ${inputCls} text-center`} />
                     </div>
+                    <label className="flex items-center gap-2 text-xs text-slate-500">
+                      כמה בטור מלא (לספירה בצילום):
+                      <input type="number" min="1" value={editForm.per_column}
+                        onChange={e => setEditForm(f => ({ ...f, per_column: e.target.value }))}
+                        placeholder="4" className={`w-16 ${inputCls} text-center`} />
+                    </label>
                     <div className="flex gap-2">
                       <button onClick={saveEdit}
                         className="flex-1 py-1.5 rounded-lg bg-violet-600 text-white text-xs font-bold">שמור</button>
@@ -236,6 +299,9 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
                             className="text-slate-300 hover:text-violet-500 transition text-xs px-1">✏️</button>
                         </div>
                         <p className="text-xs text-slate-400">צפוי: {item.expected_qty || 0}</p>
+                        {item.actual_max > item.actual_qty && (
+                          <p className="text-xs font-bold text-amber-700">הערכה: {item.actual_qty} עד {item.actual_max}</p>
+                        )}
                         {item.actual_qty !== null && (filledByName || item.filled_at) && (
                           <p className="text-[10px] text-slate-400 mt-0.5">
                             {filledByName}{filledByName && item.filled_at ? ' · ' : ''}{fmtFilledAt(item.filled_at)}
@@ -253,6 +319,20 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
                           }`} />
                       </div>
                     </div>
+
+                    {(item.photo_parts || []).length > 0 && (
+                      <div className="mt-1 space-y-0.5">
+                        {item.photo_parts.map((p, j) => (
+                          <div key={j} className="flex items-center gap-2 text-[11px] text-slate-500">
+                            <span className="flex-1">
+                              {locationLabel(p.loc)}: {p.min === p.max ? p.min : `${p.min} עד ${p.max}`}{p.detail ? ` — ${p.detail}` : ''}
+                            </span>
+                            <button aria-label="הסר את הספירה הזו" onClick={() => removePhotoPart(idx, j)}
+                              className="text-slate-300 hover:text-red-500 text-base leading-none px-2 py-1">×</button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
 
                     {isMissing && (
                       <div className="flex items-center gap-2 mt-2 pr-1">
@@ -336,7 +416,7 @@ export default function ChecklistDetail({ checklist, onBack, users, onSummaryRef
               <div className="flex gap-2">
                 <button onClick={confirmAddItem}
                   className="flex-1 py-1.5 rounded-lg bg-violet-600 text-white text-xs font-bold">הוסף</button>
-                <button onClick={() => { setAddingItem(false); setAddForm({ name: '', unit: '', expected_qty: '' }); }}
+                <button onClick={() => { setAddingItem(false); setAddForm({ name: '', unit: '', expected_qty: '', per_column: '' }); }}
                   className="flex-1 py-1.5 rounded-lg border border-slate-200 text-slate-500 text-xs font-bold">ביטול</button>
               </div>
             </div>

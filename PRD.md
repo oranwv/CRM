@@ -2140,7 +2140,7 @@ the invoice request. Extends Phase 151.
 Verified: reader rules and both routes with a stand-in model; the window in headless Chromium.
 NOT verified: the real model's reading of a real proof (no API key in the build environment).
 
-### Phase 200 — Inventory count by photo (alcohol first) 📐 Spec only, 2026-12-01 — nothing built, accuracy not measured yet
+### Phase 200 — Inventory count by photo (alcohol first) 📐 Spec, 2026-12-01 — built in Phase 203; — nothing built, accuracy not measured yet
 Oran (1.12, in chat, with 13 photos of the storeroom, the soft-drink shelves and the bar fridge): wants the
 תפעול inventory count done by photographing the shelves; start with alcohol. Today the count is typed by
 hand into an inventory checklist (`op_checklists.items` with `expected_qty`, a run in
@@ -2264,6 +2264,44 @@ Duplicates are never opened as a second lead.
 - Limits: WhatsApp / phone-call contact with an existing lead is not an "arrival" (every lead is contacted
   there), so the chip only appears for the email-borne channels. An inquiry swallowed before November and
   never restored counts as received + new, with no lead behind it.
+
+### Phase 203 — Inventory count by photo: first build ✅ Built 2026-12-05 (1.77.0) — logic and screens run with a stubbed model; the real model has not counted a single photo yet
+Builds the Phase 200 spec after Oran approved the mock-up (5.12) and gave real counts for a second set of
+photos shot from above.
+
+- **Where:** `ChecklistDetail.jsx` gets a "ספירה בצילום" card above the items (`components/ops/PhotoCount.jsx`):
+  location chips (מחסן / בר / מקרר שתייה), shooting tips, "צלם מדף" (camera) and "מהגלריה". The photo is
+  shrunk to 2000 px in the browser and sent to `POST /api/operations/checklist-runs/:id/photo-count`.
+- **Model vs code** (`services/inventoryPhotoCount.js`, feature `inventory-photo-count`, written for `gpt-4o`
+  → runs on the upgraded model): the model reports only what it sees per product — columns, closed bottles
+  seen, whether the end of a column is hidden, open bottles, dark bottles whose fill cannot be seen, closed
+  cartons (+ the number printed on them), gift boxes, and bottles it cannot identify with the products they
+  could be. `resolveCounts()` turns that into numbers: hidden column end → range `seen … columns × per_column`;
+  boxes, unclear fill, unsure product, more bottles than the columns hold, a carton without a printed size,
+  and a count more than 1.5× the previous one (and ≥ 3 more) each become a question. Shelf-edge labels are
+  excluded in the prompt (Oran: not reliable).
+- **Depth is per item, not per location** — Oran's counts showed the rosé stands 5 deep. New optional item
+  field `per_column` (edit form: "כמה בטור מלא"), default 4.
+- **Result screen** (`PhotoCountResult`): clear rows with a tap-to-fix number, one question card per unclear
+  product, a card per group of unidentified bottles (pick the product, or "לא יודע, להשאיר כהערכה" → widens
+  the maximum of every candidate), products seen but not on the list, a banner when the photo is dark /
+  blurry / shows several shelves. Nothing is saved before "אשר ושמור".
+- **Saving:** per item `photo_parts[{loc,min,max,detail,at,photo_id}]`; `actual_qty` = sum of minimums
+  (so חוסרים is calculated from the minimum — Oran), `actual_max` = sum of maximums when it is a range
+  ("הערכה: 28 עד 35" in the row). Parts of the same count add up across locations; parts older than 18 h
+  are a previous count — they are replaced and that number is kept as `prev_qty`. Typing a number by hand
+  clears the photo parts. Each part has an × to remove it (the same shelf photographed twice).
+- **Photos kept:** new column `op_checklist_runs.photos` (JSONB) + `GET /checklist-runs/:id/photos`
+  (signed links, "תמונות הספירה" in the card).
+- **Reference counts (photos of 5.12, Oran):** Bombay 12, Gordon's 11, Martini Bianco 12, Martini Rosso 4,
+  Jameson 4, Johnnie Walker Black 4, Jack Daniel's 8, Aperol 5 (one full column + 1), rosé 31 (5 per column).
+- **Checked:** `resolveCounts` on hand-written model answers; the route with stubbed DB / storage / model;
+  the card, result screen and saved state in headless Chromium at phone width. **Not checked:** what the real
+  model returns for a shelf photo — first test is Oran uploading the 11 photos of 5.12 and comparing with the
+  reference counts; the prompt (and if needed the model) is tuned from that.
+- **Not built:** "a product that was on this shelf last time was not found" (the system does not know which
+  product lives on which shelf); a separate cap-counting mode for the bar fridge (the location only changes
+  the prompt wording today).
 
 ### Phase 196 — עובדים: the whole onboarding is behind the employee's password, even when logged in ✅ Built 2026-12-03 (1.72.7) — routes pass node --check, client builds, eslint clean; not seen in a browser
 Oran: "אני רוצה שגם לפתיחת הלינק בוואטסאפ - שמי שהוא לא אותו העובד לא יוכל לפתוח את המילוי פרטים וחתימה על
