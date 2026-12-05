@@ -2384,6 +2384,25 @@ button shows "נספרו 3 מתוך 12…" (finished, not "counting number 3"). 
 and the over-the-limit notice is grey text, not the red error line. `ChecklistDetail` sorts the batch back
 into the order picked before the summary. Per-photo time is the model's and is unchanged.
 
+### Phase 209 — Operations screen redesign: "four doors" home ✅ Built 2026-12-06 (1.82.0) — seen in headless Chromium with stubbed data only, not on the live system
+Oran: "כל העיצוב של מסך תפעול לא עובד לי... צריך להבין באיזשהו דרך שצריך ללחוץ על מלאי או על אחד מהדברים שם
+כדי להיכנס אליו". Three directions were offered; he chose direction 1 after seeing a design canvas, and left
+the desktop layout to us ("במחשב תעשה את המבנה שאתה חושב שיתאים יותר למסך מחשב").
+- `client/src/pages/OperationsPage.jsx` only; no server change. Home = four door cards (משימות / מלאי /
+  תחזוקה / תקלות), each with icon, chevron and two count lines, then "דורש טיפול עכשיו": late tasks, late
+  maintenance, open faults, inventory lists with shortages; toggle כולם / שלי; first 6 + "הצג עוד".
+- Each area has its own header with an add button (opens the existing creation modal). Tasks: status tabs
+  with counts, search, groups באיחור / השבוע / בהמשך / ללא תאריך. Inventory: a card per list with
+  התחל / המשך ספירה (opens the existing `ChecklistDetail`). Maintenance and faults: cards opening the
+  existing detail views. The per-employee select sits beside the כולם / שלי toggle inside areas.
+- Phone: home → area with a "תפעול" back button; `useBackGuard(!wide && !!section, …)` so the phone's back
+  button returns to home. Desktop (≥1024px): doors in one row, selected area (tasks by default) in two
+  thirds, attention column in one third.
+- Removed: the floating + button, the category filter chips, the two-column layout. Existing modals, detail
+  views and creation forms are unchanged.
+- Checked: 18 Playwright checks on phone and desktop sizes (doors, attention list, שלי toggle, inventory
+  cards, task groups/tabs/search, back button, add button, no page errors).
+
 ### Phase 196 — עובדים: the whole onboarding is behind the employee's password, even when logged in ✅ Built 2026-12-03 (1.72.7) — routes pass node --check, client builds, eslint clean; not seen in a browser
 Oran: "אני רוצה שגם לפתיחת הלינק בוואטסאפ - שמי שהוא לא אותו העובד לא יוכל לפתוח את המילוי פרטים וחתימה על
 החוזה וכו' - כלומר יהיה צריך להקיש שם משתמש וסיסמה".

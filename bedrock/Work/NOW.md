@@ -1,10 +1,15 @@
 ---
 note_type: work-now
 project: CRM
-updated: 2026-12-05
+updated: 2026-12-06
 ---
 
 # Now
+
+## 2026-12-06 — Phase 209 (1.82.0): operations screen redesigned as "four doors"
+
+- Home = 4 door cards + "דורש טיפול עכשיו"; each area has its own screen and add button; desktop = doors row + area + attention column. Only `OperationsPage.jsx` changed.
+- Seen only in headless Chromium with sample data. Waiting for Oran's reaction on the real screen (phone + desktop).
 
 ## 2026-12-05 — Phase 208 (1.81.1): photo count runs 4 photos in parallel, up to 24 per pick
 
