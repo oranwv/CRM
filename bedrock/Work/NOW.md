@@ -6,6 +6,11 @@ updated: 2026-12-06
 
 # Now
 
+## 2026-12-05 — Phase 209 (1.82.1): photo count runs as background jobs on the server
+
+- Phone uploads (`background=1`) → in-memory jobs, 4 at a time → phone polls `…/photo-count/jobs`. Reason: Oran's run crawled (6 of 12 after ~16 min), most likely the page paused while he was in another app — not confirmed from logs.
+- Open: how long one photo really takes on gpt-6.2-sol and what it costs (check `ai_usage` feature `inventory-photo-count`); if it is slow or expensive, try a lighter model / lower reasoning effort. Accuracy vs his reference counts still unknown.
+
 ## 2026-12-06 — Phase 209 (1.82.0): operations screen redesigned as "four doors"
 
 - Home = 4 door cards + "דורש טיפול עכשיו"; each area has its own screen and add button; desktop = doors row + area + attention column. Only `OperationsPage.jsx` changed.

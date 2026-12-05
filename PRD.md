@@ -2403,6 +2403,22 @@ the desktop layout to us ("במחשב תעשה את המבנה שאתה חושב
 - Checked: 18 Playwright checks on phone and desktop sizes (doors, attention list, שלי toggle, inventory
   cards, task groups/tabs/search, back button, add button, no page errors).
 
+### Phase 209 — Inventory count by photo: the server counts in the background ✅ Built 2026-12-05 (1.82.1) — jobs and screen run with a stubbed model; cause of the slow run not confirmed on production
+Oran's first full run (5.12, 12 photos): 3 photos counted at 21:15, 6 at 21:31 — over five minutes a
+photo, although one request can last at most two minutes. He was writing in another app in between, so
+the likely cause is that the browser stops the page's work while the app is in the background; this was
+not confirmed from server logs. Fix for that either way: the count no longer lives in the phone's
+request. `POST …/photo-count` with `background=1` stores the photo as a job and answers at once with
+`job_id`; `pumpPhotoJobs()` counts up to 4 jobs at a time on the server (`countRunPhoto`, the old route
+body); the phone asks `GET …/photo-count/jobs?ids=` every 3 s and builds the same summary. A poll that
+fails (no network for a moment) is simply repeated. Jobs are in memory — a server restart loses the ones
+in flight and the phone reports them as not counted; closing or reloading the page also loses the pick
+(the photos already counted are still kept with the run). The model call got a 150 s timeout and one
+retry instead of the SDK's 10 minutes. Without `background` the route answers as before.
+Cost (asked 5.12, estimate only): about 2,000 input tokens a photo plus the model's output and thinking
+on `gpt-6.2-sol` ($2 / $10 per 1M) — roughly 1–10 US cents a photo depending on how much it thinks; the
+real figure is in the costs panel under `inventory-photo-count`.
+
 ### Phase 196 — עובדים: the whole onboarding is behind the employee's password, even when logged in ✅ Built 2026-12-03 (1.72.7) — routes pass node --check, client builds, eslint clean; not seen in a browser
 Oran: "אני רוצה שגם לפתיחת הלינק בוואטסאפ - שמי שהוא לא אותו העובד לא יוכל לפתוח את המילוי פרטים וחתימה על
 החוזה וכו' - כלומר יהיה צריך להקיש שם משתמש וסיסמה".

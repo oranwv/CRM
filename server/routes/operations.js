@@ -282,42 +282,98 @@ router.put('/checklist-runs/:id', async (req, res) => {
 // client through PUT /checklist-runs/:id after the worker confirms them.
 const photoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024, files: 1 } });
 const PHOTO_SESSION_MS = 18 * 60 * 60 * 1000; // photo parts older than this belong to a previous count
+// One photo → the counted result (and the photo kept with the run). Throws { status, message } for
+// a refusal the worker should read.
+async function countRunPhoto(runId, file, location, userId) {
+  const { countShelfPhoto } = require('../services/inventoryPhotoCount');
+  const { rows } = await pool.query(
+    `SELECT r.id, r.items_state, c.kind FROM op_checklist_runs r JOIN op_checklists c ON c.id = r.checklist_id WHERE r.id=$1`, [runId]);
+  if (!rows.length) throw Object.assign(new Error('Not found'), { status: 404 });
+  if (rows[0].kind !== 'drinks') throw Object.assign(new Error('ספירה בצילום עובדת רק ברשימת "מלאי משקאות"'), { status: 400 });
+  // An empty list is fine: every drink in the photo comes back as "not on the list" and is added on save.
+  const state = Array.isArray(rows[0].items_state) ? rows[0].items_state : [];
+  const now = Date.now();
+  const items = state.map(it => {
+    const fresh = (Array.isArray(it.photo_parts) ? it.photo_parts : []).some(p => now - Date.parse(p.at) < PHOTO_SESSION_MS);
+    // "before" = the count this session replaces: a remembered previous count, or what is typed now.
+    const prev = fresh ? (it.prev_qty ?? null) : (it.actual_qty ?? it.prev_qty ?? null);
+    return { name: it.name, unit: it.unit, per_column: it.per_column, prev };
+  });
+  const result = await countShelfPhoto({ buffer: file.buffer, mime: file.mimetype }, items, location);
+  let photoId = null;
+  try {
+    const { storedName } = await uploadBuffer(file.buffer, `inventory-${runId}.jpg`, file.mimetype);
+    photoId = `${now}-${Math.round(Math.random() * 1e6)}`;
+    const entry = { id: photoId, stored_name: storedName, location, by: userId, at: new Date(now).toISOString(),
+      counted: result.rows.map(r => ({ name: r.name, min: r.min, max: r.max })) };
+    await pool.query(`UPDATE op_checklist_runs SET photos = COALESCE(photos, '[]'::jsonb) || $1::jsonb WHERE id=$2`, [JSON.stringify([entry]), runId]);
+  } catch (e) { console.error('[Operations] photo-count: photo not kept:', e.message); }
+  return { photo_id: photoId, location, ...result };
+}
+
+// Phase 209 — photos are counted by the SERVER in the background: the phone uploads them, gets a job
+// id per photo and asks for the results. Counting used to live in the browser's request, so it
+// stopped whenever the worker left the app (Oran, 5.12: 6 of 12 photos after a quarter of an hour).
+// Jobs are kept in memory (one server instance): a restart loses the ones in flight, and the phone
+// reports them as not counted.
+const photoJobs = new Map();           // id → { runId, status: queued|running|done|error, result, error, at, work }
+const photoQueue = [];
+let photoRunning = 0;
+const PHOTO_PARALLEL = 4;
+const PHOTO_JOB_TTL_MS = 2 * 60 * 60 * 1000;
+function pumpPhotoJobs() {
+  while (photoRunning < PHOTO_PARALLEL && photoQueue.length) {
+    const job = photoJobs.get(photoQueue.shift());
+    if (!job) continue;
+    photoRunning++;
+    job.status = 'running';
+    const { file, location, userId } = job.work;
+    countRunPhoto(job.runId, file, location, userId)
+      .then(result => { job.status = 'done'; job.result = result; })
+      .catch(err => {
+        console.error('[Operations] photo-count job error:', err.message);
+        job.status = 'error';
+        job.error = err.status ? err.message : 'הספירה מהתמונה נכשלה, נסה שוב';
+      })
+      .finally(() => { job.work = null; photoRunning--; pumpPhotoJobs(); });
+  }
+}
+
 router.post('/checklist-runs/:id/photo-count', (req, res, next) => photoUpload.single('photo')(req, res, err => {
   if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'התמונה גדולה מדי (עד 12MB)' : 'העלאת התמונה נכשלה' });
   next();
 }), async (req, res) => {
   const f = req.file;
   if (!f || !/^image\/(png|jpe?g|webp)$/i.test(f.mimetype)) return res.status(400).json({ error: 'לא נבחרה תמונה (JPG / PNG / WEBP)' });
-  const { countShelfPhoto, LOCATIONS } = require('../services/inventoryPhotoCount');
+  const { LOCATIONS } = require('../services/inventoryPhotoCount');
   const location = LOCATIONS[req.body.location] ? req.body.location : 'storeroom';
+  const file = { buffer: f.buffer, mimetype: f.mimetype };
+  if (req.body.background === '1') {
+    for (const [id, j] of photoJobs) if (Date.now() - j.at > PHOTO_JOB_TTL_MS) photoJobs.delete(id);
+    const id = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+    photoJobs.set(id, { runId: String(req.params.id), status: 'queued', result: null, error: null, at: Date.now(), work: { file, location, userId: req.user.id } });
+    photoQueue.push(id);
+    pumpPhotoJobs();
+    return res.json({ job_id: id });
+  }
   try {
-    const { rows } = await pool.query(
-      `SELECT r.id, r.items_state, c.kind FROM op_checklist_runs r JOIN op_checklists c ON c.id = r.checklist_id WHERE r.id=$1`, [req.params.id]);
-    if (!rows.length) return res.status(404).json({ error: 'Not found' });
-    if (rows[0].kind !== 'drinks') return res.status(400).json({ error: 'ספירה בצילום עובדת רק ברשימת "מלאי משקאות"' });
-    // An empty list is fine: every drink in the photo comes back as "not on the list" and is added on save.
-    const state = Array.isArray(rows[0].items_state) ? rows[0].items_state : [];
-    const now = Date.now();
-    const items = state.map(it => {
-      const fresh = (Array.isArray(it.photo_parts) ? it.photo_parts : []).some(p => now - Date.parse(p.at) < PHOTO_SESSION_MS);
-      // "before" = the count this session replaces: a remembered previous count, or what is typed now.
-      const prev = fresh ? (it.prev_qty ?? null) : (it.actual_qty ?? it.prev_qty ?? null);
-      return { name: it.name, unit: it.unit, per_column: it.per_column, prev };
-    });
-    const result = await countShelfPhoto({ buffer: f.buffer, mime: f.mimetype }, items, location);
-    let photoId = null;
-    try {
-      const { storedName } = await uploadBuffer(f.buffer, `inventory-${req.params.id}.jpg`, f.mimetype);
-      photoId = `${now}-${Math.round(Math.random() * 1e6)}`;
-      const entry = { id: photoId, stored_name: storedName, location, by: req.user.id, at: new Date(now).toISOString(),
-        counted: result.rows.map(r => ({ name: r.name, min: r.min, max: r.max })) };
-      await pool.query(`UPDATE op_checklist_runs SET photos = COALESCE(photos, '[]'::jsonb) || $1::jsonb WHERE id=$2`, [JSON.stringify([entry]), req.params.id]);
-    } catch (e) { console.error('[Operations] photo-count: photo not kept:', e.message); }
-    res.json({ photo_id: photoId, location, ...result });
+    res.json(await countRunPhoto(req.params.id, file, location, req.user.id));
   } catch (err) {
     console.error('[Operations] photo-count error:', err.message);
+    if (err.status) return res.status(err.status).json({ error: err.message });
     res.status(500).json({ error: 'הספירה מהתמונה נכשלה, נסה שוב', detail: String(err.message || '').slice(0, 200) });
   }
+});
+
+// GET /checklist-runs/:id/photo-count/jobs?ids=a,b — where the background counts stand.
+// A job the server does not know (restarted since) comes back as status "lost".
+router.get('/checklist-runs/:id/photo-count/jobs', (req, res) => {
+  const ids = String(req.query.ids || '').split(',').filter(Boolean).slice(0, 60);
+  res.json(ids.map(id => {
+    const j = photoJobs.get(id);
+    if (!j || j.runId !== String(req.params.id)) return { id, status: 'lost' };
+    return { id, status: j.status, ...(j.status === 'done' ? { result: j.result } : {}), ...(j.status === 'error' ? { error: j.error } : {}) };
+  }));
 });
 
 // GET /checklist-runs/:id/photos — the photos of the count, newest first, with short-lived links

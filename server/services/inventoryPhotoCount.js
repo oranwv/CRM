@@ -154,7 +154,7 @@ async function countShelfPhoto(image, items, location) {
   const completion = await openai('inventory-photo-count').chat.completions.create({
     model: MODEL, max_tokens: 2500, temperature: 0, response_format: { type: 'json_object' },
     messages: [{ role: 'user', content }],
-  });
+  }, { timeout: 150000, maxRetries: 1 }); // a stuck call fails instead of holding the photo for the SDK's 10 minutes
   let parsed = {};
   try { parsed = JSON.parse(completion.choices[0].message.content || '{}'); } catch { parsed = {}; }
   return { ...resolveCounts(parsed, items), model: completion.model || MODEL };

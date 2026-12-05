@@ -11,7 +11,6 @@ import api from '../../api';
 import { PHOTO_LOCATIONS, locationLabel } from './photoCountShared';
 
 const MAX_PHOTOS = 24; // picked from the gallery in one go
-const PARALLEL = 4;    // photos counted at the same time
 
 const PROBLEMS = {
   dark:            'התמונה חשוכה — כדאי לצלם שוב עם פלאש.',
@@ -62,28 +61,47 @@ export function PhotoCountCard({ run, onResult, onDone }) {
     if (!list.length || !run) return;
     setBusy(true); setError('');
     setNotice(files.length > MAX_PHOTOS ? `נבחרו ${files.length} תמונות — נספרות ${MAX_PHOTOS} הראשונות (עד ${MAX_PHOTOS} בבת אחת).` : '');
-    let failed = 0, lastError = '', next = 0, done = 0;
-    setProgress({ at: 0, of: list.length });
-    // Phase 208: PARALLEL photos are counted at the same time — one after the other, twelve photos
-    // took about five minutes (Oran, 5.12).
-    const worker = async () => {
-      while (next < list.length) {
-        const i = next++;
-        try {
-          const blob = await shrink(list[i]);
-          const fd = new FormData();
-          fd.append('photo', blob, 'shelf.jpg');
-          fd.append('location', location);
-          const { data } = await api.post(`/operations/checklist-runs/${run.id}/photo-count`, fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 });
-          onResult({ ...data, previewUrl: URL.createObjectURL(blob), seq: i + 1, of: list.length });
-        } catch (err) {
-          failed++;
-          lastError = err.response?.data?.error || 'הספירה מהתמונה נכשלה, נסה שוב';
-        }
-        setProgress({ at: ++done, of: list.length });
+    let failed = 0, lastError = '';
+    const fail = (msg) => { failed++; lastError = msg || 'הספירה מהתמונה נכשלה, נסה שוב'; };
+    // Phase 209: the photos are uploaded and the SERVER counts them in the background (4 at a time),
+    // so the count goes on when the worker leaves the app; this screen only asks where it stands.
+    const pending = new Map(); // job id → { blob, seq }
+    for (let i = 0; i < list.length; i++) {
+      setProgress({ stage: 'upload', at: i + 1, of: list.length });
+      try {
+        const blob = await shrink(list[i]);
+        const fd = new FormData();
+        fd.append('photo', blob, 'shelf.jpg');
+        fd.append('location', location);
+        fd.append('background', '1');
+        const { data } = await api.post(`/operations/checklist-runs/${run.id}/photo-count`, fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 });
+        pending.set(data.job_id, { blob, seq: i + 1 });
+      } catch (err) {
+        fail(err.response?.data?.error || 'העלאת התמונה נכשלה');
       }
-    };
-    await Promise.all(Array.from({ length: Math.min(PARALLEL, list.length) }, worker));
+    }
+    const total = pending.size;
+    let done = 0, misses = 0;
+    while (pending.size) {
+      setProgress({ stage: 'count', at: done, of: total });
+      await new Promise(r => setTimeout(r, 3000));
+      let jobs;
+      try {
+        ({ data: jobs } = await api.get(`/operations/checklist-runs/${run.id}/photo-count/jobs`, { params: { ids: [...pending.keys()].join(',') }, timeout: 20000 }));
+        misses = 0;
+      } catch {
+        // no network for a moment (the phone was in a pocket) — the server is still counting
+        if (++misses > 100) { for (let k = pending.size; k > 0; k--) fail('אין חיבור לשרת'); break; }
+        continue;
+      }
+      for (const j of jobs) {
+        const p = pending.get(j.id);
+        if (!p || j.status === 'queued' || j.status === 'running') continue;
+        pending.delete(j.id); done++;
+        if (j.status === 'done') onResult({ ...j.result, previewUrl: URL.createObjectURL(p.blob), seq: p.seq, of: list.length });
+        else fail(j.status === 'lost' ? 'השרת הופעל מחדש באמצע הספירה' : j.error);
+      }
+    }
     if (failed) setError(list.length === 1 ? lastError : `${failed} מתוך ${list.length} תמונות לא נספרו — ${lastError}`);
     setProgress(null);
     setBusy(false);
@@ -146,7 +164,7 @@ export function PhotoCountCard({ run, onResult, onDone }) {
       <div className="flex gap-2">
         <button onClick={() => cameraRef.current?.click()} disabled={busy}
           className="flex-[2] flex items-center justify-center gap-2 bg-violet-600 text-white rounded-lg min-h-[48px] text-[15px] font-bold disabled:opacity-60">
-          <CameraIcon /> {busy ? (progress?.of > 1 ? `נספרו ${progress.at} מתוך ${progress.of}…` : 'סופר…') : 'צלם מדף'}
+          <CameraIcon /> {busy ? (progress?.stage === 'upload' && progress.of > 1 ? `מעלה ${progress.at} מתוך ${progress.of}…` : progress?.of > 1 ? `נספרו ${progress.at} מתוך ${progress.of}…` : 'סופר…') : 'צלם מדף'}
         </button>
         <button onClick={() => galleryRef.current?.click()} disabled={busy}
           className="flex-1 border border-slate-300 text-slate-600 rounded-lg min-h-[48px] text-sm font-bold disabled:opacity-60">
@@ -154,7 +172,7 @@ export function PhotoCountCard({ run, onResult, onDone }) {
         </button>
       </div>
       <p className="text-xs text-slate-500">
-        {busy ? (progress?.of > 1 ? `${PARALLEL} תמונות נספרות במקביל, כחצי דקה לכל אחת. הסיכום ייפתח כשכולן יסתיימו.` : 'הספירה לוקחת עד חצי דקה.') : `מהגלריה אפשר לבחור כמה תמונות יחד (עד ${MAX_PHOTOS}) — מדף אחד בכל תמונה.`}
+        {busy ? (progress?.stage === 'upload' ? 'מעלה את התמונות. אל תסגור את המסך עד שההעלאה מסתיימת.' : 'הספירה רצה בשרת, אפשר לעבור לאפליקציה אחרת ולחזור. הסיכום ייפתח כאן כשהיא תסתיים.') : `מהגלריה אפשר לבחור כמה תמונות יחד (עד ${MAX_PHOTOS}) — מדף אחד בכל תמונה.`}
       </p>
       {notice && <p className="text-xs text-slate-500">{notice}</p>}
       {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
