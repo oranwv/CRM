@@ -2441,6 +2441,9 @@ Changes:
   Each kept photo records the drinks counted from it; each saved `photo_parts` entry has the `photo_id`.
 - Client: one upload request, one poll; `PhotoCountSummary` takes the single result. Per-photo progress is
   gone ("סופר 12 תמונות…"). Supersedes the per-photo parallel counting of Phases 208–209.
+- 1.83.1 (Oran: "why doesn't it count the same shelf from several angles?"): the prompt now tells the model to
+  use every angle of a shelf together for one count — take a hidden bottle or column end from another angle
+  and check the number across angles — instead of only choosing the best photo.
 - Unknown: time and cost of one call with 12–24 high-detail photos on gpt-6.2-sol (timeout 8 min, no retry),
   and whether the model really de-duplicates across photos. Reference counts: PRD Phase 203.
 
