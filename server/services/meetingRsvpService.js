@@ -1,6 +1,12 @@
 // Meeting reminders + customer RSVP (Phase 47).
 //
 // Customer (WhatsApp via Green API, the venue's regular number):
+//   0. At booking (Phase 218) — "נקבעה לך פגישה" with the calendar link and two buttons
+//      "✅ מאשר/ת" / "❌ לא מתאים לי" (sendBookingMessage). "מאשר/ת" only sets
+//      meetings.date_confirmed_at (the date suits them); it is NOT the arrival RSVP, so message 1
+//      still goes out and the host nudge still fires when message 1 stays unanswered.
+//      Booked on short notice (message 1 is already due) → one combined message whose buttons
+//      are the arrival RSVP itself.
 //   1. Day before at 10:00 Israel — reminder with address, navigation + parking links and two
 //      interactive buttons "✅ מגיע/ה" / "❌ לא מגיע/ה" (sendInteractiveButtonsReply, beta).
 //      If the buttons call fails, the same text goes out with two confirm/decline links.
@@ -115,7 +121,98 @@ function dayOfText(m) {
   ].join('\n');
 }
 const STATUS_HE = { confirmed: 'הלקוח אישר הגעה ✅', declined: 'הלקוח ביטל ❌' };
-function statusLine(m) { return STATUS_HE[m.customer_status] || 'הלקוח עדיין לא אישר הגעה ⏳'; }
+function statusLine(m) {
+  return STATUS_HE[m.customer_status]
+    || (m.date_confirmed_at ? 'הלקוח אישר את המועד, עדיין לא אישר הגעה ⏳' : 'הלקוח עדיין לא אישר הגעה ⏳');
+}
+
+// Booking message (Phase 218). combined = short notice: carries the address block and asks for the
+// arrival RSVP; ask = false drops the "please confirm" line (buttons already went out in message 1).
+const BOOK_ASK = 'נשמח לאישור שהמועד מתאים 👇';
+const ARRIVE_ASK = 'נשמח שתאשרו הגעה 👇';
+function bookingText(m, { combined = false, ask = true } = {}) {
+  const d = ilDate(m.start_time), today = ilParts().date;
+  const rel = d === today ? 'היום, ' : d === addDays(today, 1) ? 'מחר, ' : 'ב';
+  const hi = firstName(m.name);
+  const lines = [
+    `שלום${hi ? ` ${hi}` : ''}! נקבעה לך פגישה ב${biz().name}`,
+    `${rel}${fmtDay(m.start_time)} ${fmtDate(m.start_time)} בשעה ${fmtTime(m.start_time)}.`,
+    `📅 להוספה ליומן: ${baseUrl()}/api/calendar/meetings/${m.google_event_id}/ics`,
+  ];
+  if (combined) lines.push('', `📍 ${biz().venueAddress}`, `🗺️ ניווט בגוגל מפס: ${biz().mapsUrl}`, `🅿️ חניה ודרכי הגעה: ${biz().parkingUrl}`);
+  if (ask) lines.push('', combined ? ARRIVE_ASK : BOOK_ASK);
+  lines.push(`צוות ${biz().name}`);
+  return lines.join('\n');
+}
+function withLinks(text, askLine, yesLabel, yesUrl, noLabel, noUrl) {
+  return text.replace(askLine, `${askLine.replace(' 👇', ':')}\n${yesLabel} – ${yesUrl}\n${noLabel} – ${noUrl}`);
+}
+
+// ---- Customer: booking message with "is the date OK" buttons (Phase 218) -----------------
+// phone: the number picked in the booking window (defaults to the lead's phone). Returns
+// 'booking' | 'combined' | 'plain'. Throws when the send itself fails.
+async function sendBookingMessage({ meetingId, phone = null, sentBy = null }) {
+  const { rows } = await pool.query(
+    `SELECT m.*, l.name, l.phone FROM meetings m JOIN leads l ON l.id = m.lead_id WHERE m.id = $1`, [meetingId]);
+  const m = rows[0];
+  const to = phone || m?.phone;
+  if (!m || !to) throw new Error('אין מספר טלפון לשליחה');
+  const b = baseUrl();
+  const log = (text) => pool.query(
+    `INSERT INTO messages (lead_id, channel, direction, body, timestamp, is_read, contact_value, sent_by) VALUES ($1,'whatsapp','outbound',$2,NOW(),true,$3,$4)`,
+    [m.lead_id, text, to, sentBy]).catch(e => console.error('[MeetingRSVP] log outbound failed:', e.message));
+
+  // Short notice: the day-before reminder is due now → one message, arrival RSVP buttons
+  if (customerReminderDue(m.start_time)) {
+    const claim = await pool.query('UPDATE meetings SET reminder_sent_at = NOW() WHERE id = $1 AND reminder_sent_at IS NULL RETURNING id', [m.id]);
+    if (!claim.rows.length) { // reminder (with buttons) already went out — just the details + link
+      const text = bookingText(m, { ask: false });
+      await sendText(to, text); await log(text);
+      return 'plain';
+    }
+    try {
+      const text = bookingText(m, { combined: true });
+      const ok = await sendButtons(to, text, [
+        { id: `meet_${m.id}_yes`, text: '✅ מגיע/ה' },
+        { id: `meet_${m.id}_no`,  text: '❌ לא מגיע/ה' },
+      ]);
+      const linksText = withLinks(text, ARRIVE_ASK, '✅ מגיע/ה', `${b}/api/calendar/meetings/${m.confirm_token}/confirm`, '❌ לא מגיע/ה', `${b}/api/calendar/meetings/${m.confirm_token}/decline`);
+      if (!ok) await sendText(to, linksText);
+      await log(ok ? text + '\n[✅ מגיע/ה] [❌ לא מגיע/ה]' : linksText);
+      return 'combined';
+    } catch (err) {
+      await pool.query('UPDATE meetings SET reminder_sent_at = NULL WHERE id = $1', [m.id]);
+      throw err;
+    }
+  }
+
+  const text = bookingText(m);
+  const ok = await sendButtons(to, text, [
+    { id: `meetbk_${m.id}_yes`, text: '✅ מאשר/ת' },
+    { id: `meetbk_${m.id}_no`,  text: '❌ לא מתאים לי' },
+  ]);
+  const linksText = withLinks(text, BOOK_ASK, '✅ מאשר/ת', `${b}/api/calendar/meetings/${m.confirm_token}/confirm-date`, '❌ לא מתאים לי', `${b}/api/calendar/meetings/${m.confirm_token}/decline`);
+  if (!ok) await sendText(to, linksText);
+  await pool.query('UPDATE meetings SET booking_msg_sent_at = NOW() WHERE id = $1', [m.id]);
+  await log(ok ? text + '\n[✅ מאשר/ת] [❌ לא מתאים לי]' : linksText);
+  console.log(`[MeetingRSVP] booking message → ${m.name} (${to})${ok ? '' : ' [links]'}`);
+  return 'booking';
+}
+
+// The customer confirmed that the date suits them (booking message). Not the arrival RSVP:
+// customer_status and the Google event stay as they are.
+async function setDateConfirmed(meetingId, source = 'button') {
+  const { rows } = await pool.query(
+    `SELECT m.*, l.name, l.phone FROM meetings m JOIN leads l ON l.id = m.lead_id WHERE m.id = $1`, [meetingId]);
+  const m = rows[0];
+  if (!m) return null;
+  if (m.date_confirmed_at) return m; // idempotent
+  await pool.query('UPDATE meetings SET date_confirmed_at = NOW() WHERE id = $1 AND date_confirmed_at IS NULL', [meetingId]);
+  await logNote(m.lead_id, `✅ הלקוח אישר את מועד הפגישה (${fmtDay(m.start_time)} ${fmtDate(m.start_time)} ${fmtTime(m.start_time)})`);
+  console.log(`[MeetingRSVP] date confirmed (${source}) → meeting ${m.id}`);
+  return { ...m, date_confirmed_at: new Date() };
+}
+const DATE_OK_REPLY = 'תודה, המועד אושר 🙂 נשלח תזכורת יום לפני הפגישה.';
 
 // ---- Customer: day-before reminder (also called right after a short-notice booking) ------
 async function sendCustomerReminder(meetingId) {
@@ -190,6 +287,15 @@ async function setCustomerStatus(meetingId, status, source = 'button') {
 // phone: sender phone; text: message text (for plain-text answers); buttonId: Green API button id.
 async function handleInboundReply({ phone, text = '', buttonId = null }) {
   try {
+    // Booking message buttons (Phase 218): yes = the date suits them, no = a decline
+    const bk = buttonId && /^meetbk_(\d+)_(yes|no)$/.exec(buttonId);
+    if (bk) {
+      const meeting = bk[2] === 'yes'
+        ? await setDateConfirmed(Number(bk[1]), 'button')
+        : await setCustomerStatus(Number(bk[1]), 'declined', 'button');
+      if (meeting?.phone) await sendText(phone || meeting.phone, bk[2] === 'yes' ? DATE_OK_REPLY : 'חבל 🙁 נחזור אליכם לתיאום מועד חדש.');
+      return true;
+    }
     // Button ids carry the meeting id
     let m = buttonId && /^meet_(\d+)_(yes|no)$/.exec(buttonId);
     if (m) {
@@ -212,7 +318,22 @@ async function handleInboundReply({ phone, text = '', buttonId = null }) {
               OR EXISTS (SELECT 1 FROM lead_contacts lc WHERE lc.lead_id = l.id AND lc.type = 'phone'
                            AND REGEXP_REPLACE(lc.value, '[^0-9]', '', 'g') LIKE '%' || $1))
        ORDER BY m.start_time ASC LIMIT 1`, [digits.slice(-9)]);
-    if (!rows.length) return false;
+    if (!rows.length) {
+      // No reminder waiting for an answer → maybe an answer to the booking message (Phase 218)
+      const { rows: bkRows } = await pool.query(
+        `SELECT m.id FROM meetings m JOIN leads l ON l.id = m.lead_id
+         WHERE m.booking_msg_sent_at >= NOW() - INTERVAL '2 days' AND m.start_time > NOW()
+           AND m.reminder_sent_at IS NULL AND m.date_confirmed_at IS NULL AND m.customer_status IS NULL
+           AND (REGEXP_REPLACE(l.phone, '[^0-9]', '', 'g') LIKE '%' || $1
+                OR EXISTS (SELECT 1 FROM lead_contacts lc WHERE lc.lead_id = l.id AND lc.type = 'phone'
+                             AND REGEXP_REPLACE(lc.value, '[^0-9]', '', 'g') LIKE '%' || $1))
+         ORDER BY m.start_time ASC LIMIT 1`, [digits.slice(-9)]);
+      if (!bkRows.length) return false;
+      if (no) await setCustomerStatus(bkRows[0].id, 'declined', 'text');
+      else    await setDateConfirmed(bkRows[0].id, 'text');
+      await sendText(phone, no ? 'חבל 🙁 נחזור אליכם לתיאום מועד חדש.' : DATE_OK_REPLY);
+      return true;
+    }
     const meeting = await setCustomerStatus(rows[0].id, no ? 'declined' : 'confirmed', 'text');
     if (meeting?.phone) await sendText(meeting.phone, no ? 'חבל 🙁 נחזור אליכם לתיאום מועד חדש.' : 'מעולה, נתראה! 🙂');
     return true;
@@ -233,6 +354,7 @@ async function runMeetingReminderTick() {
     const { rows } = await pool.query(
       `SELECT m.id, m.start_time FROM meetings m JOIN leads l ON l.id = m.lead_id
        WHERE m.reminder_sent_at IS NULL AND l.phone IS NOT NULL
+         AND COALESCE(m.customer_status, '') <> 'declined'
          AND m.start_time > NOW() AND m.start_time <= NOW() + INTERVAL '2 days'`);
     for (const r of rows) {
       if (!customerReminderDue(r.start_time, now)) continue;
@@ -319,11 +441,12 @@ async function resetForReschedule(googleEventId) {
   await pool.query(
     `UPDATE meetings SET reminder_sent_at = NULL, dayof_reminder_sent_at = NULL, host_reminder_sent_at = NULL,
        host_nudge_sent_at = NULL, customer_status = NULL, customer_status_at = NULL, customer_status_source = NULL,
-       confirmed_at = NULL
+       confirmed_at = NULL, date_confirmed_at = NULL, booking_msg_sent_at = NULL
      WHERE google_event_id = $1`, [googleEventId]);
 }
 
 module.exports = {
   runMeetingReminderTick, sendCustomerReminder, maybeSendShortNoticeReminder, resetForReschedule,
   setCustomerStatus, handleInboundReply, dayBeforeText, dayOfText, STATUS_HE,
+  sendBookingMessage, setDateConfirmed, bookingText,
 };

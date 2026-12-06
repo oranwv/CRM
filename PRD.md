@@ -3019,6 +3019,34 @@ on 2.12: a separate user guide written for the assistant (not the PRD).
   the model with the real labels, a managers-only topic withheld from a sales user, data questions not
   forced. Not checked: answers of the real model (still `gpt-4o-mini`), production.
 
+### Phase 218 — Customer confirms the meeting already at booking ✅ Built 2026-12-06 (1.88.0) — message texts and button handling run with stubbed Green API + DB; not seen on a real phone
+Oran (6.12): "אולי נעשה עוד משהו שהלקוח מאשר את הפגישה גם כשהוא מקבל את הוואצאפ, ואז את השניה ביום
+לפני שגם הוא לוחץ, ואז באותו יום רק את התזכורת". Approved design + three decisions.
+
+- **Booking message** — `meetingRsvpService.sendBookingMessage({ meetingId, phone, sentBy })`, called by
+  `POST /calendar/meetings/:eventId/send-booking` (lead card, replaces the client-built text sent through
+  `/whatsapp/send`) and by `chat.js bookMeetingForLead`. Text: "נקבעה לך פגישה…" + ICS link + buttons
+  `meetbk_<id>_yes` "✅ מאשר/ת" / `meetbk_<id>_no` "❌ לא מתאים לי"; buttons call fails → two links
+  (`/meetings/:token/confirm-date`, `/decline`). Sets `meetings.booking_msg_sent_at`.
+- **Two separate states.** "מאשר/ת" sets only `meetings.date_confirmed_at` (timeline note "✅ הלקוח אישר את
+  מועד הפגישה"); `customer_status` stays the arrival RSVP from the day-before message, so that message is
+  still sent, the Google ✅ appears only then, and the host's 09:00 nudge still fires when the day-before
+  message is unanswered (decision 2). "לא מתאים לי" = `customer_status='declined'` (host pinged at once);
+  tick 1 no longer sends the day-before reminder to a meeting that is already declined.
+- **Short notice** (decision 1): when the day-before reminder is already due at booking, one combined
+  message (details + ICS + address / maps / parking) with the arrival buttons `meet_<id>_yes|no`; it claims
+  `reminder_sent_at`. Callers pass `customerMessageFollows` to `bookLeadMeeting` so the reminder is not sent
+  twice; if the follow-up send never happens the 15-minute tick still sends it.
+- **No answer to the booking message** (decision 3): nothing more until the day before.
+- Plain-text answers: with no reminder awaiting an answer, a short yes/no within 2 days of the booking
+  message counts as date-confirm / decline.
+- Lead card chip: ממתין לאישור המועד → אישר את המועד → (יום לפני) לא ענה לתזכורת → אישר הגעה / ביטל.
+  Host day-before reminder says "אישר את המועד, עדיין לא אישר הגעה" where relevant.
+- Reschedule resets both new columns. The postpone message ("הפגישה שלך נדחתה…") is unchanged — no buttons.
+- Fix found on the way: the public-route regex in `index.js` let through only `ics|confirm`, so the
+  `/decline` fallback link asked customers to log in. Now `ics|confirm|confirm-date|decline`.
+- Email invites unchanged.
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"

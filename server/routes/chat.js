@@ -9,7 +9,7 @@ const { getSignedUrl } = require('../services/storageService');
 const { openai: meteredOpenAI } = require('../services/openaiClient');
 const getClient = () => meteredOpenAI('assistant-chat');
 const assistantActions = require('../services/assistantActions'); // Phase 168: actions on leads and cards
-const systemGuide = require('../services/systemGuide'); // Phase 217: the user guide the assistant explains the system from
+const systemGuide = require('../services/systemGuide'); // Phase 218: the user guide the assistant explains the system from
 
 const ADMIN_SET   = new Set(['admin', 'manager']);
 const SALES_SET   = new Set(['admin', 'manager', 'sales_manager', 'sales']);
@@ -467,22 +467,18 @@ async function bookMeetingForLead({ lead, date, start_time, end_time, host_user_
     lead, title: String(title || '').trim() || `פגישה עם ${lead.name}`, start, end,
     guestEmail: lead.email || null, guestName: lead.name, sendInvite: false,
     hostUserId: host_user_id ? Number(host_user_id) : actor.id, actor,
+    customerMessageFollows: !!(send_whatsapp && lead.phone),
   });
   const out = { eventId: booked.eventId, done: ['פגישה נקבעה'], failed: [] };
   if (send_whatsapp && lead.phone) {
     const { normalizePhone } = require('../utils/phoneUtils');
     const to = normalizePhone(lead.phone);
     if (to) {
-      const dateHe = new Date(start).toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Jerusalem' });
-      const text = `שלום! קישור לפגישה שנקבעה לך ל-${dateHe} בשעה ${st} ב${biz().name}:\n${booked.icsUrl}`;
-      const sent = await sendTextToPhones([to], text);
-      if (sent.length) {
-        await pool.query(
-          `INSERT INTO messages (lead_id, channel, direction, body, timestamp, contact_value, sent_by) VALUES ($1, 'whatsapp', 'outbound', $2, NOW(), $3, $4)`,
-          [lead.id, text, to, actor.id]
-        );
+      // Phase 218: the booking message carries "is the date OK" buttons (same as the lead card)
+      try {
+        await require('../services/meetingRsvpService').sendBookingMessage({ meetingId: booked.meetingId, phone: to, sentBy: actor.id });
         out.done.push('נשלח וואטסאפ ללקוח');
-      } else out.failed.push('וואטסאפ ללקוח');
+      } catch (e) { console.error('[Chat] booking message failed:', e.message); out.failed.push('וואטסאפ ללקוח'); }
       if (lead.email) { const { sendMeetingInvite } = require('../services/calendarService'); sendMeetingInvite(booked.eventId).catch(() => {}); }
     }
   }
@@ -1335,7 +1331,7 @@ ${systemGuide.indexText(userRoles)}${knowledgeSection}${versionSection}`;
         max_tokens: 1500, // room for an answer that cites several sources (search_lead_history)
         messages: currentMessages,
         tools: tools.length ? tools : undefined,
-        // Phase 217: a "how do I / where do I see" question opens the guide first, always.
+        // Phase 218: a "how do I / where do I see" question opens the guide first, always.
         tool_choice: !tools.length ? undefined
           : (turn === 0 && systemGuide.isHowTo(message)) ? { type: 'function', function: { name: 'get_system_guide' } } : 'auto',
         stream: true,

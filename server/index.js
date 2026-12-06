@@ -183,6 +183,8 @@ migrate(`
   ALTER TABLE meetings ADD COLUMN IF NOT EXISTS customer_status_source TEXT;
   ALTER TABLE meetings ADD COLUMN IF NOT EXISTS dayof_reminder_sent_at TIMESTAMPTZ;
   ALTER TABLE meetings ADD COLUMN IF NOT EXISTS host_nudge_sent_at TIMESTAMPTZ;
+  ALTER TABLE meetings ADD COLUMN IF NOT EXISTS booking_msg_sent_at TIMESTAMPTZ;
+  ALTER TABLE meetings ADD COLUMN IF NOT EXISTS date_confirmed_at TIMESTAMPTZ;
   ALTER TABLE meetings ADD COLUMN IF NOT EXISTS booked_by INT REFERENCES users(id) ON DELETE SET NULL;
   -- Meetings booked before booked_by existed: the booker defaulted to the host
   UPDATE meetings SET booked_by = host_user_id WHERE booked_by IS NULL AND host_user_id IS NOT NULL;
@@ -1336,7 +1338,7 @@ app.use('/api/shifts', require('./routes/shifts').pub);   // /api/shifts/o/:toke
 app.use('/api/shifts', require('./routes/shifts').api);   // everything else — login inside
 app.use('/api/calendar', (req, res, next) => {
   // ICS download and lead confirmation are public — no auth required
-  if (/^\/meetings\/[^/]+\/(ics|confirm)$/.test(req.path)) return next();
+  if (/^\/meetings\/[^/]+\/(ics|confirm|confirm-date|decline)$/.test(req.path)) return next();
   requireAuth(req, res, next);
 }, calendarRoutes);
 

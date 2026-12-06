@@ -6055,10 +6055,13 @@ function CalendarSection({ lead, leadId, editForm, calStatus, onUpdated, allPhon
                 meeting.customer_status === 'confirmed' ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
                 : meeting.customer_status === 'declined' ? 'bg-red-100 text-red-600 border-red-200'
                 : meeting.reminder_sent_at ? 'bg-slate-100 text-slate-500 border-slate-200'
+                : meeting.date_confirmed_at ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                 : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
                 {meeting.customer_status === 'confirmed' ? '✅ הלקוח אישר הגעה'
                   : meeting.customer_status === 'declined' ? '❌ הלקוח ביטל'
-                  : meeting.reminder_sent_at ? '⏳ לא ענה לתזכורת'
+                  : meeting.reminder_sent_at ? (meeting.date_confirmed_at ? '✅ אישר את המועד · ⏳ לא ענה לתזכורת' : '⏳ לא ענה לתזכורת')
+                  : meeting.date_confirmed_at ? '✅ אישר את המועד'
+                  : meeting.booking_msg_sent_at ? '⏳ ממתין לאישור המועד'
                   : '⏳ תזכורת טרם נשלחה'}
               </span>
             )}
@@ -6678,14 +6681,12 @@ function ScheduleMeetingModal({ lead, leadId, users = [], allPhones, allPhoneLab
         title, start, end, guestEmail, guestName: lead.name,
         sendInvite: delivery === 'email',
         hostUserId: hostUserId ? Number(hostUserId) : null,
+        customerMessageFollows: delivery === 'whatsapp',
       });
 
       if (delivery === 'whatsapp') {
-        await api.post('/whatsapp/send', {
-          leadId,
-          phone: waPhone,
-          message: `שלום! קישור לפגישה שנקבעה לך ל-${new Date(`${date}T${startTime}`).toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric' })} בשעה ${startTime} בשרביה:\n${data.icsUrl}`,
-        });
+        // Phase 218: the server builds the message — date, calendar link and "is the date OK" buttons
+        await api.post(`/calendar/meetings/${data.eventId}/send-booking`, { phone: waPhone });
         if (guestEmail) await api.post(`/calendar/meetings/${data.eventId}/notify`);
       }
 

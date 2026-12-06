@@ -6,6 +6,12 @@ updated: 2026-12-06
 
 # Now
 
+## 2026-12-06 — Phase 218 (1.88.0): customer confirms the meeting at booking
+
+- `sendBookingMessage` (buttons `meetbk_<id>_yes|no`) → `date_confirmed_at`; arrival RSVP (`customer_status`) unchanged and still asked the day before. Short notice = one combined message.
+- Not seen on a real phone yet: Oran to book a test meeting to his own number and press the buttons. Green API interactive buttons are beta — the links fallback covers a failed call.
+- Open question to Oran: should the postpone message ("הפגישה נדחתה") also carry the date-confirm buttons? Left unchanged.
+
 ## 2026-12-06 — Phase 217 (1.87.0): the assistant explains the system from `server/guide/user-guide.md`
 
 - 21 topics; `get_system_guide` tool, forced on how-to questions; must say "אני לא יודע" when the guide has no answer.

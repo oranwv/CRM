@@ -209,7 +209,7 @@ router.post('/webhook', async (req, res) => {
         await require('../services/shiftService').handleButton(buttonId, senderPhoneS).catch(e => console.error('[Shifts] button error:', e.message));
         return res.sendStatus(200);
       }
-      if (buttonId && /^meet_\d+_(yes|no)$/.test(buttonId)) {
+      if (buttonId && /^meet(bk)?_\d+_(yes|no)$/.test(buttonId)) {
         const senderPhone0 = (body.senderData?.sender || '').replace('@c.us', '');
         await require('../services/meetingRsvpService').handleInboundReply({ phone: senderPhone0, buttonId });
         return res.sendStatus(200);

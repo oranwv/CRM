@@ -101,7 +101,7 @@ router.get('/leads/:leadId/status', async (req, res) => {
 // stage auto-advance. Shared by POST /leads/:leadId/meeting and the assistant's "ליד חדש" card
 // (routes/chat.js). `actor` = the staff user doing the booking (req.user).
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-async function bookLeadMeeting({ lead, title, start, end, guestEmail, guestName, sendInvite, hostUserId, actor }) {
+async function bookLeadMeeting({ lead, title, start, end, guestEmail, guestName, sendInvite, hostUserId, actor, customerMessageFollows = false }) {
     // Only a real address goes to Google as an attendee. Leads from the call parser / voicemail
     // sometimes carry junk in `email` ("לא ידוע", a phone number…) and Google then rejects the
     // whole event with "Invalid attendee email". A WhatsApp invite does not need the email at all.
@@ -174,22 +174,25 @@ async function bookLeadMeeting({ lead, title, start, end, guestEmail, guestName,
 
     // Booked for today / tomorrow after 10:00 → the customer's reminder goes out now
     const { rows: mrow } = await pool.query('SELECT id FROM meetings WHERE google_event_id = $1', [eventId]);
-    if (mrow[0]) rsvp.maybeSendShortNoticeReminder(mrow[0].id).catch(e => console.error('[Calendar] short-notice reminder:', e.message));
+    // customerMessageFollows (Phase 218): the caller sends the WhatsApp booking message right after —
+    // on short notice that message IS the reminder, so it is not sent twice. If the caller's send
+    // never happens, the 15-minute tick still picks the reminder up.
+    if (mrow[0] && !customerMessageFollows) rsvp.maybeSendShortNoticeReminder(mrow[0].id).catch(e => console.error('[Calendar] short-notice reminder:', e.message));
 
-    return { eventId, eventLink, icsUrl, confirmUrl };
+    return { eventId, eventLink, icsUrl, confirmUrl, meetingId: mrow[0]?.id || null };
 }
 router.bookLeadMeeting = bookLeadMeeting;
 
 // POST /api/calendar/leads/:leadId/meeting — create a meeting event for a lead
 router.post('/leads/:leadId/meeting', async (req, res) => {
-  const { title, start, end, guestEmail, guestName, sendInvite } = req.body;
+  const { title, start, end, guestEmail, guestName, sendInvite, customerMessageFollows } = req.body;
   // Who holds the meeting (staff). Defaults to the person booking it. Internal only — not sent to Google.
   const hostUserId = req.body.hostUserId ? Number(req.body.hostUserId) : (req.user?.id || null);
   try {
     const { rows } = await pool.query('SELECT * FROM leads WHERE id = $1', [req.params.leadId]);
     const lead = rows[0];
     if (!lead) return res.status(404).json({ error: 'Lead not found' });
-    const out = await bookLeadMeeting({ lead, title, start, end, guestEmail, guestName, sendInvite, hostUserId, actor: req.user });
+    const out = await bookLeadMeeting({ lead, title, start, end, guestEmail, guestName, sendInvite, hostUserId, actor: req.user, customerMessageFollows: !!customerMessageFollows });
     res.json(out);
   } catch (err) {
     console.error('[Calendar] createMeeting error:', err.message);
@@ -254,6 +257,37 @@ router.get('/meetings/:token/confirm', async (req, res) => {
     res.send(htmlPage('תודה! ✅', 'אישרת את הגעתך לפגישה. נתראה!'));
   } catch (err) {
     res.status(500).send('שגיאה');
+  }
+});
+
+// GET /api/calendar/meetings/:token/confirm-date — public "the date suits me" link (booking message, Phase 218)
+router.get('/meetings/:token/confirm-date', async (req, res) => {
+  const htmlPage = (title, body, color = '#7c3aed') => `<!DOCTYPE html><html dir="rtl" lang="he"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f5f3ff}div{text-align:center;padding:2rem;background:#fff;border-radius:1rem;box-shadow:0 4px 24px rgba(0,0,0,.1);max-width:360px}h2{color:${color};margin-bottom:.5rem}p{color:#555}</style></head><body><div><h2>${title}</h2><p>${body}</p></div></body></html>`;
+  try {
+    const { rows } = await pool.query('SELECT * FROM meetings WHERE confirm_token = $1', [req.params.token]);
+    const meeting = rows[0];
+    if (!meeting) return res.send(htmlPage('לא נמצאה פגישה', 'הקישור אינו תקין.', '#ef4444'));
+    await rsvp.setDateConfirmed(meeting.id, 'link');
+    res.send(htmlPage('תודה! ✅', 'המועד אושר. נשלח תזכורת יום לפני הפגישה.'));
+  } catch (err) {
+    res.status(500).send('שגיאה');
+  }
+});
+
+// POST /api/calendar/meetings/:eventId/send-booking — WhatsApp the booking message (date + calendar
+// link + "is the date OK" buttons) to the customer. body.phone = the number picked in the window.
+router.post('/meetings/:eventId/send-booking', async (req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT id FROM meetings WHERE google_event_id = $1', [req.params.eventId]);
+    if (!rows[0]) return res.status(404).json({ error: 'Meeting not found' });
+    const { normalizePhone } = require('../utils/phoneUtils');
+    const phone = req.body?.phone ? normalizePhone(String(req.body.phone)) : null;
+    if (req.body?.phone && !phone) return res.status(400).json({ error: 'מספר הטלפון לא תקין' });
+    const kind = await rsvp.sendBookingMessage({ meetingId: rows[0].id, phone, sentBy: req.user?.id || null });
+    res.json({ ok: true, kind });
+  } catch (err) {
+    console.error('[Calendar] send-booking error:', err.response?.data || err.message);
+    res.status(500).json({ error: 'שליחת הוואטסאפ ללקוח נכשלה' });
   }
 });
 

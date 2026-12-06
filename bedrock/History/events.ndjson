@@ -219,3 +219,4 @@
 {"ts": "2026-12-06T16:45:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.86.1 (Phase 215): suppliers screen as a one-per-row list instead of a grid of squares"}
 {"ts": "2026-12-06T17:40:00Z", "type": "fix", "tool": "cowork", "slug": "CRM", "summary": "1.86.2 (Phase 216): role changes apply without re-login (roles re-read from DB in auth middleware, new token + X-User-Roles, client reload)"}
 {"ts": "2026-12-06T18:30:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.87.0 (Phase 217): user guide (21 topics) for the general assistant, get_system_guide tool, forced on how-to questions, no guessing"}
+{"ts": "2026-12-06T20:10:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.88.0 (Phase 218): WhatsApp booking message with date-confirm buttons (meetbk_), date_confirmed_at separate from arrival RSVP, combined message on short notice, /decline link made public"}
