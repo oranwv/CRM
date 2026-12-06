@@ -6,6 +6,11 @@ updated: 2026-12-06
 
 # Now
 
+## 2026-12-06 — Phase 214 (1.86.0): department managers + supplier ratings visible to production
+
+- New roles מנהל הפקה / ספקים / תפעול / כספים; they set and see supplier ratings, everyone in הפקה sees them. Wage and deals stay admin / manager.
+- Open: Oran has to give Noam the right role (and Noam must log in again). Not seen in a browser.
+
 ## 2026-12-06 — Phase 213 (1.85.0): WhatsApp to the giver when a task he gave is done
 
 - `services/taskDoneNotice.js`, called from every completion path of lead and תפעול tasks (hub tasks already did it).

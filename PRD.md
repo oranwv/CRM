@@ -2957,6 +2957,25 @@ Oran: the moment a task he gave someone is done, he wants a WhatsApp saying so.
 - Tested: the service against pglite (who is told / not told). Not on production.
 - Open with Oran: a way to see completed tasks, kept small (his idea: last week only) — proposal sent, not built.
 
+
+### Phase 214 — Department managers + who sees supplier ratings ✅ Built 2026-12-06 (1.86.0) — route run with a stubbed DB, client builds; not seen in a browser
+Oran (6.12): "נועם לא רואה את הדירוגים" (ratings were managers-only, Phase 148). His decision: every area
+gets a manager who can set and see ratings ("אלה כרגע היכולות אקסטרה של מנהל במחלקה"), and everyone in
+הפקה sees the ratings.
+- New roles: `production_manager`, `suppliers_manager`, `operations_manager`, `finance_manager` (beside the
+  existing `sales_manager`). `AdminPage` permissions list shows them; ticking one ticks its department, and
+  `routes/admin.js` `withDeptRoles()` stores the department role too, so every existing department check
+  works unchanged. For now the only extra ability is the supplier rating.
+- Rating: set + see = admin, manager and the five department managers; see only = `production`.
+  Helpers `canSetSupplierRanks` / `canSeeSupplierRanks` in `client/src/utils/supplierRank.js`, used in
+  `SuppliersPage` (buttons disabled for view-only), `ShiftProfile`, `AddSupplierModal`, the event-brief
+  supplier picker.
+- `PUT /suppliers/:id/shift-profile`: department managers change the rating only — a wage they send is
+  ignored, the stored wage stays and is not returned. Hourly wage and deals stay admin / manager only.
+- Roles live in the login token: a user whose roles changed must log out and in.
+- Checked: the route with each role (admin/manager write wage; department managers rank only; production
+  and suppliers get 403). Not checked: the screens in a browser, production.
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"
