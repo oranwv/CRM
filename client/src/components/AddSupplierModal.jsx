@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import api from '../api';
 import { canSeeSupplierDeals } from '../utils/supplierDeals';
-import { RANKS } from '../utils/supplierRank';
+import { RANKS, canSetSupplierRanks } from '../utils/supplierRank';
 
 const SHIFT_CATEGORIES = ['מלצרים', 'ברמנים', 'מארחות', 'שומרים', 'נקיון'];
 
@@ -10,7 +10,8 @@ export default function AddSupplierModal({ categories, onCreated, onClose, initi
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
   // Phase 148: managers can rate the new supplier and set an hourly wage right here
-  const canRate = canSeeSupplierDeals();
+  const canRate = canSetSupplierRanks();   // Phase 214: department managers rate too
+  const canWage = canSeeSupplierDeals();   // the hourly wage stays with managers
   const [rank, setRank] = useState('');
   const [wage, setWage] = useState('');
 
@@ -23,10 +24,10 @@ export default function AddSupplierModal({ categories, onCreated, onClose, initi
     try {
       const res = await api.post('/suppliers', form);
       let created = res.data;
-      if (canRate && (rank || wage !== '')) {
+      if (canRate && (rank || (canWage && wage !== ''))) {
         try {
           const r = await api.put(`/suppliers/${created.id}/shift-profile`, {
-            shift_ranks: rank ? { [form.category]: rank } : {}, hourly_wage: wage === '' ? null : wage,
+            shift_ranks: rank ? { [form.category]: rank } : {}, hourly_wage: !canWage || wage === '' ? null : wage,
           });
           created = { ...created, ...r.data };
         } catch {}
@@ -99,7 +100,7 @@ export default function AddSupplierModal({ categories, onCreated, onClose, initi
                   ))}
                 </div>
               </div>
-              {SHIFT_CATEGORIES.includes(form.category) && (
+              {canWage && SHIFT_CATEGORIES.includes(form.category) && (
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">שכר לשעה ₪</label>
                   <input value={wage} onChange={e => setWage(e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" dir="ltr"

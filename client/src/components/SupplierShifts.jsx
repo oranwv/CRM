@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../api';
 import { canSeeSupplierDeals } from '../utils/supplierDeals';
+import { canSeeSupplierRanks, canSetSupplierRanks } from '../utils/supplierRank';
 
 // Phase 144 (סידור עבודה) — on the supplier card.
 // ShiftProfile: rank per role (A / B / C / לא רלוונטי) + hourly wage. Managers only.
@@ -16,7 +17,10 @@ const RANKS = [
 const SHIFT_CATEGORIES = ['מלצרים', 'ברמנים', 'מארחות', 'שומרים', 'נקיון'];
 
 export function ShiftProfile({ supplier, categories, onSaved }) {
-  const canEdit = canSeeSupplierDeals();
+  // Phase 214: department managers set the rating, everyone in הפקה sees it; the wage is managers only
+  const canSee = canSeeSupplierRanks();
+  const canEdit = canSetSupplierRanks();
+  const canWage = canSeeSupplierDeals();
   const [ranks, setRanks] = useState(supplier.shift_ranks || {});
   const [wage, setWage]   = useState(supplier.hourly_wage ?? '');
   const [adding, setAdding] = useState(false);
@@ -25,11 +29,11 @@ export function ShiftProfile({ supplier, categories, onSaved }) {
   const [err, setErr]       = useState('');
   useEffect(() => { setRanks(supplier.shift_ranks || {}); setWage(supplier.hourly_wage ?? ''); }, [supplier.id, supplier.shift_ranks, supplier.hourly_wage]);
 
-  if (!canEdit) return null;
+  if (!canSee) return null;
   // Phase 148: every supplier is rated in his own category (for a photographer or a caterer it is
   // simply a quality rating); waiters / bartenders can also be rated in a second role.
   const roles = [...new Set([supplier.category, ...Object.keys(ranks)].filter(Boolean))];
-  const showWage = roles.some(r => SHIFT_CATEGORIES.includes(r)) || (wage !== '' && wage !== null);
+  const showWage = canWage && (roles.some(r => SHIFT_CATEGORIES.includes(r)) || (wage !== '' && wage !== null));
   const otherCats = (categories || []).map(c => c.name).filter(n => !roles.includes(n));
 
   async function save(nextRanks = ranks, nextWage = wage) {
@@ -54,7 +58,7 @@ export function ShiftProfile({ supplier, categories, onSaved }) {
         <div key={role} className="flex items-center gap-1.5 flex-wrap">
           <span className="text-xs font-bold text-slate-500 w-14">{role}</span>
           {RANKS.map(r => (
-            <button key={r.v} onClick={() => pick(role, r.v)}
+            <button key={r.v} disabled={!canEdit} onClick={() => pick(role, r.v)}
               className={`text-xs font-bold px-2.5 py-0.5 rounded-lg border ${ranks[role] === r.v ? r.on : 'bg-white text-slate-400 border-slate-200'}`}>
               {r.label}
             </button>
@@ -62,7 +66,7 @@ export function ShiftProfile({ supplier, categories, onSaved }) {
           {!ranks[role] && SHIFT_CATEGORIES.includes(role) && <span className="text-[10px] text-slate-400">ללא דירוג = נשלח אחרון</span>}
         </div>
       ))}
-      {adding ? (
+      {!canEdit ? null : adding ? (
         <select defaultValue="" onChange={e => { if (e.target.value) { pick(e.target.value, 'B'); setAdding(false); } }}
           className="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-white">
           <option value="">בחר תפקיד…</option>

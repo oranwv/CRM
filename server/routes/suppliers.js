@@ -55,14 +55,28 @@ function hideWage(req, row) {
   return row;
 }
 
+// Phase 214: the rating is set by managers and by department managers; the wage by managers only.
+function canSetRanks(req) {
+  const roles = req.user?.roles?.length ? req.user.roles : [req.user?.role];
+  return roles.some(r => ['admin', 'manager', 'sales_manager', 'production_manager', 'suppliers_manager', 'operations_manager', 'finance_manager'].includes(r));
+}
+
 // PUT /api/suppliers/:id/shift-profile — rank per role (A/B/C/X = not relevant, null = clear) +
-// hourly wage. Managers only (Phase 144, סידור עבודה).
+// hourly wage (Phase 144, סידור עבודה). A department manager changes the rating only: whatever
+// wage he sends is ignored and the stored one stays.
 router.put('/:id/shift-profile', async (req, res) => {
-  if (!isDealManager(req)) return res.status(403).json({ error: 'רק מנהלים' });
+  if (!canSetRanks(req)) return res.status(403).json({ error: 'רק מנהלים' });
   try {
     const ranks = {};
     for (const [role, r] of Object.entries(req.body?.shift_ranks || {})) {
       if (['A', 'B', 'C', 'X'].includes(r)) ranks[String(role).slice(0, 100)] = r;
+    }
+    if (!isDealManager(req)) {
+      const { rows } = await pool.query(
+        'UPDATE suppliers SET shift_ranks = $1, updated_at = NOW() WHERE id = $2 RETURNING *',
+        [JSON.stringify(ranks), req.params.id]);
+      if (!rows.length) return res.status(404).json({ error: 'Not found' });
+      return res.json(hideWage(req, rows[0]));
     }
     const w = req.body?.hourly_wage;
     const wage = w === '' || w === null || w === undefined ? null : Number(w);

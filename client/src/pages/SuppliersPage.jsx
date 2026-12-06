@@ -2,8 +2,7 @@ import { useState, useEffect } from 'react';
 import api from '../api';
 import AddSupplierModal from '../components/AddSupplierModal';
 import SupplierCard from '../components/SupplierCard';
-import { canSeeSupplierDeals } from '../utils/supplierDeals';
-import { RANKS, rankOf, saveRank } from '../utils/supplierRank';
+import { RANKS, rankOf, saveRank, canSeeSupplierRanks, canSetSupplierRanks } from '../utils/supplierRank';
 
 const CATEGORY_COLORS = {
   'קייטרינג/שף': { bg: '#fed7aa', text: '#9a3412', border: '#fdba74' },
@@ -37,7 +36,8 @@ export default function SuppliersPage() {
   const [newCatName,       setNewCatName]       = useState('');
   const [loading,          setLoading]          = useState(true);
   // Phase 148: rating — managers see it on every card, change it with one tap and filter by it
-  const canRate = canSeeSupplierDeals();
+  const canRate = canSeeSupplierRanks();   // Phase 214: sees the rating (and the filter)
+  const canSetRank = canSetSupplierRanks(); // … and may change it
   const [rankFilter,       setRankFilter]       = useState('all'); // all | A | B | C | none | X
   const [rankErr,          setRankErr]          = useState('');
 
@@ -218,8 +218,8 @@ export default function SuppliersPage() {
                 {canRate && (
                   <div className="flex gap-1 mt-2" onClick={e => e.stopPropagation()}>
                     {RANKS.map(r => (
-                      <button key={r.v} title={r.title || `דירוג ${r.label}`} onClick={() => setRank(s, r.v)}
-                        className={`flex-1 text-[11px] font-black py-0.5 rounded-md border transition ${rankOf(s) === r.v ? r.on : 'bg-white text-slate-300 border-slate-100 hover:text-slate-500'}`}>
+                      <button key={r.v} title={r.title || `דירוג ${r.label}`} disabled={!canSetRank} onClick={() => setRank(s, r.v)}
+                        className={`flex-1 text-[11px] font-black py-0.5 rounded-md border transition ${rankOf(s) === r.v ? r.on : `bg-white text-slate-300 border-slate-100 ${canSetRank ? 'hover:text-slate-500' : ''}`}`}>
                         {r.label}
                       </button>
                     ))}

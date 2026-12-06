@@ -5,8 +5,10 @@ import CallPromptCard from '../components/CallPromptCard';
 import api from '../api';
 import { ManagerNotesSettings } from '../components/ManagerNotes';
 
-const ROLE_LABELS = { admin: 'מנהל מערכת', manager: 'מנהל', sales_manager: 'מנהל מכירות', sales: 'מכירות', production: 'הפקה', suppliers: 'ספקים', rsvp: 'אישורי הגעה', operations: 'תפעול', finance: 'כספים', attendance: 'נוכחות בלבד' };
-const ALL_PERMISSIONS = ['admin','manager','sales_manager','sales','production','suppliers','rsvp','operations','finance','attendance'];
+const ROLE_LABELS = { admin: 'מנהל מערכת', manager: 'מנהל', sales_manager: 'מנהל מכירות', sales: 'מכירות', production_manager: 'מנהל הפקה', production: 'הפקה', suppliers_manager: 'מנהל ספקים', suppliers: 'ספקים', operations_manager: 'מנהל תפעול', operations: 'תפעול', finance_manager: 'מנהל כספים', finance: 'כספים', rsvp: 'אישורי הגעה', attendance: 'נוכחות בלבד' };
+const ALL_PERMISSIONS = ['admin','manager','sales_manager','sales','production_manager','production','suppliers_manager','suppliers','operations_manager','operations','finance_manager','finance','rsvp','attendance'];
+// Phase 214: a department manager also works in his department — ticking "מנהל הפקה" ticks "הפקה".
+const DEPT_OF_MANAGER = { production_manager: 'production', suppliers_manager: 'suppliers', operations_manager: 'operations', finance_manager: 'finance' };
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 
@@ -301,7 +303,7 @@ function ItemEditorModal({ overrides, customItems, onSave, onClose }) {
   );
 }
 
-const ROLE_COLORS = { admin: 'bg-violet-100 text-violet-700', manager: 'bg-purple-100 text-purple-700', sales_manager: 'bg-fuchsia-100 text-fuchsia-700', sales: 'bg-indigo-100 text-indigo-700', production: 'bg-slate-100 text-slate-600', suppliers: 'bg-emerald-100 text-emerald-700', rsvp: 'bg-pink-100 text-pink-700', operations: 'bg-orange-100 text-orange-700', finance: 'bg-amber-100 text-amber-700', attendance: 'bg-teal-100 text-teal-700' };
+const ROLE_COLORS = { admin: 'bg-violet-100 text-violet-700', manager: 'bg-purple-100 text-purple-700', sales_manager: 'bg-fuchsia-100 text-fuchsia-700', sales: 'bg-indigo-100 text-indigo-700', production_manager: 'bg-fuchsia-100 text-fuchsia-700', suppliers_manager: 'bg-fuchsia-100 text-fuchsia-700', operations_manager: 'bg-fuchsia-100 text-fuchsia-700', finance_manager: 'bg-fuchsia-100 text-fuchsia-700', production: 'bg-slate-100 text-slate-600', suppliers: 'bg-emerald-100 text-emerald-700', rsvp: 'bg-pink-100 text-pink-700', operations: 'bg-orange-100 text-orange-700', finance: 'bg-amber-100 text-amber-700', attendance: 'bg-teal-100 text-teal-700' };
 
 const DEFAULT_CHATBOT_GREETING = `היי תודה שפנית לשרביה
 נשמח לעזור לך לתכנן אירוע מיוחד ובלתי נשכח באווירה הייחודית של יפו העתיקה.
@@ -1309,7 +1311,9 @@ export default function AdminPage() {
                       checked={(editingUser.roles || []).includes(perm)}
                       onChange={e => setEditingUser(u => {
                         const cur = u.roles || [];
-                        return { ...u, roles: e.target.checked ? [...cur, perm] : cur.filter(r => r !== perm) };
+                        if (!e.target.checked) return { ...u, roles: cur.filter(r => r !== perm) };
+                        const dept = DEPT_OF_MANAGER[perm];
+                        return { ...u, roles: [...new Set([...cur, perm, ...(dept ? [dept] : [])])] };
                       })}
                     />
                     <span className="text-sm text-slate-700">{ROLE_LABELS[perm]}</span>
