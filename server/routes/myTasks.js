@@ -247,8 +247,10 @@ router.post('/:kind/:id/complete', async (req, res) => {
         `INSERT INTO lead_interactions (lead_id, type, direction, body, created_by) VALUES ($1, 'note', 'outbound', $2, $3)`,
         [item.lead_id, `✅ משימה הושלמה: ${item.title}${result ? `\nתוצאה: ${result}` : ''}`, req.user.id]);
       await pool.query('UPDATE leads SET updated_at = NOW() WHERE id = $1', [item.lead_id]);
+      require('../services/taskDoneNotice').notifyGiverDone('lead', id, req.user, result);   // Phase 213: tell whoever gave the task
     } else if (kind === 'op') {
       await pool.query(`UPDATE op_tasks SET status = 'done', completed_at = NOW(), notes = COALESCE($2, notes) WHERE id = $1`, [id, result]);
+      require('../services/taskDoneNotice').notifyGiverDone('op', id, req.user, result);
     } else if (kind === 'maintenance') {
       const next = new Date(); next.setDate(next.getDate() + (item.interval_days || 30));
       const todayStr = new Date().toISOString().slice(0, 10), nextStr = next.toISOString().slice(0, 10);

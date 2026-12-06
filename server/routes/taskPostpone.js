@@ -67,6 +67,7 @@ router.post('/:taskId/complete', async (req, res) => {
     if (!rows.length) return res.status(404).json({ error: 'משימה לא נמצאה' });
     const { lead_id, title } = rows[0];
     await pool.query('UPDATE tasks SET completed_at = NOW(), result = $2 WHERE id = $1', [req.params.taskId, result || null]);
+    require('../services/taskDoneNotice').notifyGiverDone('lead', req.params.taskId, null, result);   // Phase 213 (no login here — see the service)
     if (result) {
       await pool.query(
         `INSERT INTO lead_interactions (lead_id, type, direction, body, created_by)

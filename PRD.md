@@ -2942,6 +2942,21 @@ Re-check against the bill after a week.
 OPEN (Oran, 2.12): widen what the general assistant can see and do on leads and cards (not
 security, not settings) — proposal sent to him, nothing built yet.
 
+### Phase 213 — WhatsApp to the giver when his task is done ✅ Built 2026-12-06 (1.85.0) — not tried on production
+Oran: the moment a task he gave someone is done, he wants a WhatsApp saying so.
+- `services/taskDoneNotice.js` → `notifyGiverDone(kind, id, actor, result)` for `lead` and `op` tasks: one
+  `queueNudge` to `created_by` — "✅ <who> סיים/ה: "<title>" (<lead>) — <result>". Not sent when the giver
+  closed it himself, when there is no giver, or when the task was cancelled (לא רלוונטי keeps its own notice).
+  Closed from the WhatsApp link (no login): the assignees are named, and a giver who is one of the assignees
+  is not told.
+- Called from every place that closes a task: `myTasks` complete (lead, op), `leads` PATCH
+  `/:id/tasks/:taskId/complete` (lead card, /tasks page), `taskPostpone` complete (WhatsApp link),
+  `callbacks` done + `closeAfterCall`, `operations` PUT `/tasks/:id` when the status becomes done.
+  Not from `docReviews` (system-closed review tasks). Hub tasks already notified (Phase 135); periodic
+  maintenance and faults have no giver notice.
+- Tested: the service against pglite (who is told / not told). Not on production.
+- Open with Oran: a way to see completed tasks, kept small (his idea: last week only) — proposal sent, not built.
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"

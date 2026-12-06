@@ -6,6 +6,11 @@ updated: 2026-12-06
 
 # Now
 
+## 2026-12-06 — Phase 213 (1.85.0): WhatsApp to the giver when a task he gave is done
+
+- `services/taskDoneNotice.js`, called from every completion path of lead and תפעול tasks (hub tasks already did it).
+- Waiting on Oran: the "completed tasks" view — proposed a folded "בוצעו בשבוע האחרון" line in ניהול משימות (mine + ones I gave), 7 days only; build after his OK.
+
 ## 2026-12-06 — Phase 212 (1.84.0): work-session gap 30 → 80 minutes (deployed)
 
 - `SESSION_GAP_SEC` in analytics, presence ping window, and read-time joining of stored heartbeat sessions. Oran's explicit choice ("רצף של שעה ועשרים דק׳ זה רצף"). Not checked on production data.

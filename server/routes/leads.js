@@ -579,6 +579,7 @@ router.patch('/:id/tasks/:taskId/complete', async (req, res) => {
       [req.params.taskId, req.params.id, result || null]
     );
     const task = rows[0];
+    if (task) require('../services/taskDoneNotice').notifyGiverDone('lead', task.id, req.user, result);   // Phase 213: tell whoever gave the task
     // Log result as interaction if provided
     if (result) {
       await pool.query(

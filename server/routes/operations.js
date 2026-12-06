@@ -106,6 +106,7 @@ router.put('/tasks/:id', async (req, res) => {
     if (status && status !== oldStatus) {
       await logActivity('task', req.params.id, 'status_change',
         `סטטוס שונה ל-${STATUS_LABELS[status] || status}`, req.user.id);
+      if (status === 'done') require('../services/taskDoneNotice').notifyGiverDone('op', req.params.id, req.user, null);   // Phase 213
     }
     res.json(rows[0]);
   } catch (err) {

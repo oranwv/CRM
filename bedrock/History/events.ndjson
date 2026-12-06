@@ -214,3 +214,4 @@
 {"ts": "2026-12-05T20:55:00Z", "type": "fix", "tool": "cowork", "slug": "CRM", "summary": "1.83.1 (Phase 210): photo count prompt \u2014 several angles of the same shelf are combined into one count"}
 {"ts": "2026-12-05T20:35:00Z", "type": "fix", "tool": "cowork", "slug": "CRM", "summary": "1.83.2 (Phase 211): one-time migration drops the old hand-made 'משקאות' inventory list; only 'מלאי משקאות' (photo count) stays"}
 {"ts": "2026-12-06T12:45:00Z", "type": "decision", "tool": "cowork", "slug": "CRM", "summary": "1.84.0: work-session gap changed from 30 to 80 minutes (Oran), applied to estimates, heartbeat sessions and past days (joined at read time)"}
+{"ts": "2026-12-06T15:20:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.85.0: WhatsApp to the giver when a lead / \u05ea\u05e4\u05e2\u05d5\u05dc task he gave is completed (Phase 213)"}
