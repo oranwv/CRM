@@ -188,43 +188,48 @@ export default function SuppliersPage() {
             {search ? 'לא נמצאו ספקים תואמים' : 'אין ספקים בקטגוריה זו'}
           </p>
         )}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        {/* Phase 215: one supplier per row, one under the other (was a grid of squares) */}
+        <div className="space-y-2">
           {filtered.map(s => {
             const col = categoryColor(s.category);
             return (
               <div key={s.id}
                 onClick={() => setOpenSupplier(s.id)}
-                className="bg-white border border-slate-200 rounded-2xl p-3 shadow-sm hover:shadow-md cursor-pointer transition group relative">
-                <div className="flex items-start justify-between gap-1 mb-2">
-                  <span className="text-xs font-bold px-2 py-0.5 rounded-full shrink-0"
-                    style={{ background: col.bg, color: col.text, border: `1px solid ${col.border}` }}>
-                    {s.category}
-                  </span>
-                  <button
-                    onClick={e => { e.stopPropagation(); deleteSupplier(s.id); }}
-                    className="hidden group-hover:block text-red-400 hover:text-red-600 text-sm font-bold leading-none">
-                    ✕
-                  </button>
+                className="bg-white border border-slate-200 rounded-2xl px-3 py-2.5 shadow-sm hover:shadow-md cursor-pointer transition group flex items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <h3 className={`font-black text-sm leading-tight truncate ${canRate && rankOf(s) === 'X' ? 'text-slate-400 line-through' : 'text-slate-800'}`}>{s.name}</h3>
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0"
+                      style={{ background: col.bg, color: col.text, border: `1px solid ${col.border}` }}>
+                      {s.category}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-x-3 flex-wrap mt-1">
+                    {s.phone && (
+                      <a href={`tel:${s.phone}`} onClick={e => e.stopPropagation()}
+                        className="text-xs text-violet-600 underline hover:text-violet-800" dir="ltr">
+                        {fmtPhone(s.phone)}
+                      </a>
+                    )}
+                    {s.email && <span className="text-xs text-slate-400 truncate" dir="ltr">{s.email}</span>}
+                  </div>
+                  {s.description && <p className="text-[11px] text-slate-400 mt-0.5 truncate">{s.description}</p>}
                 </div>
-                <h3 className={`font-black text-sm leading-tight mb-1 truncate ${canRate && rankOf(s) === 'X' ? 'text-slate-400 line-through' : 'text-slate-800'}`}>{s.name}</h3>
-                {s.phone && (
-                  <a href={`tel:${s.phone}`} onClick={e => e.stopPropagation()}
-                    className="text-xs text-violet-600 underline truncate block hover:text-violet-800" dir="ltr">
-                    {fmtPhone(s.phone)}
-                  </a>
-                )}
-                {s.email && <p className="text-xs text-slate-400 truncate" dir="ltr">{s.email}</p>}
-                {s.description && <p className="text-[11px] text-slate-400 mt-1 line-clamp-2">{s.description}</p>}
                 {canRate && (
-                  <div className="flex gap-1 mt-2" onClick={e => e.stopPropagation()}>
+                  <div className="flex gap-1 shrink-0" onClick={e => e.stopPropagation()}>
                     {RANKS.map(r => (
                       <button key={r.v} title={r.title || `דירוג ${r.label}`} disabled={!canSetRank} onClick={() => setRank(s, r.v)}
-                        className={`flex-1 text-[11px] font-black py-0.5 rounded-md border transition ${rankOf(s) === r.v ? r.on : `bg-white text-slate-300 border-slate-100 ${canSetRank ? 'hover:text-slate-500' : ''}`}`}>
+                        className={`w-7 text-[11px] font-black py-1 rounded-md border transition ${rankOf(s) === r.v ? r.on : `bg-white text-slate-300 border-slate-100 ${canSetRank ? 'hover:text-slate-500' : ''}`}`}>
                         {r.label}
                       </button>
                     ))}
                   </div>
                 )}
+                <button
+                  onClick={e => { e.stopPropagation(); deleteSupplier(s.id); }}
+                  className="hidden group-hover:block text-red-400 hover:text-red-600 text-sm font-bold leading-none shrink-0">
+                  ✕
+                </button>
               </div>
             );
           })}

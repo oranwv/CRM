@@ -216,3 +216,4 @@
 {"ts": "2026-12-06T12:45:00Z", "type": "decision", "tool": "cowork", "slug": "CRM", "summary": "1.84.0: work-session gap changed from 30 to 80 minutes (Oran), applied to estimates, heartbeat sessions and past days (joined at read time)"}
 {"ts": "2026-12-06T15:20:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.85.0: WhatsApp to the giver when a lead / \u05ea\u05e4\u05e2\u05d5\u05dc task he gave is completed (Phase 213)"}
 {"ts": "2026-12-06T15:40:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.86.0 (Phase 214): department manager roles (production/suppliers/operations/finance); they set+see supplier ratings, production role sees them; wage stays admin/manager"}
+{"ts": "2026-12-06T16:45:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.86.1 (Phase 215): suppliers screen as a one-per-row list instead of a grid of squares"}

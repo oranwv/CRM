@@ -6,6 +6,10 @@ updated: 2026-12-06
 
 # Now
 
+## 2026-12-06 — Phase 215 (1.86.1): suppliers screen shows a list (one supplier per row) instead of squares
+
+- Only `SuppliersPage.jsx`. Department-manager roles + ratings (Phase 214) confirmed working by Oran.
+
 ## 2026-12-06 — Phase 214 (1.86.0): department managers + supplier ratings visible to production
 
 - New roles מנהל הפקה / ספקים / תפעול / כספים; they set and see supplier ratings, everyone in הפקה sees them. Wage and deals stay admin / manager.

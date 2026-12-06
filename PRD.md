@@ -2976,6 +2976,13 @@ gets a manager who can set and see ratings ("אלה כרגע היכולות אק
 - Checked: the route with each role (admin/manager write wage; department managers rank only; production
   and suppliers get 403). Not checked: the screens in a browser, production.
 
+### Phase 215 — Suppliers screen as a list ✅ Built 2026-12-06 (1.86.1) — seen in headless Chromium with sample data only
+Oran: "לגבי התצוגה תשנה את זה מריבועים לתור שכולם אחד מתחת לשני". `SuppliersPage.jsx`: the grid of square
+cards (2 / 3 columns) became one row per supplier — name + category chip, phone, email, one-line
+description on the right; rating buttons on the left; delete ✕ on hover as before. Same on phone and
+desktop. Nothing else on the screen changed. Checked: 8 Playwright checks (each supplier on its own row,
+no sideways scroll, no page errors) on phone and desktop sizes.
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"
