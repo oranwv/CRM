@@ -9,6 +9,7 @@ const { getSignedUrl } = require('../services/storageService');
 const { openai: meteredOpenAI } = require('../services/openaiClient');
 const getClient = () => meteredOpenAI('assistant-chat');
 const assistantActions = require('../services/assistantActions'); // Phase 168: actions on leads and cards
+const systemGuide = require('../services/systemGuide'); // Phase 217: the user guide the assistant explains the system from
 
 const ADMIN_SET   = new Set(['admin', 'manager']);
 const SALES_SET   = new Set(['admin', 'manager', 'sales_manager', 'sales']);
@@ -519,7 +520,7 @@ function israelToISO(date, time) {
 }
 
 function getToolsForUser(userRoles) {
-  const tools = [TOOL_DEFS.get_my_tasks, TOOL_DEFS.propose_task, TOOL_DEFS.propose_hub_task];
+  const tools = [systemGuide.toolDef(userRoles), TOOL_DEFS.get_my_tasks, TOOL_DEFS.propose_task, TOOL_DEFS.propose_hub_task];
   // Phase 168 — everything on a lead's card, always as a card the user confirms (services/assistantActions.js)
   const X = assistantActions.TOOL_DEFS;
   if (hasRole(userRoles, LEAD_SET)) tools.push(X.propose_lead_update, X.propose_contact, X.propose_task_change, X.propose_callback, X.propose_message, X.propose_send_file, X.propose_checklist);
@@ -542,6 +543,7 @@ async function executeTool(name, args, user) {
   const isAM = hasRole(userRoles, ALL_LEADS_SET);
 
   if (assistantActions.TOOL_DEFS[name]) return assistantActions.buildProposal(name, args, user, { isAM });
+  if (name === 'get_system_guide') return systemGuide.read(args.topics, userRoles);
 
   switch (name) {
     case 'get_my_tasks': {
@@ -1093,6 +1095,11 @@ function formatToolResult(name, result) {
     return JSON.stringify(result);
   }
   if (result?.error) return `שגיאה: ${result.error}`;
+  if (name === 'get_system_guide') {
+    return result.text
+      ? `מדריך המערכת (${result.found.join(', ')}):\n\n${result.text}\n\nענה רק מתוך הטקסט הזה, עם שמות המסכים והכפתורים בדיוק כפי שהם כתובים כאן. מה שלא כתוב כאן — אינך יודע; אמור זאת ואל תנחש.`
+      : 'לא נמצא נושא מתאים במדריך. אמור למשתמש שאינך יודע איך עושים את זה במערכת, ואל תנחש.';
+  }
 
   switch (name) {
     case 'get_leads':
@@ -1299,7 +1306,17 @@ router.post('/', requireAuth, async (req, res) => {
 - כשמציין ליד, צרף: [שם](/?lead=ID) וטלפון: [מספר](tel:מספר)
 - כשמציין ספק, צרף: [שם](/suppliers?id=ID) וטלפון: [מספר](tel:מספר)
 - אל תמציא קישורים לקבצים/מדיה ואל תכתוב כתובות אחסון (למשל supabase.co). מדיה אפשר להציג רק דרך תגית [[media:ID]] מתוך הרשימה למטה. אם אין קובץ/מדיה מתאימים — אמור זאת במפורש ואל תמציא קישור.
-- כששואלים מה גרסת התוכנה / מה השתנה לאחרונה — ענה מתוך סעיף "גרסת התוכנה" למטה.${knowledgeSection}${versionSection}`;
+- כששואלים מה גרסת התוכנה / מה השתנה לאחרונה — ענה מתוך סעיף "גרסת התוכנה" למטה.
+
+הסברים על המערכת עצמה (איך עושים משהו, איפה רואים משהו, מה זה מסך / כפתור / סטטוס, האם אפשר לעשות משהו):
+- לפני שאתה עונה — קרא תמיד ל-get_system_guide עם הנושאים המתאימים מהרשימה למטה. אל תענה על שאלה כזו מהזיכרון.
+- ענה רק ממה שכתוב במדריך: איפה זה (אזור ← לשונית ← כפתור) ומה עושים, בצעדים קצרים, עם שמות המסכים והכפתורים בדיוק כפי שהם במדריך.
+- אסור להמציא מסך, לשונית, כפתור או יכולת. אם המדריך לא עונה על השאלה — כתוב במפורש "אני לא יודע איך עושים את זה במערכת" (אפשר להוסיף מה כן כתוב במדריך שקרוב לזה), ואל תנחש.
+- אם המשתמש אומר שמה שתיארת לא קיים או לא נמצא — אל תציע חלופה מנחוש. קרא שוב את המדריך; אם התשובה לא שם, אמור שאינך יודע.
+- אם השאלה היא על נתונים (מי, כמה, מתי) ולא על איך משתמשים במערכת — השתמש בכלי הנתונים כרגיל.
+
+נושאי המדריך (המזהה הוא מה שמעבירים ל-get_system_guide):
+${systemGuide.indexText(userRoles)}${knowledgeSection}${versionSection}`;
 
     const messages = [
       { role: 'system', content: systemPrompt },
@@ -1318,7 +1335,9 @@ router.post('/', requireAuth, async (req, res) => {
         max_tokens: 1500, // room for an answer that cites several sources (search_lead_history)
         messages: currentMessages,
         tools: tools.length ? tools : undefined,
-        tool_choice: tools.length ? 'auto' : undefined,
+        // Phase 217: a "how do I / where do I see" question opens the guide first, always.
+        tool_choice: !tools.length ? undefined
+          : (turn === 0 && systemGuide.isHowTo(message)) ? { type: 'function', function: { name: 'get_system_guide' } } : 'auto',
         stream: true,
       });
 
@@ -1348,7 +1367,7 @@ router.post('/', requireAuth, async (req, res) => {
         }
       }
 
-      if (finishReason === 'tool_calls') {
+      if (finishReason === 'tool_calls' || toolCalls.filter(Boolean).length) { // a forced tool call ends with 'stop'
         currentMessages.push({
           role: 'assistant',
           content: content || null,

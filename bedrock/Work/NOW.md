@@ -6,6 +6,12 @@ updated: 2026-12-06
 
 # Now
 
+## 2026-12-06 — Phase 217 (1.87.0): the assistant explains the system from `server/guide/user-guide.md`
+
+- 21 topics; `get_system_guide` tool, forced on how-to questions; must say "אני לא יודע" when the guide has no answer.
+- RULE from now on: every screen / feature change updates its topic in `server/guide/user-guide.md` in the same commit.
+- Open: Oran to try real questions; gaps he finds = missing lines in the guide. Model is still gpt-4o-mini.
+
 ## 2026-12-06 — Phase 216 (1.86.2): permission changes reach a logged-in user on his next request
 
 - Roles are re-read from the DB in `middleware/auth.js` (60 s cache, cleared on user save); client reloads once. Waiting for Oran to confirm Noam can rate.

@@ -2996,6 +2996,29 @@ reached a logged-in user.
 - Checked (8 cases): old token + new role saves a rating with no login; new token carries the roles;
   removing the role blocks again; a blocked user is still cut off; concurrent requests share one lookup.
 
+### Phase 217 — General assistant explains the system from a user guide, and says when it does not know ✅ Built 2026-12-06 (1.87.0) — flow run with a stubbed model only; the real model's answers not seen
+Oran (6.12, with a screenshot): asked the assistant "איך רואים אם מישהו אישר פגישה?" and got an invented
+"מסך הפגישות"; on "אין מסך כזה" it invented again. "אני רוצה שהוא ידע להסביר לי כל דבר לגבי המערכת ולא
+יחרטט לי אם הוא לא יודע… להדריך אותי איך אני עושה כל דבר ואיפה אני יכול לראות כל דבר". Direction agreed
+on 2.12: a separate user guide written for the assistant (not the PRD).
+- **The guide** — `server/guide/user-guide.md`, Hebrew, 21 topics, each `# [id] title | audience | summary`:
+  overview, leads, lead-card, meetings, tasks, calls-whatsapp, offers-contracts, payments, production,
+  suppliers, operations, calendar, sales-tools, management, attendance, employees, candidates, rsvp,
+  finance, settings, assistant. Screen and button names were taken from the client code.
+- **`server/services/systemGuide.js`** — parses the file; audience → roles (managers see everything);
+  `indexText(roles)` for the prompt, `read(ids, roles)` (≤ 4 topics), `toolDef(roles)`, `isHowTo(message)`.
+- **`routes/chat.js`** — new tool `get_system_guide` for every user; the system prompt lists the topics the
+  user may see and the rules: open the guide before any how / where / what-is answer, answer only from it
+  with the names as written, never invent a screen or button, say "אני לא יודע איך עושים את זה במערכת"
+  when the guide has no answer, and on "that does not exist" re-read instead of guessing. A message that
+  looks like a how-to question (`isHowTo`) forces the guide tool on the first model turn (a forced tool
+  call finishes with `stop`, so the loop now runs tool calls whenever there are any).
+- **Maintenance rule:** a change to a screen or a feature updates its topic in `user-guide.md` in the same
+  commit. What is not in the guide, the assistant does not know.
+- Checked (8 cases, stubbed model): the forced first turn, topic list by role, the meetings page reaching
+  the model with the real labels, a managers-only topic withheld from a sales user, data questions not
+  forced. Not checked: answers of the real model (still `gpt-4o-mini`), production.
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"
