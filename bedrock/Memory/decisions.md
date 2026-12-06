@@ -77,3 +77,6 @@ stable key across channels.
 
 ## 2026-12-05 — Workers without a CRM user clock in as attendance guests
 - Name + phone from the NFC login screen creates a `users` row with `attendance_guest`, kept `blocked` so it is absent from every user list; only attendance treats it as active. Do not unblock these rows or add guests to user pickers.
+
+## 2026-12-06 — The assistant explains the system only from the user guide
+- Oran: the assistant must be able to explain how to do / where to see anything in the system, and must not make things up when it does not know. Source of truth = `server/guide/user-guide.md` (not the PRD). Every change to a screen or a feature updates its topic there in the same commit; a gap in the guide means the assistant answers "אני לא יודע".
