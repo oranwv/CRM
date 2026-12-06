@@ -3,8 +3,9 @@ const router  = express.Router();
 const pool    = require('../db/pool');
 
 // POST /api/presence/ping — record a heartbeat for the current user.
-// Extends the user's latest session if the previous ping was within the 30-minute
-// gap window; otherwise opens a new session. 30 min is the work-session break threshold
+// Extends the user's latest session if the previous ping was within the 80-minute
+// gap window; otherwise opens a new session. 1h20 is the work-session break threshold since
+// 2026-12-06 (keep in step with SESSION_GAP_SEC in routes/analytics.js); it was 30 min before that
 // (Oran, 2026-11-10 — it was 2 hours, which turned scattered glances at the phone into one
 // long "work day": 210 h in a month). A session's span is first_ping → last_ping.
 router.post('/ping', async (req, res) => {
@@ -12,7 +13,7 @@ router.post('/ping', async (req, res) => {
     await pool.query(
       `WITH latest AS (
          SELECT id FROM user_sessions
-         WHERE user_id = $1 AND last_ping_at >= NOW() - INTERVAL '30 minutes'
+         WHERE user_id = $1 AND last_ping_at >= NOW() - INTERVAL '80 minutes'
          ORDER BY last_ping_at DESC LIMIT 1
        ), upd AS (
          UPDATE user_sessions SET last_ping_at = NOW()

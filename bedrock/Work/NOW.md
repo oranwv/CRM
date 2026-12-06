@@ -6,6 +6,10 @@ updated: 2026-12-06
 
 # Now
 
+## 2026-12-06 — Phase 212 (1.84.0): work-session gap 30 → 80 minutes (deployed)
+
+- `SESSION_GAP_SEC` in analytics, presence ping window, and read-time joining of stored heartbeat sessions. Oran's explicit choice ("רצף של שעה ועשרים דק׳ זה רצף"). Not checked on production data.
+
 ## 2026-12-05 — Phase 211 (1.83.2): old hand-made "משקאות" inventory list dropped, only "מלאי משקאות" stays
 
 - One-time boot migration (`drop_old_drinks_list`). Oran's choice; not seen on production from here.

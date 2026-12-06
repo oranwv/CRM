@@ -2448,6 +2448,18 @@ Changes:
   and whether the model really de-duplicates across photos. Reference counts: PRD Phase 203.
 
 
+### Phase 212 — Work hours: a pause of up to 1h20 stays inside the stretch ✅ Built 2026-12-06 (1.84.0)
+Oran, looking at ניהול (16:38 "hours" for a week of 231 actions): "תעשה שרצף של שעה ועשרים דק׳ זה רצף".
+The work-session gap goes from 30 minutes to **80 minutes** everywhere hours are computed:
+- `SESSION_GAP_SEC = 80 * 60` in `routes/analytics.js` — the estimate from action timestamps (days
+  before 2026-11-11, shown with ≈).
+- `routes/presence.js` — a heartbeat within 80 minutes of the last one extends the open session.
+- Measured sessions recorded since 2026-11-11 were stored split at 30 minutes; they are now joined at
+  read time (same user and day, pause ≤ 80 min → one stretch, pause included), so the new rule
+  applies to past days as well. Nothing in the database is rewritten.
+- Effect: hours in ניהול, הפעילות שלי and the daily report go up for every user and date.
+  Tooltip text updated. Logic checked by code + a unit run of the merge — not on production data.
+
 ### Phase 211 — One drinks list in the inventory ✅ Built 2026-12-05 (1.83.2) — SQL run on a throwaway local Postgres only
 Oran: "אני לא רוצה שיהיה פעמיים רשימת משקאות ומשקאות". Asked which to keep, he chose "מלאי משקאות" (the
 system list of the photo count). A one-time boot migration in `server/index.js` (key
