@@ -6,6 +6,10 @@ updated: 2026-12-06
 
 # Now
 
+## 2026-12-06 — Phase 216 (1.86.2): permission changes reach a logged-in user on his next request
+
+- Roles are re-read from the DB in `middleware/auth.js` (60 s cache, cleared on user save); client reloads once. Waiting for Oran to confirm Noam can rate.
+
 ## 2026-12-06 — Phase 215 (1.86.1): suppliers screen shows a list (one supplier per row) instead of squares
 
 - Only `SuppliersPage.jsx`. Department-manager roles + ratings (Phase 214) confirmed working by Oran.

@@ -2983,6 +2983,19 @@ description on the right; rating buttons on the left; delete ✕ on hover as bef
 desktop. Nothing else on the screen changed. Checked: 8 Playwright checks (each supplier on its own row,
 no sideways scroll, no page errors) on phone and desktop sizes.
 
+### Phase 216 — Permission changes apply without a new login ✅ Built 2026-12-06 (1.86.2) — middleware + rating route run with a stubbed DB; not seen on production
+Oran: "נועם מנסה לדרג - שמתי אותו מנהל הפקה והוא עדיין לא מצליח". Cause: roles lived only in the login
+token (and in `crm_user`), and the daily refresh re-signed the old roles — a permission change never
+reached a logged-in user.
+- `server/middleware/auth.js`: the per-user lookup (cached 60 s, shared by concurrent requests) now also
+  reads `role, roles`. When they differ from the token, the request runs with the current roles and the
+  response carries `X-Refresh-Token` (new token) + `X-User-Roles`. `forgetUser(id)` clears the cache;
+  `PUT /admin/users/:id` calls it, so the change applies on the user's next request.
+- `client/src/api.js`: on that header it updates `crm_user` and reloads once (not while a field is
+  focused — then the screens follow on the next load).
+- Checked (8 cases): old token + new role saves a rating with no login; new token carries the roles;
+  removing the role blocks again; a blocked user is still cut off; concurrent requests share one lookup.
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"

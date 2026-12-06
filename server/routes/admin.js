@@ -145,6 +145,7 @@ router.put('/users/:id', adminOnly, async (req, res) => {
       );
     }
     if (blocked) await pool.query('UPDATE users SET app_registered_at = NULL WHERE id = $1', [req.params.id]);
+    try { require('../middleware/auth').forgetUser(req.params.id); } catch {} // Phase 216: new roles apply on his next request
     const { rows } = await pool.query(
       'SELECT id, username, display_name, email, phone, role, roles, blocked, shabbat_mode, created_at FROM users WHERE id=$1',
       [req.params.id]
