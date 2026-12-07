@@ -114,7 +114,12 @@ export default function SecurityCheckPopup() {
   return (
     <div className="fixed bottom-4 inset-x-4 sm:left-auto sm:right-4 sm:w-[26rem] z-[80]" dir="rtl">
       <div className={`rounded-2xl border-2 shadow-2xl p-4 max-h-[85vh] overflow-y-auto ${tone.box}`}>
-        <div className={`text-base font-black ${tone.head}`}>{red ? '🚨' : '🔔'} צ'ק ביטחון — {title}</div>
+        <div className="flex items-start gap-2">
+          <div className={`text-base font-black flex-1 min-w-0 ${tone.head}`}>{red ? '🚨' : '🔔'} צ'ק ביטחון — {title}</div>
+          {/* ✕ closes the window like "אחר כך": hidden until tomorrow (Oran, 7.12.2026) */}
+          <button onClick={later} disabled={busy} aria-label="סגור" title={manual ? 'סגור' : 'סגור (יופיע שוב מחר)'}
+            className={`shrink-0 -mt-1 -ml-1 w-9 h-9 rounded-full text-xl font-bold leading-none hover:bg-black/10 disabled:opacity-50 ${tone.head}`}>✕</button>
+        </div>
         <div className={`text-sm mt-1 leading-relaxed ${tone.sub}`}>
           האירוע ב{dayText(cur.event_date)} ({daysText(cur.days_until)}).
           {red && <span className="block font-bold">עדיין לא נשלחה ללקוח תזכורת ולא סומן שהצ'ק התקבל.{cur.responsible ? ` אחראי: ${cur.responsible.name}.` : ' לאירוע אין אחראי.'}</span>}

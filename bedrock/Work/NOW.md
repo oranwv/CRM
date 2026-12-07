@@ -6,6 +6,8 @@ updated: 2026-12-07
 
 # Now
 
+## 2026-12-07 — Phase 220 (1.89.1): ✕ button on the security-cheque popup (same as "אחר כך": hidden until tomorrow)
+
 ## 2026-12-07 — Phase 219 (1.89.0): security cheque reminder; 1.88.1 fix for booking with two recipients
 
 - `securityCheckService` / `SecurityCheckPopup`; checklist item `security_check_received`. Defaults taken where Oran did not answer: 7 days, security cheque only, managers alerted only when nothing was sent.

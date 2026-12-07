@@ -3082,6 +3082,11 @@ sent** and not received (his original wording).
 - Open: reserve cheque (10%) in the message? alert managers also when a reminder was sent but the cheque
   never arrived?
 
+### Phase 220 — ✕ on the security-cheque window ✅ Built 2026-12-07 (1.89.1) — seen in headless Chromium with a stubbed item
+Oran (screenshot of the red window): "צריך שיהיה כפתור איקס להוריד את זה". `SecurityCheckPopup.jsx`: a ✕
+button in the header corner. It does what "אחר כך" does — hides the window until tomorrow in this browser
+(a window opened by hand simply closes); nothing is marked as sent or received. Guide updated.
+Checked (6 Playwright checks): shown, tappable, closes, stays closed after a reload the same day.
 
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
