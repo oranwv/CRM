@@ -3103,6 +3103,20 @@ introduced the media list as illustrations to show "when it helps the answer (ho
   tax approval; four that must not match) and 4 route cases with a model that refuses. Not checked: the
   real model, production.
 
+### Phase 222 — The assistant does not hand over a look-alike document ✅ Built 2026-12-07 (1.89.3) — matcher cases only; real model not seen
+Oran (screenshot): asked "תשלח לי אישור ניהול חשבון" and got "הנה אישור ניהול חשבון:" with the item
+"אישור ניכוי מס במקור ו…" (the tax-withholding certificate) — a different paper under the requested name.
+- `routes/chat.js` media + files instructions: hand over an item only when it is the document asked for,
+  not one with a similar name (bank-account confirmation ≠ bookkeeping approval ≠ withholding certificate);
+  when it is not in the list say it is not in the knowledge base, optionally name the nearest item and ask;
+  call the item by its own title.
+- `assistantAttachments.js` (the Phase 221 safety net) tightened: generic words (אישור, תעודת, פרטי…) never
+  decide a match on their own, and a request that continues a title word with a word the title does not
+  have ("ניהול חשבון" vs "ניהול ספרים") is not matched.
+- Checked: 13 phrasing cases. Not checked: the real model, production. The full title of his item was cut
+  in the screenshot — if it reads "…ואישור ניהול חשבון", the item itself holds one image under a
+  two-document title and has to be split in the knowledge base.
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"

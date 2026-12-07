@@ -15,11 +15,35 @@ function messageKeys(message) {
   const keys = new Set();
   for (const w of words(message)) {
     keys.add(skeleton(w));
-    if (w.length > 3 && /^[והבלמשכ]/.test(w)) keys.add(skeleton(w.slice(1)));
+    if ((w.length > 3 && /^[והבלמשכ]/.test(w)) || (w.length === 3 && w[0] === 'ה')) keys.add(skeleton(w.slice(1)));
     if (w.length > 4 && /^[ושכ][הבלמ]/.test(w)) keys.add(skeleton(w.slice(2)));
   }
   keys.delete('');
   return keys;
+}
+
+// Words that name a kind of paper and not which one: they never decide a match on their own.
+const GENERIC = new Set(['אישור', 'אישורי', 'תעודת', 'תעודה', 'מסמך', 'מסמכי', 'טופס', 'קובץ', 'פרטי', 'צילום', 'העתק'].map(skeleton));
+
+// The request names a different paper than the title: a word of the title is followed, in the
+// request, by a word the title does not have, while in the title another word follows it
+// ("אישור ניהול חשבון" asked, title "…אישור ניהול ספרים"). Oran, 7.12.2026.
+function namesAnotherPaper(message, titleWords) {
+  const inTitle = new Set(titleWords);
+  for (const part of String(message || '').split(/[.,;:!?\n()"]+/)) {
+    const mw = words(part).map(w => {
+      const k = skeleton(w);
+      if (inTitle.has(k)) return k;
+      const k1 = (w.length > 3 && /^[והבלמשכ]/.test(w)) || (w.length === 3 && w[0] === 'ה') ? skeleton(w.slice(1)) : null;
+      return k1 && inTitle.has(k1) ? k1 : k;
+    });
+    for (let i = 0; i + 1 < mw.length; i++) {
+      const at = titleWords.indexOf(mw[i]);
+      if (at < 0 || inTitle.has(mw[i + 1])) continue;
+      if (at + 1 < titleWords.length) return true; // the title goes on with something else
+    }
+  }
+  return false;
 }
 
 // items: [{ tag: '[[media:3]]', title: 'רשיון עסק' }, …] → the tags to attach (at most 2)
@@ -30,9 +54,12 @@ function requestedAttachments(message, items) {
   for (const it of items) {
     const tw = [...new Set(words(it.title).map(skeleton).filter(Boolean))];
     if (!tw.length) continue;
-    const hit = tw.filter(w => keys.has(w)).length;
-    // every word of a one- or two-word title, or at least two words of a longer one
-    if (hit >= Math.min(tw.length, 2)) scored.push({ tag: it.tag, score: hit / tw.length + hit });
+    const hits = tw.filter(w => keys.has(w));
+    // every word of a one- or two-word title, or at least two words of a longer one — and at
+    // least one of them must say WHICH paper it is
+    if (hits.length < Math.min(tw.length, 2) || !hits.some(w => !GENERIC.has(w))) continue;
+    if (namesAnotherPaper(message, tw)) continue;
+    scored.push({ tag: it.tag, score: hits.length / tw.length + hits.length });
   }
   if (!scored.length) return [];
   const best = Math.max(...scored.map(s => s.score));

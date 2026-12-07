@@ -6,6 +6,10 @@ updated: 2026-12-07
 
 # Now
 
+## 2026-12-07 — Phase 222 (1.89.3): assistant hands over only the document asked for, not a look-alike
+
+- Open: Oran to check whether a bank-account confirmation exists in the knowledge base as its own item.
+
 ## 2026-12-07 — Phase 221 (1.89.2): assistant hands over business documents from the knowledge base (prompt + server safety net)
 
 - Open: Oran to retry "תשלח לי את הרשיון עסק".
