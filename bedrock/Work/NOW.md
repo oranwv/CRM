@@ -6,6 +6,8 @@ updated: 2026-12-07
 
 # Now
 
+## 2026-12-08 — Phase 228 (1.92.1): manager notes window is back on the production screen (between the brief and the files); it had stayed only under פרטים ופעילות since Phase 154
+
 ## 2026-12-07 — Phase 227 (1.92.0): event guest check-in by NFC — public /checkin (name + phone), matched to the day's RSVP guest lists, per-day arrivals card in אישורי הגעה
 
 - Open: Oran to write `https://www.proevent.co.il/checkin` on a sticker and try on a real phone (unverified); QR for the check-in sign if he wants it.

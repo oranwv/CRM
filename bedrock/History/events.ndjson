@@ -230,3 +230,4 @@
 {"ts": "2026-12-07T17:10:03Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.91.0 (Phase 225): contract wizard: continue from last contract in preview (button on the first screen, only when a contract exists)"}
 {"ts": "2026-12-07T17:16:13Z", "type": "fix", "tool": "cowork", "slug": "CRM", "summary": "1.91.1 (Phase 226): informative AI assistant errors (aiError util), express.json limit 5mb"}
 {"ts": "2026-12-07T18:36:26Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.92.0 (Phase 227): event guest check-in by NFC: public /checkin page, rsvp_checkins, per-day arrivals card in RSVPs"}
+{"ts": "2026-12-07T22:05:32Z", "type": "fix", "tool": "cowork", "slug": "CRM", "summary": "1.92.1 (Phase 228): manager notes rendered on the production screen (managerNotesSlot)"}

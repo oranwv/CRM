@@ -3214,6 +3214,16 @@ Oran: "אני רוצה לעשות פיצ'ר לאישורי הגעה שהמשתמ
 - Known limits: with two events on the same day and no guest lists, check-ins are filed under the date
   only; anyone holding the link can register (same as a paper list at the door).
 
+### Phase 228 — Manager notes shown on the production screen again ✅ Built 2026-12-08 (1.92.1)
+Oran (8.12): "בהפקה נעלם המודול של הערות מנהל או שאני לא יודע איפה הוא נמצא". Nothing was deleted: since
+the production screen became the card's first tab in הפקה (Phase 154), `ManagerNotes` stayed only under the
+"פרטים ופעילות" tab, so it was no longer seen where events are produced.
+- `ProductionScreen.jsx` got a `managerNotesSlot`, rendered between "בריף אירוע" and "קבצים"; `LeadCard.jsx`
+  passes `<ManagerNotes leadId />` there. The window under "פרטים ופעילות" stays as it was. Same rules as
+  before: phones only, PIN / 8-hour code.
+- Guide updated. Checked (3 Playwright checks, phone size, stubbed data): the card opens on the production
+  screen and "הערות מנהל" is on it. Not checked: production.
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"

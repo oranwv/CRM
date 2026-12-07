@@ -718,6 +718,7 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
             filesSlot={<FilesSection leadId={leadId} files={files} onChanged={load} isAdmin={currentUser.role === 'admin'} />}
             checklistSlot={<ProductionChecklist leadId={leadId} />}
             meetingsSlot={<MeetingsBlock lead={lead} kind="production" onLeadChanged={load} />}
+            managerNotesSlot={<ManagerNotes leadId={leadId} />}
             onOpenBrief={() => setShowBrief(true)}
             onFilesChanged={load}
             onOpenCard={tab => setActiveTab(tab)} />
