@@ -3186,6 +3186,34 @@ when the request arrived (not confirmed — production logs are not visible from
   was probably not the cause here.)
 - Checked: the seven error kinds map to the right sentence; client builds. Not checked: production.
 
+### Phase 227 — Event guest check-in by NFC ✅ Built 2026-12-07 (1.92.0)
+Oran: "אני רוצה לעשות פיצ'ר לאישורי הגעה שהמשתמשים סורקים את ה-NFC ואז זה לוקח למסך שאומר להכניס שם מלא
+ומספר טלפון. אם יש רשימת מוזמנים שהועלתה לאירוע אז זה בודק בה, ואם אין הוא פשוט כותב את האדם ומכניס
+לסיכום של התאריך הזה באישורי הגעה את רשימת האנשים עם הטלפונים שלהם. ושזה ייקח אותם למסך יפה בסטייל
+של הנוכחות." He saw screenshots of the guest screen and of the summary and approved ("תדחוף").
+- One link for every sticker: `https://www.proevent.co.il/checkin` — a PUBLIC page (`CheckinPage.jsx`), dark
+  brand look of the clock screen (Phase 168). Full name + phone → "הגעתי" → a confirmation screen.
+- `server/routes/checkin.js`; table `rsvp_checkins` (event_day, name, phone, campaign_id, guest_id,
+  list_existed; UNIQUE(event_day, phone)); `rsvp_guests.arrived_at`.
+- Event day = today's date in Israel minus 6 hours (arrivals until 06:00 belong to the evening before).
+  The campaigns whose `event_date` is that day are "tonight's event":
+  - the phone is on one of their guest lists → `arrived_at` set on the guest, check-in linked → "מצאנו אתכם ברשימת המוזמנים";
+  - lists exist but the phone is not on them → recorded anyway, the guest is told to see the staff;
+  - no list that day → recorded.
+  A second tap by the same phone on the same day adds nothing. The greeting uses the name the guest
+  typed, never a name taken from the list (so a phone number cannot be used to look names up).
+- Public endpoints: `GET /api/checkin/info` (the event's name, only when exactly one campaign is dated
+  today), `POST /api/checkin`. Limit 400 posts per IP per 15 minutes (a whole event shares the venue Wi-Fi).
+- Staff (login required): `GET /api/checkin/days`, `GET /api/checkin/day/:day`. In אישורי הגעה a new card
+  "צ'ק-אין בכניסה" (`CheckinSummary.jsx`): the sticker link with a copy button, one row per event day,
+  a day opens the people with phones, arrival time, "ברשימה / לא ברשימה" and a CSV download. In a
+  campaign, a guest who checked in shows "הגיע/ה <time>".
+- Checked: the server against a scratch database (no list / on list in both phone formats / not on list /
+  repeat / bad input / staff lists refuse without login) and headless phone-size screenshots of the
+  flows. NOT checked: a real phone with a real sticker, production.
+- Known limits: with two events on the same day and no guest lists, check-ins are filed under the date
+  only; anyone holding the link can register (same as a paper list at the door).
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"

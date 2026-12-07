@@ -80,3 +80,6 @@ stable key across channels.
 
 ## 2026-12-06 — The assistant explains the system only from the user guide
 - Oran: the assistant must be able to explain how to do / where to see anything in the system, and must not make things up when it does not know. Source of truth = `server/guide/user-guide.md` (not the PRD). Every change to a screen or a feature updates its topic there in the same commit; a gap in the guide means the assistant answers "אני לא יודע".
+
+## 2026-12-07 — Event guest check-in is filed by event day, one link for all stickers
+- `/checkin` is public; a guest is filed under today's date in Israel minus 6 hours and matched by phone to the RSVP campaigns dated that day. Not on the list → still recorded. The confirmation never shows a name taken from the list.

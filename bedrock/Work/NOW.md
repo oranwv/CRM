@@ -6,6 +6,10 @@ updated: 2026-12-07
 
 # Now
 
+## 2026-12-07 — Phase 227 (1.92.0): event guest check-in by NFC — public /checkin (name + phone), matched to the day's RSVP guest lists, per-day arrivals card in אישורי הגעה
+
+- Open: Oran to write `https://www.proevent.co.il/checkin` on a sticker and try on a real phone (unverified); QR for the check-in sign if he wants it.
+
 ## 2026-12-07 — Phase 226 (1.91.1): assistant error messages now name the cause (aiError); JSON body limit 5 MB. Likely cause of Oran's failure: request during the 1.91.0 deploy restart
 
 ## 2026-12-07 — Phase 225 (1.91.0): contract wizard — button "המשך מחוזה אחרון בתצוגה מקדימה" opens the lead's last saved contract on the preview step
