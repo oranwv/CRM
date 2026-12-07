@@ -3117,6 +3117,23 @@ Oran (screenshot): asked "תשלח לי אישור ניהול חשבון" and go
   in the screenshot — if it reads "…ואישור ניהול חשבון", the item itself holds one image under a
   two-document title and has to be split in the knowledge base.
 
+### Phase 223 — Incoming WhatsApp files that were stored as a bare name are fetched again ✅ Built 2026-12-07 (1.89.4)
+Oran (screenshot of a lead's activity): an incoming WhatsApp message shows "📎 הערות להסכם.docx" as plain
+text — "נשלחים קבצים מהוואצ אפ ואין לי אפשרות להוריד אותם". Cause: when the file could not be fetched at
+the moment the message arrived (Green API had no download URL yet after 3 quick tries, or the download /
+storage upload failed), `saveInboundMedia` stored only the file's name and never tried again.
+- `server/services/waInboundMedia.js`: `fetchAndStore` asks Green `downloadFile` for the message again,
+  saves the file on the lead (`files`) and rewrites the message body to the usual `[[FILE:id|name]]`
+  marker, which the timeline and the WhatsApp screens already show with open / download / send. If the
+  storage refuses the content type the bytes are stored as `application/octet-stream`.
+- `retryLater` — called from both inbound paths (`routes/whatsapp.js` webhook, `whatsappPoller.js`) when the
+  first fetch fails: 20 s, 2 min, 10 min. `sweep` — 2 min after boot and every hour: inbound messages of
+  the last 14 days that are still a bare "📎 name".
+- Checked (7 cases, Green / storage / DB stubbed): fixed message, right chat + message id, docx type,
+  octet-stream fallback, a file Green no longer has is left alone, no double fetch.
+- Not checked: real Green API — how long it keeps an incoming file is unknown from here, so old messages
+  may stay without a file; why the first fetch of this docx failed is also unknown.
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"

@@ -1222,6 +1222,10 @@ setInterval(() => require('./services/recordingRetention').runRecordingRetention
 // Meeting recordings (Phase 160): a recording whose recorder disappeared is summarised from what
 // arrived; the audio follows the same retention rule as call recordings
 setInterval(() => require('./services/meetingRecordings').sweep(), 5 * 60 * 1000);
+// Phase 223: incoming WhatsApp files that could not be fetched when they arrived — try again
+// two minutes after boot and then every hour (last 14 days).
+setTimeout(() => require('./services/waInboundMedia').sweep().catch(() => {}), 2 * 60 * 1000);
+setInterval(() => require('./services/waInboundMedia').sweep().catch(() => {}), 60 * 60 * 1000);
 setTimeout(() => require('./services/meetingRecordings').runRetention(), 12 * 60 * 1000);
 setInterval(() => require('./services/meetingRecordings').runRetention(), 24 * 60 * 60 * 1000);
 
