@@ -961,7 +961,7 @@ export default function AIChat() {
   }
 
   // Guard: don't render on public pages or when logged out
-  const isPublic   = ['/login', '/postpone', '/task-action', '/sign'].some(p => location.pathname.startsWith(p));
+  const isPublic   = ['/login', '/postpone', '/task-action', '/sign', '/checkin'].some(p => location.pathname.startsWith(p));
   const isLoggedIn = !!localStorage.getItem('crm_token');
   if (isPublic || !isLoggedIn) return null;
 

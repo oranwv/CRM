@@ -20,6 +20,7 @@ import PostponePage    from './pages/PostponePage';
 import TaskActionPage  from './pages/TaskActionPage';
 import AdminPage       from './pages/AdminPage';
 import SignaturePage   from './pages/SignaturePage';
+import CheckinPage     from './pages/CheckinPage';
 import InvoiceDetailsPage from './pages/InvoiceDetailsPage';
 import SuppliersPage  from './pages/SuppliersPage';
 import RSVPsPage        from './pages/RSVPs/RSVPsPage';
@@ -66,7 +67,7 @@ function GlobalHeader() {
   const navigate           = useNavigate();
   const { mode, setMode }  = useAppMode();
   const location           = useLocation();
-  const isPublic           = ['/login','/postpone','/task-action','/sign'].some(p => location.pathname.startsWith(p));
+  const isPublic           = ['/login','/postpone','/task-action','/sign','/checkin'].some(p => location.pathname.startsWith(p));
   const user               = JSON.parse(localStorage.getItem('crm_user') || '{}');
   const userRoles          = user.roles?.length ? user.roles : [user.role];
   const isAdmin            = userRoles.includes('admin');
@@ -690,7 +691,7 @@ function AppRoutes() {
   // nothing else; and the NFC page (/clock) is shown bare for everyone, without header / call bar / AI.
   const location = useLocation();
   if (isClockOnlyUser()) return <ClockOnlyRoutes />;
-  const bare = location.pathname.startsWith('/clock') || location.pathname === '/nfc' || location.pathname.startsWith('/i/'); // /i/ = the customer's invoice-details form
+  const bare = location.pathname.startsWith('/clock') || location.pathname === '/nfc' || location.pathname.startsWith('/i/') || location.pathname.startsWith('/checkin'); // /i/ = the customer's invoice-details form, /checkin = event guests
 
   return (
     <>
@@ -980,6 +981,7 @@ function AppRoutes() {
         <Route path="/postpone/:taskId"    element={<PostponePage />} />
         <Route path="/task-action/:taskId" element={<TaskActionPage />} />
         <Route path="/sign/:token"         element={<SignaturePage />} />
+        <Route path="/checkin"             element={<CheckinPage />} />
         <Route path="/i/:token"            element={<InvoiceDetailsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../api';
+import CheckinSummary from './CheckinSummary';
 
 const STATE_LABEL = {
   draft:  'טיוטה',
@@ -189,6 +190,9 @@ export default function RSVPsPage() {
           ))}
         </div>
       </div>
+
+      {/* Phase 227: guests who checked in at the door by NFC, per event day */}
+      <CheckinSummary />
 
       {/* Campaign list */}
       <div className="px-4 py-4 space-y-3">

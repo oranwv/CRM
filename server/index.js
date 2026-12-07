@@ -1267,6 +1267,10 @@ app.use('/api', (req, res, next) => { res.setHeader('Cache-Control', 'no-store')
 app.use('/api/auth',      authRoutes);
 app.use('/api/whatsapp',  whatsappRoutes);
 app.use('/api/rsvp',      rsvpRoutes);  // webhook endpoints inside are public; auth applied per-route
+// Phase 227: event guest check-in by NFC — POST / and GET /info are PUBLIC, the staff lists need a login
+const checkinRoutes = require('./routes/checkin');
+migrate(checkinRoutes.SCHEMA_SQL).catch(err => console.error('[Checkin] migration error:', err.message));
+app.use('/api/checkin',   checkinRoutes);
 app.use('/api/tasks',     require('./routes/tasks'));       // global task list (auth per-route)
 app.use('/api/tasks',     require('./routes/taskPostpone')); // public postpone links (WhatsApp)
 app.use('/api/my-tasks',  requireAuth, require('./routes/myTasks')); // Phase 55: my tasks + overdue gate
