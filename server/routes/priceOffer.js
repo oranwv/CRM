@@ -213,7 +213,8 @@ router.post('/build', async (req, res) => {
     res.json(await runOfferBuilder({ leadId: req.params.id, messages, prevSpec: spec || null, template, language, fromCard: fromCard === true, finalize: finalize === true, fromImport: fromImport === true, importLabel, base }));
   } catch (err) {
     console.error('[PriceOffer] build error:', err.response?.data || err.message);
-    res.status(500).json({ error: 'העוזר לא זמין כרגע, נסה שוב' });
+    const e = require('../utils/aiError').aiError(err); // Phase 226: say why
+    res.status(e.status).json({ error: e.error });
   }
 });
 
@@ -227,7 +228,8 @@ router.post('/assistant', async (req, res) => {
     res.json(await runContractAssistant({ contract: { ...contract, kind: 'offer' }, messages, pending: Array.isArray(pending) ? pending : null, recentTexts }));
   } catch (err) {
     console.error('[PriceOffer] assistant error:', err.response?.data || err.message);
-    res.status(500).json({ error: 'העוזר לא זמין כרגע, נסה שוב' });
+    const e = require('../utils/aiError').aiError(err); // Phase 226: say why
+    res.status(e.status).json({ error: e.error });
   }
 });
 

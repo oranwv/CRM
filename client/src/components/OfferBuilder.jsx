@@ -70,7 +70,7 @@ export default function OfferBuilder({ lead, template, language = 'he', onDone, 
       setMessages(m => [...m, { role: 'assistant', content: data.reply }]);
       if (data.ready) setTimeout(() => onDone(data.spec), 900);
     } catch (e) {
-      setMessages(m => [...m, { role: 'system', content: e.response?.data?.error || 'העוזר לא זמין כרגע, נסה שוב' }]);
+      setMessages(m => [...m, { role: 'system', content: e.response?.data?.error || (e.response ? `העוזר לא זמין כרגע (שגיאה ${e.response.status}), נסה שוב` : 'אין תשובה מהשרת. בדוק את החיבור לאינטרנט ונסה שוב') }]);
     }
     setBusy(false);
   }

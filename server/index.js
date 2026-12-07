@@ -1243,7 +1243,14 @@ setInterval(() => require('./services/meetingRecordings').runRetention(), 24 * 6
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+// Phase 226: the default 100 KB cut off long documents sent to the assistants (a contract with all
+// its texts plus the conversation) — the request was refused before it reached the route.
+app.use(express.json({ limit: '5mb' }));
+app.use((err, req, res, next) => {
+  if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'הבקשה גדולה מדי לשרת. נסה שוב עם פחות טקסט.' });
+  if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'בקשה לא תקינה' });
+  next(err);
+});
 
 // PHASE108-START
 // API responses must never be kept by the browser. Express adds an ETag to every res.json(), and

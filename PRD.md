@@ -3171,6 +3171,21 @@ Oran (7.12): "כשאני לוחץ על חוזה אני רוצה גם את האפ
 - Checked (7 Playwright checks, phone size, stubbed data): button shown with a previous contract and
   hidden without one; click lands on the preview with that contract's details; no questions on the way.
 
+### Phase 226 — Assistant errors say why they failed ✅ Built 2026-12-07 (1.91.1)
+Oran (screenshot, 19:14): the contract assistant answered a request with "העוזר לא זמין כרגע, נסה שוב" —
+"מה זה?". That sentence was the answer to every failure, so the cause could not be told. The most likely
+cause here: version 1.91.0 was pushed a few minutes earlier and the server was restarting for the deploy
+when the request arrived (not confirmed — production logs are not visible from here).
+- `server/utils/aiError.js` `aiError(err)` → a message that names the cause: OpenAI quota used up, rate
+  limit, no answer in time, bad key, OpenAI down, document + conversation too long, or "error (status)".
+  Used by the contract and price-offer assistants and builders (`routes/contracts.js`, `routes/priceOffer.js`).
+- Client (`ContractAssistant.jsx`, `OfferBuilder.jsx`): no response from the server at all → "אין תשובה
+  מהשרת. בדוק את החיבור לאינטרנט ונסה שוב"; a response without a message → the status code is shown.
+- `express.json` limit raised from the default 100 KB to 5 MB, with a JSON 413 answer — a long document
+  with its conversation could be refused before reaching the route. (A default contract is ~10 KB, so this
+  was probably not the cause here.)
+- Checked: the seven error kinds map to the right sentence; client builds. Not checked: production.
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"

@@ -6,6 +6,8 @@ updated: 2026-12-07
 
 # Now
 
+## 2026-12-07 — Phase 226 (1.91.1): assistant error messages now name the cause (aiError); JSON body limit 5 MB. Likely cause of Oran's failure: request during the 1.91.0 deploy restart
+
 ## 2026-12-07 — Phase 225 (1.91.0): contract wizard — button "המשך מחוזה אחרון בתצוגה מקדימה" opens the lead's last saved contract on the preview step
 
 ## 2026-12-07 — Phase 224 (1.90.0): assistant lessons — managers teach the assistant rules via a confirmation card; list in settings. Real model's behaviour on corrections unverified
