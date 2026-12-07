@@ -3134,6 +3134,27 @@ storage upload failed), `saveInboundMedia` stored only the file's name and never
 - Not checked: real Green API — how long it keeps an incoming file is unknown from here, so old messages
   may stay without a file; why the first fetch of this docx failed is also unknown.
 
+### Phase 224 — The assistant learns from a manager's corrections ✅ Built 2026-12-07 (1.90.0)
+Oran (7.12): "הוא יכול ללמוד גם מדברים? כלומר אם אני אומר לא זה לא אישור ניהול חשבון אפשר שהוא ילמד
+מדברים כאלה?" — until now the assistant kept nothing between conversations. He accepted both proposals:
+only managers teach it, and nothing is saved without a confirmation card.
+- Table `assistant_lessons` (text, created_by, created_at). Up to 80 rules, 400 characters each; the newest
+  80 go into the assistant's prompt for every user as "דברים שלמדת מהמנהלים (כללים מחייבים)".
+- Tool `propose_lesson` — offered only to admin / manager. The prompt tells the assistant: when the user
+  corrects it or says "תזכור ש…", answer correctly first, then propose a short general rule. The tool
+  returns a card "📌 לזכור מעכשיו?" with the rule; "אשר" runs `POST /api/chat/lessons` (added to the
+  assistant's allow-list). Nothing is stored before that. Other users have no tool and are told that only
+  a manager can teach permanent rules.
+- Routes (managers only): `GET / POST /api/chat/lessons`, `PUT / DELETE /api/chat/lessons/:id`. The same
+  rule twice is stored once.
+- Settings → new block "📌 דברים שהעוזר למד" (`AssistantLessons` in `AdminPage.jsx`), under the knowledge
+  base: list with who taught it and when, add by hand, edit, delete.
+- Not built: an "edit" button on the card itself — a rule is edited in settings, or the card is cancelled
+  and the rule rephrased.
+- Checked: 11 server cases with a stubbed model (card shown and nothing saved; confirm saves; duplicate;
+  employee gets 403; rule reaches another user's prompt; edit; delete) and 4 browser checks of the settings
+  block. Not checked: whether the real model proposes a rule on a correction, production.
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"

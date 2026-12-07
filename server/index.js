@@ -380,6 +380,18 @@ migrate(`
   CREATE INDEX IF NOT EXISTS hub_tasks_candidate_idx ON hub_tasks (candidate_id) WHERE candidate_id IS NOT NULL;
 `).catch(err => console.error('[DB] hub_tasks.candidate_id migration error:', err.message));
 
+// Phase 224 — things the general assistant was taught by a manager ("לא, זה לא אישור ניהול חשבון").
+// Each row is one short rule that goes into the assistant's prompt for every user.
+migrate(`
+  CREATE TABLE IF NOT EXISTS assistant_lessons (
+    id          SERIAL PRIMARY KEY,
+    text        TEXT NOT NULL,
+    created_by  INT REFERENCES users(id) ON DELETE SET NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+`).catch(err => console.error('[DB] assistant_lessons migration error:', err.message));
+
 // Allow the 'cold' priority (snowflake) alongside hot/urgent.
 migrate(`
   ALTER TABLE leads DROP CONSTRAINT IF EXISTS leads_priority_check;

@@ -318,6 +318,81 @@ const DEFAULT_CHATBOT_GREETING = `היי תודה שפנית לשרביה
 const DEFAULT_CHATBOT_FOLLOWUP = `תודה רבה! ניצור אתכם קשר בהקדם`;
 const emptyUser = { username: '', display_name: '', email: '', phone: '', roles: ['sales'], blocked: false, shabbat_mode: false, password: '' };
 
+// Phase 224 — "דברים שהעוזר למד": the rules managers taught the assistant (from a correction in the
+// chat, or typed here). Every rule is part of the assistant's instructions for all users.
+function AssistantLessons() {
+  const [items, setItems]   = useState(null);
+  const [draft, setDraft]   = useState('');
+  const [editId, setEditId] = useState(null);
+  const [editText, setEditText] = useState('');
+  const [error, setError]   = useState('');
+  const load = () => api.get('/chat/lessons').then(r => setItems(r.data)).catch(() => setItems([]));
+  useEffect(() => { load(); }, []);
+  const fail = (e) => setError(e.response?.data?.error || 'שגיאה');
+  async function add() {
+    if (draft.trim().length < 8) return setError('הכלל קצר מדי');
+    setError('');
+    try { await api.post('/chat/lessons', { text: draft }); setDraft(''); load(); } catch (e) { fail(e); }
+  }
+  async function save(id) {
+    setError('');
+    try { await api.put(`/chat/lessons/${id}`, { text: editText }); setEditId(null); load(); } catch (e) { fail(e); }
+  }
+  async function remove(id) {
+    if (!window.confirm('למחוק את הכלל? העוזר יפסיק לפעול לפיו.')) return;
+    try { await api.delete(`/chat/lessons/${id}`); load(); } catch (e) { fail(e); }
+  }
+  return (
+    <div className="rounded-2xl p-4 bg-white border border-violet-100 shadow-sm" dir="rtl">
+      <div className="flex items-center gap-2 mb-1">
+        <span className="text-lg">📌</span>
+        <h2 className="font-black text-base text-slate-800">דברים שהעוזר למד</h2>
+      </div>
+      <p className="text-xs mb-3 text-slate-400">
+        כללים שהעוזר (כפתור AI) פועל לפיהם אצל כל המשתמשים. כלל נוסף כשמנהל מתקן את העוזר בצ'אט ומאשר את הכרטיס "לזכור מעכשיו?", או כאן ידנית.
+      </p>
+      <div className="flex gap-2 mb-3">
+        <input value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()}
+          placeholder='למשל: "אישור ניהול חשבון" הוא מסמך מהבנק, לא אישור ניכוי מס'
+          className="flex-1 min-w-0 border-2 border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-violet-400" />
+        <button onClick={add} className="shrink-0 px-3 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold">+ הוסף</button>
+      </div>
+      {error && <div className="text-sm font-bold text-red-600 mb-2">{error}</div>}
+      {items === null ? <div className="text-sm text-slate-400">טוען…</div>
+        : !items.length ? <div className="text-sm text-slate-400">עדיין אין כללים.</div>
+        : (
+          <div className="space-y-2">
+            {items.map(l => (
+              <div key={l.id} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                {editId === l.id ? (
+                  <div>
+                    <textarea value={editText} onChange={e => setEditText(e.target.value)} rows={3}
+                      className="w-full border-2 border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:border-violet-400" />
+                    <div className="flex gap-2 mt-1">
+                      <button onClick={() => save(l.id)} className="px-3 py-1 rounded-lg bg-violet-600 text-white text-xs font-bold">שמור</button>
+                      <button onClick={() => setEditId(null)} className="px-3 py-1 rounded-lg border border-slate-300 text-xs font-bold text-slate-600">ביטול</button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-start gap-2">
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm text-slate-800 whitespace-pre-wrap wrap-anywhere">{l.text}</div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        {l.created_by_name || '—'} · {new Date(l.created_at).toLocaleDateString('he-IL')}
+                      </div>
+                    </div>
+                    <button onClick={() => { setEditId(l.id); setEditText(l.text); setError(''); }} title="ערוך" className="shrink-0 text-base">✏️</button>
+                    <button onClick={() => remove(l.id)} title="מחק" className="shrink-0 text-red-400 hover:text-red-600 font-bold">✕</button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+    </div>
+  );
+}
+
 export default function AdminPage() {
   const [aiInstructions, setAiInstructions] = useState('');
   const [saved,   setSaved]   = useState(false);
@@ -925,6 +1000,8 @@ export default function AdminPage() {
             )}
           </div>
         </div>
+
+        <AssistantLessons />
 
         {/* ── Finance: invoices Drive folder ── */}
         <div className="rounded-2xl p-4 bg-white border border-violet-100 shadow-sm">

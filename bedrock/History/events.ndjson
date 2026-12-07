@@ -226,3 +226,4 @@
 {"ts": "2026-12-07T12:35:00Z", "type": "fix", "tool": "cowork", "slug": "CRM", "summary": "1.89.2 (Phase 221): assistant sends knowledge-base documents (media) on request; server appends the item when the model answers without it"}
 {"ts": "2026-12-07T16:55:00Z", "type": "fix", "tool": "cowork", "slug": "CRM", "summary": "1.89.3 (Phase 222): assistant no longer hands over a similarly named document; says when the requested one is not in the knowledge base"}
 {"ts": "2026-12-07T16:42:59Z", "type": "fix", "tool": "cowork", "slug": "CRM", "summary": "1.89.4 (Phase 223): re-fetch incoming WhatsApp files that failed on arrival (retries + hourly sweep), message becomes a file marker"}
+{"ts": "2026-12-07T16:45:56Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.90.0 (Phase 224): assistant learns rules from managers' corrections (propose_lesson card, assistant_lessons table, settings block)"}

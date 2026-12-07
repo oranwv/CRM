@@ -6,6 +6,8 @@ updated: 2026-12-07
 
 # Now
 
+## 2026-12-07 — Phase 224 (1.90.0): assistant lessons — managers teach the assistant rules via a confirmation card; list in settings. Real model's behaviour on corrections unverified
+
 ## 2026-12-07 — Phase 223 (1.89.4): incoming WhatsApp files stored as a bare "📎 name" are re-fetched (retries + hourly 14-day sweep). Real Green behaviour unverified
 
 ## 2026-12-07 — Phase 222 (1.89.3): assistant hands over only the document asked for, not a look-alike

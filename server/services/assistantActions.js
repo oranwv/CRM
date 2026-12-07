@@ -339,6 +339,7 @@ const ALLOWED = [
   ['POST',  /^\/api\/leads\/\d+\/suppliers$/],
   ['PUT',   /^\/api\/leads\/\d+\/suppliers\/\d+\/deal$/],
   ['POST',  /^\/api\/leads\/\d+\/production-checklist\/[a-z_]+$/],
+  ['POST',  /^\/api\/chat\/lessons$/], // Phase 224: a rule a manager taught the assistant (the route itself is managers-only)
 ];
 // Fields a lead PATCH coming from the assistant may carry (no production manager, no free keys)
 const LEAD_FIELDS = new Set(['name', 'phone', 'email', 'event_name', 'event_date', 'event_date_text', 'event_time', 'event_end_time', 'event_type', 'guest_count', 'budget',
