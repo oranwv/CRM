@@ -3088,6 +3088,21 @@ button in the header corner. It does what "אחר כך" does — hides the windo
 (a window opened by hand simply closes); nothing is marked as sent or received. Guide updated.
 Checked (6 Playwright checks): shown, tappable, closes, stays closed after a reload the same day.
 
+### Phase 221 — The assistant hands over the business's documents from the knowledge base ✅ Built 2026-12-07 (1.89.2) — run with a stubbed model only
+Oran (two screenshots): asked the assistant "תשלח לי את הרשיון עסק שלנו" → "לא יכול לשלוח את הרשיון העסק",
+although "רשיון עסק" (with "כשמבקשים רשיון עסק") is an image in בסיס ידע לעוזר AI. Cause: the prompt
+introduced the media list as illustrations to show "when it helps the answer (how to operate…)"; the
+"send me a document" instruction existed only for uploaded files.
+- `routes/chat.js`: the media section now says the list also holds photographed business documents, that the
+  text after the colon says when to hand each over, and that a matching item must not be refused.
+- Safety net — `server/services/assistantAttachments.js` `requestedAttachments(message, items)`: when the
+  message asks to get / see / send something and names a knowledge item (all words of a 1–2 word title, or
+  two words of a longer one; spelling folded: no י / ו, leading ה / ב / ל…), and the final answer carries
+  no `[[media:]]` / `[[file:]]` tag, the server appends the tag itself.
+- Checked: 10 phrasing cases of the matcher (licence in both spellings, insurance, kashrut, bank details,
+  tax approval; four that must not match) and 4 route cases with a model that refuses. Not checked: the
+  real model, production.
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"

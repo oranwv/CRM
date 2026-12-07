@@ -6,6 +6,10 @@ updated: 2026-12-07
 
 # Now
 
+## 2026-12-07 — Phase 221 (1.89.2): assistant hands over business documents from the knowledge base (prompt + server safety net)
+
+- Open: Oran to retry "תשלח לי את הרשיון עסק".
+
 ## 2026-12-07 — Phase 220 (1.89.1): ✕ button on the security-cheque popup (same as "אחר כך": hidden until tomorrow)
 
 ## 2026-12-07 — Phase 219 (1.89.0): security cheque reminder; 1.88.1 fix for booking with two recipients

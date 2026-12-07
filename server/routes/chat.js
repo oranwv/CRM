@@ -9,6 +9,7 @@ const { getSignedUrl } = require('../services/storageService');
 const { openai: meteredOpenAI } = require('../services/openaiClient');
 const getClient = () => meteredOpenAI('assistant-chat');
 const assistantActions = require('../services/assistantActions'); // Phase 168: actions on leads and cards
+const { requestedAttachments } = require('../services/assistantAttachments'); // Phase 221
 const systemGuide = require('../services/systemGuide'); // Phase 218: the user guide the assistant explains the system from
 
 const ADMIN_SET   = new Set(['admin', 'manager']);
@@ -1268,7 +1269,7 @@ router.post('/', requireAuth, async (req, res) => {
       pool.query("SELECT id, title, description, media_type FROM ai_knowledge_media ORDER BY created_at DESC"),
     ]);
     const mediaSection = kbMedia.length
-      ? `\n\n## מדיה זמינה להצגה למשתמש:\nכשזה עוזר לתשובה (למשל שאלה "איך מפעילים..."), הצג את המדיה על ידי כתיבת התגית בשורה נפרדת בדיוק בפורמט [[media:ID]] — בנוסף להסבר טקסטואלי. הצג רק מדיה רלוונטית, ואל תמציא מזהים.\n`
+      ? `\n\n## תמונות וסרטונים של העסק שאפשר למסור למשתמש (להצגה, להורדה או לשליחה בוואטסאפ):\nברשימה יש גם מסמכים של העסק שצולמו (למשל רישיון עסק, ביטוח, תעודת כשרות, אישורי מס) וגם סרטוני הדרכה. אחרי הנקודתיים כתוב מתי למסור כל פריט. כשהמשתמש מבקש לקבל / לראות / לשלוח אחד מהם ("תשלח לי את...", "הלקוח מבקש..."), או כשהפריט עוזר לתשובה (למשל "איך מפעילים...") — כתוב את התגית בשורה נפרדת בדיוק בפורמט [[media:ID]], עם משפט קצר. הצ'אט מציג את הפריט עם כפתורי הורדה ושליחה. אם יש ברשימה פריט שמתאים לבקשה — אל תכתוב שאינך יכול לשלוח אותו. הצג רק פריט רלוונטי, ואל תמציא מזהים.\n`
         + kbMedia.map(m => `- [[media:${m.id}]] — ${m.title}${m.description ? `: ${m.description}` : ''} (${m.media_type === 'image' ? 'תמונה' : 'סרטון'})`).join('\n')
       : '';
     const sendableFiles = kbFiles.filter(f => f.stored_name);
@@ -1395,6 +1396,15 @@ ${systemGuide.indexText(userRoles)}${knowledgeSection}${versionSection}`;
       }
 
       // finish_reason === 'stop'
+      // Phase 221: the user asked for one of the business's documents by name and the answer came
+      // without it → attach the knowledge-base item itself.
+      if (!/\[\[(media|file):\d+\]\]/.test(content)) {
+        const tags = requestedAttachments(message, [
+          ...kbMedia.map(m => ({ tag: `[[media:${m.id}]]`, title: m.title })),
+          ...sendableFiles.map(f => ({ tag: `[[file:${f.id}]]`, title: f.filename })),
+        ]);
+        if (tags.length) sse('text', { chunk: `\n\n${tags.join('\n')}` });
+      }
       sse('done', {});
       res.end();
       return;
