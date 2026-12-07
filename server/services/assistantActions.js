@@ -21,7 +21,7 @@ const STAGES = {
 };
 const PRIORITY = { normal: 'רגיל', hot: 'חם', urgent: 'דחוף', cold: 'קר' };
 const CHECKLIST_HE = { deposit_received: 'התקבלה מקדמה', production_meeting_set: 'נקבעה פגישת הפקה', production_meeting_done: 'בוצעה פגישת הפקה', waiters_closed: 'מלצרים נסגרו',
-  bartenders_closed: 'ברמנים נסגרו', security_closed: 'אבטחה נסגרה', catering_closed: 'קייטרינג נסגר', full_payment_received: 'התקבל תשלום מלא' };
+  bartenders_closed: 'ברמנים נסגרו', security_closed: 'אבטחה נסגרה', catering_closed: 'קייטרינג נסגר', security_check_received: 'התקבל צ\'ק ביטחון', full_payment_received: 'התקבל תשלום מלא' };
 const CHECKLIST_FALLBACK = Object.keys(CHECKLIST_HE);
 const LOST_REASONS = { price: 'מחיר/תקציב', date: 'תאריך תפוס', competitor: 'בחר מתחרה', ghosted: 'נעלם', plans_changed: 'שינוי תוכניות', guest_inquiry: 'אורח מתקשר לבירור',
   job_seeker: 'מחפש עבודה', supplier: 'ספק', late_callback: 'לא חזרנו בזמן', other: 'אחר' };

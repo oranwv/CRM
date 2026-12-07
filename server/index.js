@@ -1336,6 +1336,9 @@ app.use('/api/manager-notes',      requireAuth, require('./routes/managerNotes')
 migrate(require('./services/shiftService').MIGRATION).catch(err => console.error('[DB] shifts migration error:', err.message));
 app.use('/api/shifts', require('./routes/shifts').pub);   // /api/shifts/o/:token — public worker links
 app.use('/api/shifts', require('./routes/shifts').api);   // everything else — login inside
+// Phase 219: צ'ק ביטחון — reminder to the customer through whoever is responsible for the event
+migrate(require('./services/securityCheckService').MIGRATION).catch(err => console.error('[DB] security check migration error:', err.message));
+app.use('/api/security-check', requireAuth, require('./routes/securityCheck'));
 app.use('/api/calendar', (req, res, next) => {
   // ICS download and lead confirmation are public — no auth required
   if (/^\/meetings\/[^/]+\/(ics|confirm|confirm-date|decline)$/.test(req.path)) return next();
@@ -1518,4 +1521,9 @@ function startCronJobs() {
     setInterval(runMeetingReminderTick, 15 * 60 * 1000);
   }, 2 * 60 * 1000);
   console.log('[Cron] Meeting reminder service started');
+
+  // Security cheque (Phase 219): WhatsApp to the responsible person 7 days before the event, and to
+  // the managers 2 days before when nothing was sent / received. Once per event, 09:00–20:00.
+  const { runSecurityCheckTick } = require('./services/securityCheckService');
+  setTimeout(() => { runSecurityCheckTick(); setInterval(runSecurityCheckTick, 30 * 60 * 1000); }, 3 * 60 * 1000);
 }

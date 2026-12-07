@@ -1,10 +1,17 @@
 ---
 note_type: work-now
 project: CRM
-updated: 2026-12-06
+updated: 2026-12-07
 ---
 
 # Now
+
+## 2026-12-07 — Phase 219 (1.89.0): security cheque reminder; 1.88.1 fix for booking with two recipients
+
+- `securityCheckService` / `SecurityCheckPopup`; checklist item `security_check_received`. Defaults taken where Oran did not answer: 7 days, security cheque only, managers alerted only when nothing was sent.
+- On first deploy every event in the next 7 days triggers the 🧾 WhatsApp to its responsible person, and events ≤ 2 days away the 🚨 to managers.
+- Open questions to Oran: reserve cheque in the message? manager alert when sent but not received?
+- 1.88.1: `sendBookingMessage` takes `phones[]` (two ticked recipients broke 1.88.0). Possible duplicate meetings for the lead "טלי הפרשת חלה" 08/12 15:30 from the failed attempts — Oran told to check.
 
 ## 2026-12-06 — Phase 218 (1.88.0): customer confirms the meeting at booking
 

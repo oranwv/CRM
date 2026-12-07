@@ -9,6 +9,7 @@ const ITEMS = [
   'bartenders_closed',
   'security_closed',
   'catering_closed',
+  'security_check_received', // Phase 219 — also ticked from the security-cheque popup
   'full_payment_received',
 ];
 

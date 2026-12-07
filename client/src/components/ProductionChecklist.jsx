@@ -9,6 +9,7 @@ const ITEMS = [
   { key: 'bartenders_closed',       label: 'נסגרו ברמנים' },
   { key: 'security_closed',         label: 'נסגר מאבטח' },
   { key: 'catering_closed',         label: 'נסגר קייטרינג/שף' },
+  { key: 'security_check_received', label: "התקבל צ'ק ביטחון" },
   { key: 'full_payment_received',   label: 'הועבר סך התשלום לאירוע' },
 ];
 
@@ -31,6 +32,16 @@ export default function ProductionChecklist({ leadId }) {
   }
 
   useEffect(() => { load(); }, [leadId]);
+
+  // Phase 219 — צ'ק ביטחון: was the reminder sent to the customer; reloads after the popup acts
+  const [secCheck, setSecCheck] = useState(null);
+  useEffect(() => {
+    const loadSec = () => api.get(`/security-check/lead/${leadId}`).then(r => setSecCheck(r.data)).catch(() => setSecCheck(null));
+    loadSec();
+    const onChange = (e) => { if (Number(e.detail?.leadId) === Number(leadId)) { loadSec(); load(); } };
+    window.addEventListener('security-check:changed', onChange);
+    return () => window.removeEventListener('security-check:changed', onChange);
+  }, [leadId]);
 
   async function toggle(key) {
     if (toggling) return;
@@ -57,8 +68,8 @@ export default function ProductionChecklist({ leadId }) {
         const checked = !!row?.checked_at;
         const ts = fmtTs(row?.checked_at);
         return (
+          <div key={key}>
           <button
-            key={key}
             onClick={() => toggle(key)}
             disabled={toggling === key}
             className={`w-full flex items-start gap-2.5 px-3 py-2.5 rounded-xl border text-right transition ${
@@ -83,6 +94,20 @@ export default function ProductionChecklist({ leadId }) {
               )}
             </span>
           </button>
+          {key === 'security_check_received' && secCheck && !checked && (
+            <div className="flex items-center justify-between gap-2 px-3 pb-1 text-[11px]">
+              <span className="text-slate-500">
+                {secCheck.sent_at
+                  ? `תזכורת ללקוח נשלחה ב-${fmtTs(secCheck.sent_at)}${secCheck.sent_amount ? ` · ${Number(secCheck.sent_amount).toLocaleString('en-US')} ₪` : ''}${secCheck.sent_by_name ? ` · ${secCheck.sent_by_name}` : ''}`
+                  : 'עוד לא נשלחה תזכורת ללקוח'}
+              </span>
+              <button onClick={() => window.dispatchEvent(new CustomEvent('security-check:open', { detail: { leadId } }))}
+                className="font-bold text-violet-600 underline whitespace-nowrap">
+                {secCheck.sent_at ? 'שלח שוב' : 'שלח תזכורת ללקוח'}
+              </button>
+            </div>
+          )}
+          </div>
         );
       })}
     </div>

@@ -3052,6 +3052,37 @@ Oran (6.12): "אולי נעשה עוד משהו שהלקוח מאשר את הפ�
   went out). The lead card no longer leaves the window open when the send fails after the meeting was
   already created (a second press booked a duplicate meeting).
 
+### Phase 219 — Security cheque (צ'ק ביטחון) reminder ✅ Built 2026-12-07 (1.89.0) — service run against a local Postgres with sample events (WhatsApp stubbed); popup seen in headless Chromium with mocked API; not seen on production
+Oran (6.12): nothing reminded anyone about the security cheque (contract clause 4; the brief's "תיזכור
+על צ'ק ביטחון" is a text field only). His spec: first a popup + reminder to whoever is responsible for the
+event that a reminder is about to go to the event owner with the amount from the contract; the producer
+approves / changes the amount and presses send; and a popup to the managers two days before the event when
+no such message was sent and the cheque was not marked as received. Approved the mock-up on 7.12
+("נשמע טוב תדחוף") without answering the three open questions, so the defaults went in: popup from **7 days**
+before; **security cheque only** (no reserve cheque in the message); managers alerted only when **nothing was
+sent** and not received (his original wording).
+
+- `services/securityCheckService.js` + `routes/securityCheck.js` (`/api/security-check`: `GET /due`,
+  `GET /lead/:id`, `POST /lead/:id/send`, `POST /lead/:id/received`). State: `security_check_reminders`
+  (one row per lead, tied to the event date — a moved event starts over).
+- Events: stage `contract_signed | deposit | production`, event date within 7 days, checklist item
+  `security_check_received` not ticked, nothing sent yet.
+- Responsible = `production_manager_id` → else `assigned_to` → else the managers (blocked users skipped).
+- Amount = clause 4 of the latest **signed** contract (`texts.remainderAmtLabel`, else
+  `calculated.remainingBalance`); no signed contract → `leads.full_payment_amount`; else empty.
+- `SecurityCheckPopup.jsx` (on `<body>`, like the shift alert): amount input, editable text (follows the
+  amount while the sentence is intact), phone picker when the lead has several, "שלח ללקוח" / "הצ'ק כבר
+  התקבל" / "אחר כך" (hidden until tomorrow, per browser). Red variant for managers at ≤ 2 days.
+- Send = WhatsApp through `waOutbound`, `messages` row, timeline note with the amount.
+- New production-checklist item "התקבל צ'ק ביטחון" (before full payment); under it the sent line and
+  "שלח תזכורת ללקוח" / "שלח שוב" (opens the same window by hand). Side effect: `eventReadiness` counts the
+  item, so upcoming events show "צ'קליסט הפקה לא הושלם" until it is ticked.
+- WhatsApp to staff (`runSecurityCheckTick`, every 30 min, 09:00–20:00, once per event): 🧾 to the
+  responsible person at 7 days; 🚨 to every manager at 2 days.
+- Open: reserve cheque (10%) in the message? alert managers also when a reminder was sent but the cheque
+  never arrived?
+
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"

@@ -1,6 +1,7 @@
 import { useMyCallbacks, CallbackBadge, CallbacksListModal } from './components/CallbackBadge';
 import CallbackPopup from './components/CallbackPopup';
 import ShiftAlertPopup from './components/ShiftAlertPopup';
+import SecurityCheckPopup from './components/SecurityCheckPopup';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
@@ -270,6 +271,7 @@ function GlobalHeader() {
       {showOverdue && !isPublic && createPortal(<OverdueTasksModal onClose={closeOverdue} />, document.body)}
       {!isPublic && createPortal(<CallbackPopup />, document.body)}
       {!isPublic && createPortal(<ShiftAlertPopup />, document.body)}
+      {!isPublic && createPortal(<SecurityCheckPopup />, document.body)}
       {showCallbacks && !isPublic && createPortal(<CallbacksListModal items={myCallbacks} onClose={() => setShowCallbacks(false)} />, document.body)}
 
       {showPending && (
