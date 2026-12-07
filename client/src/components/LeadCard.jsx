@@ -6686,8 +6686,14 @@ function ScheduleMeetingModal({ lead, leadId, users = [], allPhones, allPhoneLab
 
       if (delivery === 'whatsapp') {
         // Phase 218: the server builds the message — date, calendar link and "is the date OK" buttons
-        await api.post(`/calendar/meetings/${data.eventId}/send-booking`, { phone: waPhone });
-        if (guestEmail) await api.post(`/calendar/meetings/${data.eventId}/notify`);
+        // The meeting already exists at this point — a failed send must not leave the window open,
+        // or pressing again books the same meeting twice (1.88.1).
+        try {
+          await api.post(`/calendar/meetings/${data.eventId}/send-booking`, { phone: waPhone });
+        } catch (sendErr) {
+          alert('הפגישה נקבעה ונכנסה ליומן, אבל שליחת הוואטסאפ ללקוח נכשלה. אין צורך לקבוע שוב — אפשר לשלוח ללקוח מהכרטיס ("שלח תזכורת").');
+        }
+        if (guestEmail) await api.post(`/calendar/meetings/${data.eventId}/notify`).catch(() => {});
       }
 
       setResult(data);

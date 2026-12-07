@@ -3046,6 +3046,11 @@ Oran (6.12): "אולי נעשה עוד משהו שהלקוח מאשר את הפ�
 - Fix found on the way: the public-route regex in `index.js` let through only `ics|confirm`, so the
   `/decline` fallback link asked customers to log in. Now `ics|confirm|confirm-date|decline`.
 - Email invites unchanged.
+- **1.88.1 (7.12) fix.** Oran sent a photo: booking with two recipients ticked failed with "שליחת הוואטסאפ
+  ללקוח נכשלה". The window passes the numbers comma-separated; `send-booking` normalised them into one
+  long number. `sendBookingMessage` now takes `phones[]` and sends to each (3s apart; fails only when none
+  went out). The lead card no longer leaves the window open when the send fails after the meeting was
+  already created (a second press booked a duplicate meeting).
 
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now

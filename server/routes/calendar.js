@@ -281,9 +281,11 @@ router.post('/meetings/:eventId/send-booking', async (req, res) => {
     const { rows } = await pool.query('SELECT id FROM meetings WHERE google_event_id = $1', [req.params.eventId]);
     if (!rows[0]) return res.status(404).json({ error: 'Meeting not found' });
     const { normalizePhone } = require('../utils/phoneUtils');
-    const phone = req.body?.phone ? normalizePhone(String(req.body.phone)) : null;
-    if (req.body?.phone && !phone) return res.status(400).json({ error: 'מספר הטלפון לא תקין' });
-    const kind = await rsvp.sendBookingMessage({ meetingId: rows[0].id, phone, sentBy: req.user?.id || null });
+    // body.phone: one number, or several separated by commas (two recipients ticked in the window)
+    const raw = Array.isArray(req.body?.phone) ? req.body.phone : String(req.body?.phone || '').split(',');
+    const phones = [...new Set(raw.map(x => normalizePhone(String(x).trim())).filter(Boolean))];
+    if (req.body?.phone && !phones.length) return res.status(400).json({ error: 'מספר הטלפון לא תקין' });
+    const kind = await rsvp.sendBookingMessage({ meetingId: rows[0].id, phones, sentBy: req.user?.id || null });
     res.json({ ok: true, kind });
   } catch (err) {
     console.error('[Calendar] send-booking error:', err.response?.data || err.message);

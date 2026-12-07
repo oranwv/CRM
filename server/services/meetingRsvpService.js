@@ -151,34 +151,48 @@ function withLinks(text, askLine, yesLabel, yesUrl, noLabel, noUrl) {
 // ---- Customer: booking message with "is the date OK" buttons (Phase 218) -----------------
 // phone: the number picked in the booking window (defaults to the lead's phone). Returns
 // 'booking' | 'combined' | 'plain'. Throws when the send itself fails.
-async function sendBookingMessage({ meetingId, phone = null, sentBy = null }) {
+async function sendBookingMessage({ meetingId, phone = null, phones = null, sentBy = null }) {
   const { rows } = await pool.query(
     `SELECT m.*, l.name, l.phone FROM meetings m JOIN leads l ON l.id = m.lead_id WHERE m.id = $1`, [meetingId]);
   const m = rows[0];
-  const to = phone || m?.phone;
-  if (!m || !to) throw new Error('אין מספר טלפון לשליחה');
+  // Several recipients can be ticked in the booking window (1.88.1) — one message to each
+  const list = (Array.isArray(phones) && phones.length ? phones : [phone || m?.phone]).filter(Boolean);
+  if (!m || !list.length) throw new Error('אין מספר טלפון לשליחה');
   const b = baseUrl();
-  const log = (text) => pool.query(
+  const log = (to, text) => pool.query(
     `INSERT INTO messages (lead_id, channel, direction, body, timestamp, is_read, contact_value, sent_by) VALUES ($1,'whatsapp','outbound',$2,NOW(),true,$3,$4)`,
     [m.lead_id, text, to, sentBy]).catch(e => console.error('[MeetingRSVP] log outbound failed:', e.message));
+  // Sends to every recipient; one bad number does not stop the rest. Returns how many went out.
+  const sendAll = async (one) => {
+    let sent = 0, lastErr = null;
+    for (let i = 0; i < list.length; i++) {
+      if (i) await new Promise(r => setTimeout(r, 3000));
+      try { await one(list[i]); sent++; }
+      catch (err) { lastErr = err; console.error(`[MeetingRSVP] booking message to ${list[i]} failed:`, err.response?.data || err.message); }
+    }
+    if (!sent) throw lastErr || new Error('send failed');
+    return sent;
+  };
 
   // Short notice: the day-before reminder is due now → one message, arrival RSVP buttons
   if (customerReminderDue(m.start_time)) {
     const claim = await pool.query('UPDATE meetings SET reminder_sent_at = NOW() WHERE id = $1 AND reminder_sent_at IS NULL RETURNING id', [m.id]);
     if (!claim.rows.length) { // reminder (with buttons) already went out — just the details + link
       const text = bookingText(m, { ask: false });
-      await sendText(to, text); await log(text);
+      await sendAll(async (to) => { await sendText(to, text); await log(to, text); });
       return 'plain';
     }
     try {
       const text = bookingText(m, { combined: true });
-      const ok = await sendButtons(to, text, [
-        { id: `meet_${m.id}_yes`, text: '✅ מגיע/ה' },
-        { id: `meet_${m.id}_no`,  text: '❌ לא מגיע/ה' },
-      ]);
       const linksText = withLinks(text, ARRIVE_ASK, '✅ מגיע/ה', `${b}/api/calendar/meetings/${m.confirm_token}/confirm`, '❌ לא מגיע/ה', `${b}/api/calendar/meetings/${m.confirm_token}/decline`);
-      if (!ok) await sendText(to, linksText);
-      await log(ok ? text + '\n[✅ מגיע/ה] [❌ לא מגיע/ה]' : linksText);
+      await sendAll(async (to) => {
+        const ok = await sendButtons(to, text, [
+          { id: `meet_${m.id}_yes`, text: '✅ מגיע/ה' },
+          { id: `meet_${m.id}_no`,  text: '❌ לא מגיע/ה' },
+        ]);
+        if (!ok) await sendText(to, linksText);
+        await log(to, ok ? text + '\n[✅ מגיע/ה] [❌ לא מגיע/ה]' : linksText);
+      });
       return 'combined';
     } catch (err) {
       await pool.query('UPDATE meetings SET reminder_sent_at = NULL WHERE id = $1', [m.id]);
@@ -187,15 +201,17 @@ async function sendBookingMessage({ meetingId, phone = null, sentBy = null }) {
   }
 
   const text = bookingText(m);
-  const ok = await sendButtons(to, text, [
-    { id: `meetbk_${m.id}_yes`, text: '✅ מאשר/ת' },
-    { id: `meetbk_${m.id}_no`,  text: '❌ לא מתאים לי' },
-  ]);
   const linksText = withLinks(text, BOOK_ASK, '✅ מאשר/ת', `${b}/api/calendar/meetings/${m.confirm_token}/confirm-date`, '❌ לא מתאים לי', `${b}/api/calendar/meetings/${m.confirm_token}/decline`);
-  if (!ok) await sendText(to, linksText);
+  await sendAll(async (to) => {
+    const ok = await sendButtons(to, text, [
+      { id: `meetbk_${m.id}_yes`, text: '✅ מאשר/ת' },
+      { id: `meetbk_${m.id}_no`,  text: '❌ לא מתאים לי' },
+    ]);
+    if (!ok) await sendText(to, linksText);
+    await log(to, ok ? text + '\n[✅ מאשר/ת] [❌ לא מתאים לי]' : linksText);
+    console.log(`[MeetingRSVP] booking message → ${m.name} (${to})${ok ? '' : ' [links]'}`);
+  });
   await pool.query('UPDATE meetings SET booking_msg_sent_at = NOW() WHERE id = $1', [m.id]);
-  await log(ok ? text + '\n[✅ מאשר/ת] [❌ לא מתאים לי]' : linksText);
-  console.log(`[MeetingRSVP] booking message → ${m.name} (${to})${ok ? '' : ' [links]'}`);
   return 'booking';
 }
 
