@@ -3017,7 +3017,7 @@ on 2.12: a separate user guide written for the assistant (not the PRD).
   commit. What is not in the guide, the assistant does not know.
 - Checked (8 cases, stubbed model): the forced first turn, topic list by role, the meetings page reaching
   the model with the real labels, a managers-only topic withheld from a sales user, data questions not
-  forced. Not checked: answers of the real model (still `gpt-4o-mini`), production.
+  forced. Not checked: answers of the real model, production. (Correction 7.12: the assistant runs on `gpt-6.2-sol` since Phase 167 — `FEATURE_UPGRADES` in `openaiClient.js`; the `gpt-4o-mini` in `chat.js` is only the fallback.)
 
 ### Phase 218 — Customer confirms the meeting already at booking ✅ Built 2026-12-06 (1.88.0) — message texts and button handling run with stubbed Green API + DB; not seen on a real phone
 Oran (6.12): "אולי נעשה עוד משהו שהלקוח מאשר את הפגישה גם כשהוא מקבל את הוואצאפ, ואז את השניה ביום

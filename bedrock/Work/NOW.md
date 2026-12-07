@@ -16,7 +16,7 @@ updated: 2026-12-06
 
 - 21 topics; `get_system_guide` tool, forced on how-to questions; must say "אני לא יודע" when the guide has no answer.
 - RULE from now on: every screen / feature change updates its topic in `server/guide/user-guide.md` in the same commit.
-- Open: Oran to try real questions; gaps he finds = missing lines in the guide. Model is still gpt-4o-mini.
+- Open: Oran to try real questions; gaps he finds = missing lines in the guide. The assistant runs on gpt-6.2-sol (Phase 167 upgrade map; gpt-4o-mini in chat.js is only the fallback).
 
 ## 2026-12-06 — Phase 216 (1.86.2): permission changes reach a logged-in user on his next request
 
