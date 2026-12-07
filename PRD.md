@@ -3155,6 +3155,22 @@ only managers teach it, and nothing is saved without a confirmation card.
   employee gets 403; rule reaches another user's prompt; edit; delete) and 4 browser checks of the settings
   block. Not checked: whether the real model proposes a rule on a correction, production.
 
+### Phase 225 — Contract: continue from the last contract straight in the preview ✅ Built 2026-12-07 (1.91.0)
+Oran (7.12): "כשאני לוחץ על חוזה אני רוצה גם את האפשרות להמשיך מהחוזה האחרון - הכפתור יקרא - המשך מחוזה
+אחרון בתצוגה מקדימה - כשבלחיצה עליו זה יקח אותי לחלק של התצוגה המקדימה עם העוזר האישי מהחוזה האחרון
+שנשלח - רק במידה והיה כזה".
+- `ContractModal` (LeadCard.jsx), first screen ("לייבא פרטים ממסמך קודם?"): a new button "המשך מחוזה אחרון
+  בתצוגה מקדימה", shown only when the lead has a saved contract (`GET /leads/:id/contracts/latest`). The
+  three existing buttons are unchanged.
+- `continueFromLastContract()` loads the contract exactly as saved — fields, cost rows, every edited text,
+  type, language (an English contract stays English) — and jumps to the preview step, where the contract
+  assistant is. No import / language / "how to prepare" questions. Sending from there creates a new
+  contract; the old one is not touched.
+- "Last contract" = the lead's most recent saved contract, sent for signature or downloaded without
+  sending — the table does not tell the two apart.
+- Checked (7 Playwright checks, phone size, stubbed data): button shown with a previous contract and
+  hidden without one; click lands on the preview with that contract's details; no questions on the way.
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"

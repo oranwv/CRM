@@ -2426,6 +2426,23 @@ function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLab
     beginImported(srcEn ? 'en' : 'he', 'contract');
   }
 
+  // Phase 225 — "המשך מחוזה אחרון בתצוגה מקדימה": the lead's last contract exactly as it was saved
+  // (fields, cost rows, every edited text, type, language), opened straight on the preview with the
+  // assistant — no import questions, no wizard steps. Sending from there creates a new contract.
+  function continueFromLastContract() {
+    const d = latestContract;
+    if (!d || !d.fields) return;
+    const type = d.offerType === 'package' || d.offerType === 'custom' ? d.offerType : 'regular';
+    const dRows = Array.isArray(d.rows) ? d.rows : [];
+    setFields(f => ({ ...f, ...d.fields }));
+    if (dRows.length || type === 'regular') setRows(dRows);
+    if (d.texts) setContractTexts(d.texts);
+    setContractType(type);
+    if (d.language === 'en') { setLanguage('en'); translatedRef.current = true; } // its texts are already in English
+    setLanguageSelected(true); setModeChosen(true); setImportDone(true);
+    setStep(type === 'custom' ? 6 + 2 : type === 'package' ? PKG_FIELD_DEFS.length + 2 : ROW_START + dRows.length + 2);
+  }
+
   // Download the contract PDF without sending — the contract is still saved
   // in the system (record + PDF in lead files) so it can be imported later.
   async function handleDownload() {
@@ -2678,6 +2695,12 @@ function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLab
                   <p className="font-bold text-slate-700 mb-1">לייבא פרטים ממסמך קודם?</p>
                   <p className="text-xs text-slate-400 mb-5">פרטי לקוח, תאריך, שעות, תפריטים ועלויות ימולאו אוטומטית — הסוג (רגיל/חבילה) יילקח מהמסמך שממנו מייבאים</p>
                   <div className="flex flex-col gap-3">
+                    {latestContract?.fields && (
+                      <button onClick={continueFromLastContract}
+                        className="w-full py-3 rounded-xl font-black text-sm border-2 border-violet-500 text-violet-700 bg-violet-50 hover:bg-violet-100">
+                        המשך מחוזה אחרון בתצוגה מקדימה
+                      </button>
+                    )}
                     <button onClick={handleImportFromContract} disabled={!latestContract}
                       className="w-full py-3 rounded-xl font-bold text-sm text-white disabled:opacity-40 disabled:cursor-not-allowed"
                       style={{ background: 'linear-gradient(135deg, #7c3aed, #4f46e5)' }}>
