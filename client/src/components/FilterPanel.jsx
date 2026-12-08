@@ -16,12 +16,12 @@ const DATE_OPTIONS = [
   { value: '180', label: '6 חודשים' },
 ];
 
-const EMPTY_FILTER = { persons: [], stages: [], dateRange: null };
+const EMPTY_FILTER = { persons: [], stages: [], dateRange: null, unopened: false, unread: false };
 
-export default function FilterPanel({ users, stageOptions, filter, onApply }) {
+export default function FilterPanel({ users, stageOptions, filter, onApply, showUnopened = false }) {
   const [pending, setPending] = useState(filter);
 
-  const hasAny = pending.persons.length > 0 || pending.stages.length > 0 || pending.dateRange !== null;
+  const hasAny = pending.persons.length > 0 || pending.stages.length > 0 || pending.dateRange !== null || !!pending.unopened || !!pending.unread;
 
   function togglePerson(name) {
     const persons = pending.persons.includes(name)
@@ -43,7 +43,7 @@ export default function FilterPanel({ users, stageOptions, filter, onApply }) {
 
   return (
     <div
-      className="absolute right-4 left-4 z-30 mt-1 bg-white rounded-2xl shadow-xl border border-violet-100 p-4 space-y-4"
+      className="absolute right-4 left-4 z-30 mt-1 bg-white rounded-2xl shadow-xl border border-violet-100 p-4 pb-0 space-y-4 max-h-[58vh] overflow-y-auto"
       dir="rtl"
     >
       {/* Header row */}
@@ -57,6 +57,23 @@ export default function FilterPanel({ users, stageOptions, filter, onApply }) {
             נקה הכל
           </button>
         )}
+      </div>
+
+      {/* מחכים לטיפול (Phase 230) — new leads nobody opened, incoming messages nobody read */}
+      <div>
+        <p className="text-xs font-bold text-slate-400 mb-2">מחכים לטיפול</p>
+        <div className="flex flex-wrap gap-2">
+          {[...(showUnopened ? [['unopened', 'לידים חדשים שלא נפתחו']] : []), ['unread', 'הודעות חדשות שלא נקראו']].map(([key, label]) => (
+            <button key={key} onClick={() => setPending({ ...pending, [key]: !pending[key] })}
+              className={`text-xs px-3 py-1.5 rounded-full font-semibold border transition ${
+                pending[key]
+                  ? 'bg-violet-600 text-white border-violet-600'
+                  : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300 hover:text-violet-600'
+              }`}>
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* אחראי */}
@@ -129,8 +146,9 @@ export default function FilterPanel({ users, stageOptions, filter, onApply }) {
         </div>
       </div>
 
-      {/* Apply button */}
-      <div className="pt-1">
+      {/* Apply button — stays in view at the bottom of the panel; the panel scrolls inside itself so
+          it never runs under the bottom bar on a phone (Phase 230) */}
+      <div className="sticky bottom-0 bg-white pt-2 pb-4">
         <button
           onClick={() => onApply(pending)}
           className="w-full py-2 rounded-xl bg-violet-600 text-white text-sm font-bold hover:bg-violet-700 transition"

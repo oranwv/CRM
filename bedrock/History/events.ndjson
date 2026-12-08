@@ -233,3 +233,4 @@
 {"ts": "2026-12-07T22:05:32Z", "type": "fix", "tool": "cowork", "slug": "CRM", "summary": "1.92.1 (Phase 228): manager notes rendered on the production screen (managerNotesSlot)"}
 {"ts": "2026-12-08T11:00:55Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.93.0 (Phase 229): desktop scrolling for the task-hub boards (edge arrows, visible scrollbar, per-column scroll)"}
 {"ts": "2026-12-08T11:55:00Z", "type": "fix", "tool": "cowork", "slug": "CRM", "summary": "1.93.1 (Phase 230): the AI mail check for leads runs every hour instead of once a day at 07:00"}
+{"ts": "2026-12-08T12:00:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.94.0 (Phase 231): leads filter: unopened new leads + unread messages; filter panel internal scroll"}

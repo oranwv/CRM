@@ -6,6 +6,8 @@ updated: 2026-12-08
 
 # Now
 
+## 2026-12-08 — Phase 231 (1.94.0): leads filter gained "מחכים לטיפול": unopened new leads / unread messages; filter panel scrolls inside itself on phones
+
 ## 2026-12-08 — Phase 230 (1.93.1): AI mail check every hour
 
 - `emailLeadCheck.tick` claims per clock hour instead of once a day at 07:00 (an inquiry of the morning used to wait until the next day — Oran's StageOne email). Cost unchanged: each email is sent to the model once.

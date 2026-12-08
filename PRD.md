@@ -3246,6 +3246,20 @@ clock hour (`email_ai_check_last_day` now holds "YYYY-MM-DD HH"), no 07:00 gate,
 flag so a long run is not joined by the next hour's. Lookback stays 48h. Not tried against production
 before the push — the first run after the deploy is the check.
 
+### Phase 231 — Leads filter: unopened new leads and unread messages ✅ Built 2026-12-08 (1.94.0)
+Oran (8.12): "אני רוצה שבלידים יהיה אפשר לסנן גם לפי לידים חדשים שעוד לא פתחנו והודעות חדשות שעוד לא פתחנו".
+- `FilterPanel.jsx`: a new first group "מחכים לטיפול" with two toggles — "לידים חדשים שלא נפתחו" (shown in
+  the new / in-process section only) and "הודעות חדשות שלא נקראו". `LeadsPage.jsx`: filter state gained
+  `unopened` / `unread`; unopened = the blue-dot rule (`!first_opened_at` and stage new / new_no_answer),
+  unread = `unread_count > 0` (the red number). Both chosen → a lead that is either; with the other filters
+  (assignee, status, event date) it is "and". Each has its own chip with ✕.
+- As with every filter in that section, choosing one shows new and in-process leads together, so unread
+  messages of leads already in process are found too.
+- The panel grew, and on a phone its "סנן" button ran under the bottom bar: the panel now scrolls inside
+  itself (max 58 % of the screen height) with the button fixed at its bottom.
+- Checked (5 Playwright checks, phone size, stubbed leads): each filter alone, both together, panel button
+  reachable. Not checked: production.
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"

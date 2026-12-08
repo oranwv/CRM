@@ -76,19 +76,24 @@ const SOURCE_COLORS = {
 
 const IL = { timeZone: 'Asia/Jerusalem' };
 
-const EMPTY_FILTER = { persons: [], stages: [], dateRange: null };
+// Phase 230: unopened = new leads nobody opened yet (the blue dot); unread = leads with incoming
+// messages nobody read yet (the red number). Both chosen → a lead that is either.
+const EMPTY_FILTER = { persons: [], stages: [], dateRange: null, unopened: false, unread: false };
+const isUnopened = l => !l.first_opened_at && (l.stage === 'new' || l.stage === 'new_no_answer');
+const hasUnread  = l => Number(l.unread_count) > 0;
 
 function hasFilter(f) {
-  return f.persons.length > 0 || f.stages.length > 0 || f.dateRange !== null;
+  return f.persons.length > 0 || f.stages.length > 0 || f.dateRange !== null || !!f.unopened || !!f.unread;
 }
 
 function filterCount(f) {
-  return f.persons.length + f.stages.length + (f.dateRange ? 1 : 0);
+  return f.persons.length + f.stages.length + (f.dateRange ? 1 : 0) + (f.unopened ? 1 : 0) + (f.unread ? 1 : 0);
 }
 
 function applyFilter(leads, filter) {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   return leads.filter(l => {
+    if ((filter.unopened || filter.unread) && !((filter.unopened && isUnopened(l)) || (filter.unread && hasUnread(l)))) return false;
     if (filter.persons.length > 0 && !filter.persons.includes(l.assigned_name)) return false;
     if (filter.stages.length  > 0 && !filter.stages.includes(l.stage))          return false;
     if (filter.dateRange) {
@@ -443,6 +448,18 @@ export default function LeadsPage() {
           {/* Active filter chips */}
           {currentFilterCount > 0 && (
             <div className="flex flex-wrap gap-1.5 mt-2">
+              {currentFilter.unopened && (
+                <span className="flex items-center gap-1 bg-violet-100 text-violet-700 text-xs px-2 py-1 rounded-full font-semibold">
+                  לידים חדשים שלא נפתחו
+                  <button onClick={() => setCurrentFilter(f => ({ ...f, unopened: false }))} className="hover:text-violet-900">✕</button>
+                </span>
+              )}
+              {currentFilter.unread && (
+                <span className="flex items-center gap-1 bg-violet-100 text-violet-700 text-xs px-2 py-1 rounded-full font-semibold">
+                  הודעות חדשות שלא נקראו
+                  <button onClick={() => setCurrentFilter(f => ({ ...f, unread: false }))} className="hover:text-violet-900">✕</button>
+                </span>
+              )}
               {currentFilter.persons.map(p => (
                 <span key={p} className="flex items-center gap-1 bg-violet-100 text-violet-700 text-xs px-2 py-1 rounded-full font-semibold">
                   {p}
@@ -468,6 +485,7 @@ export default function LeadsPage() {
             <FilterPanel
               users={users}
               stageOptions={stageOptions}
+              showUnopened={isActiveSection}
               filter={currentFilter}
               onApply={(f) => { setCurrentFilter(f); setFilterOpen(false); }}
             />
