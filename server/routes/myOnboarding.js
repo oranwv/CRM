@@ -135,6 +135,8 @@ router.get('/', async (req, res) => {
       consents: e.consents || null,
       contract: e.contract_snapshot || await contractOf(e),
       contract_signed_at: e.contract_signed_at,
+      // Phase 234: he signed once, the employer changed the contract, and it waits for his signature again
+      contract_reopened: Array.isArray(e.contract_history) && e.contract_history.length > 0 && !e.steps?.contract?.done,
       docs: { form101: !!(e.form101 && e.personal), contract: !!e.contract_snapshot?.signed }, // Phase 189: what can be viewed / sent as PDF
     });
   } catch (err) { console.error('[MyOnboarding] get:', err.message); res.status(500).json({ error: 'טעינת הקליטה נכשלה' }); }

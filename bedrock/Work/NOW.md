@@ -6,6 +6,12 @@ updated: 2026-12-08
 
 # Now
 
+## 2026-12-08 — Phases 234-235 (1.96.0): employment contract — edit after sending / signing, PDF button on top
+
+- "שמור. העובד יראה את החוזה המעודכן" for a sent contract; "עריכת החוזה החתום" reopens a signed one (signed version kept in `contract_history`, employee signs again); "הורד את החוזה ל-PDF" at the top of the contract window, signed or not.
+- Not run for real: Chromium PDF on Railway, the WhatsApp note, the screens on a phone. Oran to try on his own user.
+- After the push: remove the worktree `~/Projects/CRM-employees` and bring `~/Projects/CRM` in line with main.
+
 ## 2026-12-08 — Phase 233 (1.95.0): employees — documents by a real download link, now on main
 
 - Was 1.72.9 / Phase 198 on the branch `employees-ready` since 3.12 and never pushed; merged with main (1.94.1) and renumbered.

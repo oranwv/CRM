@@ -6421,3 +6421,31 @@ See "Multiple recipients (contact people)".
 
 ### Phase 26 — Voice notes ✅ Built (`38860a7`)
 Record a voice note in the activity composer; transcribed to Hebrew text with Whisper.
+
+### Phase 234 — עובדים: editing a contract that was already sent — and one that was already signed ✅ Built 2026-12-07, on main 2026-12-08 (1.96.0) — routes run on pg-mem; client builds, eslint clean; not seen in a browser
+Oran: "אני רוצה שתהיה לי האפשרות לערוך חוזה של עובד שכבר נשלח ואז אני אוכל ללחוץ שמור לאחר העריכה וזה
+יופיע אצל העובד שוב כשהוא יחזור להסתכל על זה".
+- **Sent, not signed**: editing was already allowed (text by click, terms by "עריכת פרטים"), each change
+  saved as it is made, and the employee always reads the current wording. What was missing is the
+  closing step: `SaveForEmployee` at the end of the contract window — "שמור. העובד יראה את החוזה
+  המעודכן" → `POST /:id/contract-updated {notify}` (changes nothing in the contract; optional WhatsApp
+  with a link to his page). The window also links to "עריכת הפרטים" for such a file.
+- **Already signed**: `POST /:id/contract-reopen` — the signed version (snapshot, signature file,
+  signing time) is pushed to the new `employees.contract_history` (JSONB array), `contract_snapshot` /
+  `contract_signed_at` / `steps.contract` are cleared, and a file that was 'waiting_approval' or
+  'active' goes back to 'in_progress'. From there it is an unsigned contract like any other. The button
+  "עריכת החוזה החתום" asks for a confirmation that says exactly this. A signed text is never edited in
+  place.
+- Employee: `contract_reopened` in `GET /my-onboarding`, and an amber line in step 4 — the employer
+  updated the contract, the earlier signature no longer holds, read and sign again.
+- Not built: a screen to read the versions kept in `contract_history`; a diff of what changed.
+
+### Phase 235 — עובדים: "הורד את החוזה ל-PDF" at the top of the contract window ✅ Built 2026-12-08 (1.96.0) — client builds, eslint clean; not seen in a browser
+Oran: "כשאני פותח חוזה אני אוכל להוריד אותו לpdf - שזה יופיע למעלה ויהיה כתוב הורד את החוזה לpdf גם אם
+נחתם וגם לפני שנחתם".
+- `ContractPdfButton` in `EmployeesPage.jsx`, first thing in `ContractModal` once the contract loaded:
+  `POST /employees/:id/file-link {which:'contract'}` → the five-minute link of Phase 233 with `&dl=1`.
+  Before the signature (also after a reopen) the file is the current wording with empty signature
+  lines; after it, the signed contract. A draft whose terms are not complete answers with the reason.
+- The הצגה / הורדה pair lower in the window was left as it is.
+

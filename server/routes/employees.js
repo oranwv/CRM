@@ -86,6 +86,8 @@ const SCHEMA_SQL = `
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS extra_clauses JSONB;
   -- Phase 181: the manager's manual edits of the contract text, per key
   ALTER TABLE employees ADD COLUMN IF NOT EXISTS contract_edits JSONB;
+  -- Phase 234: every signed version that was later reopened for editing (snapshot, signature file, when, by whom)
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS contract_history JSONB NOT NULL DEFAULT '[]'::jsonb;
   ALTER TABLE employees ALTER COLUMN phone DROP NOT NULL;
   ALTER TABLE employees ALTER COLUMN role_title DROP NOT NULL;
   ALTER TABLE employees ALTER COLUMN start_date DROP NOT NULL;
@@ -290,7 +292,9 @@ function present(e) {
     onboarding_token: undefined,
     // Phase 174: the employee's answers hold his id number and bank account — the list never
     // carries them; the manager opens them one employee at a time (GET /:id/file).
-    extra_clauses: undefined, contract_edits: undefined,
+    extra_clauses: undefined, contract_edits: undefined, contract_history: undefined,
+    // Phase 234: the contract was signed once, reopened by the manager, and waits for a new signature
+    contract_reopened: Array.isArray(e.contract_history) && e.contract_history.length > 0 && !steps.contract?.done,
     personal: undefined, form101: undefined, pension: undefined, consents: undefined, contract_snapshot: undefined, files: undefined,
     steps_done: done,
     steps_total: STEPS.length,
@@ -605,6 +609,53 @@ router.put('/:id/contract-edits', async (req, res) => {
     const e = await editable(req, res); if (!e) return;
     res.json(await saveEdits(e, edits));
   } catch (err) { console.error('[Employees] contract-edits:', err.message); res.status(500).json({ error: 'השחזור נכשל' }); }
+});
+
+// Phase 234 — editing a contract that was already sent, and one that was already signed.
+// Oran, 7.12.2026: "אני רוצה שתהיה לי האפשרות לערוך חוזה של עובד שכבר נשלח ואז אני אוכל ללחוץ שמור לאחר
+// העריכה וזה יופיע אצל העובד שוב כשהוא יחזור להסתכל על זה".
+//   sent, not signed yet → it was editable all along (every change is saved as it is made, and the
+//     employee always reads the current wording). POST /:id/contract-updated is the "שמור" at the end:
+//     it changes nothing in the contract, it tells the employee (optional WhatsApp) that there is a
+//     new version to read.
+//   already signed → POST /:id/contract-reopen. A signature covers the exact text that was signed, so
+//     the signed version is not edited in place: it is moved to contract_history (text, signature,
+//     dates — nothing is lost), the signature step is opened again, and the file goes back to
+//     "ממתין לעובד" until he reads the new version and signs it. Then the manager approves again.
+router.post('/:id/contract-reopen', async (req, res) => {
+  try {
+    const { rows: [e] } = await pool.query(`SELECT * FROM employees WHERE id = $1 AND status NOT IN ('ended','cancelled')`, [req.params.id]);
+    if (!e) return res.status(404).json({ error: 'העובד לא נמצא' });
+    if (!e.steps?.contract?.done) return res.status(409).json({ error: 'החוזה עוד לא נחתם, אפשר לערוך אותו כרגיל' });
+    const history = [...(Array.isArray(e.contract_history) ? e.contract_history : []), {
+      snapshot: e.contract_snapshot, signed_at: e.contract_signed_at, signature: e.files?.sig_contract || null,
+      reopened_by: req.user.id, reopened_at: new Date().toISOString(),
+    }];
+    const steps = { ...(e.steps || {}) };
+    delete steps.contract;
+    const { rows: [row] } = await pool.query(
+      `UPDATE employees SET contract_history = $2::jsonb, steps = $3::jsonb, contract_snapshot = NULL, contract_signed_at = NULL,
+              status = CASE WHEN status IN ('waiting_approval','active') THEN 'in_progress' ELSE status END,
+              completed_at = NULL, updated_at = NOW()
+        WHERE id = $1 RETURNING *`, [e.id, JSON.stringify(history), JSON.stringify(steps)]);
+    res.json(present(row));
+  } catch (err) { console.error('[Employees] contract-reopen:', err.message); res.status(500).json({ error: 'פתיחת החוזה לעריכה נכשלה' }); }
+});
+
+router.post('/:id/contract-updated', async (req, res) => {
+  try {
+    const { rows: [e] } = await pool.query(`SELECT * FROM employees WHERE id = $1 AND status IN ('sent','in_progress')`, [req.params.id]);
+    if (!e) return res.status(409).json({ error: 'אין חוזה פתוח לעדכון אצל העובד הזה' });
+    if (e.steps?.contract?.done) return res.status(409).json({ error: 'החוזה כבר נחתם' });
+    let whatsapp = null;
+    if (req.body?.notify) {
+      const text = `היי ${e.full_name.split(' ')[0]}, חוזה ההעסקה שלך ב${biz().name} עודכן.\nנכנסים למערכת עם המשתמש שלך, קוראים את הנוסח המעודכן וחותמים:\n${originOf(req)}/my-onboarding`;
+      try { whatsapp = (await sendTextToPhones([waPhone(e.phone)], text)).length > 0; }
+      catch (err) { console.error('[Employees] contract-updated WhatsApp:', err.message); whatsapp = false; }
+    }
+    await pool.query(`UPDATE employees SET updated_at = NOW() WHERE id = $1`, [e.id]);
+    res.json({ ok: true, whatsapp });
+  } catch (err) { console.error('[Employees] contract-updated:', err.message); res.status(500).json({ error: 'השמירה נכשלה' }); }
 });
 
 // An employee file opened by mistake or as a trial run (Phase 183: at any stage, not only before it was
