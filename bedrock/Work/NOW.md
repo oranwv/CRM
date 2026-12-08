@@ -6,6 +6,8 @@ updated: 2026-12-07
 
 # Now
 
+## 2026-12-08 — Phase 229 (1.93.0): task-hub boards on desktop — board fits the screen, sideways scrollbar always visible + edge arrows, each column scrolls inside itself
+
 ## 2026-12-08 — Phase 228 (1.92.1): manager notes window is back on the production screen (between the brief and the files); it had stayed only under פרטים ופעילות since Phase 154
 
 ## 2026-12-07 — Phase 227 (1.92.0): event guest check-in by NFC — public /checkin (name + phone), matched to the day's RSVP guest lists, per-day arrivals card in אישורי הגעה

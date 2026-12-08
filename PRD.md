@@ -3224,6 +3224,20 @@ the production screen became the card's first tab in הפקה (Phase 154), `Mana
 - Guide updated. Checked (3 Playwright checks, phone size, stubbed data): the card opens on the production
   screen and "הערות מנהל" is on it. Not checked: production.
 
+### Phase 229 — Task boards on a computer: clear sideways and up/down scrolling ✅ Built 2026-12-08 (1.93.0)
+Oran (8.12): "כשנכנסים למשימות שלי במחשב אני רוצה שתהיה אפשרות לגלילה ימינה שמאלה ולמעלה למטה בצורה מובנת
+מבחינת הui". On a computer the board ("הלוח שלי") was a row of columns as tall as their content: the
+sideways scrollbar sat below the longest column, out of view, and nothing showed that more columns exist.
+- `TaskHubPage.jsx`, ≥ 1024 px only (`useWide`): `BoardRow` takes the height left between the tabs and the
+  bottom bar, so the page itself no longer scrolls; the sideways scrollbar is always in view (thin, violet);
+  round arrow buttons appear on an edge while there are more columns to that side and scroll ~70 % of the
+  board. `Column`: the header stays, the tasks scroll up / down inside the column, and "▾ עוד למטה" shows at
+  its bottom while tasks are hidden below (click scrolls it).
+- The same components serve "לוח הפקה", so it behaves the same on a computer. Phone: unchanged.
+- Checked (11 Playwright checks, 1280×800 + phone, stubbed data): page does not scroll, scrollbar above the
+  bottom bar, arrows appear / disappear at the ends, a long column scrolls inside itself with its header in
+  place, phone as before. Not checked: production, other screen sizes.
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"
