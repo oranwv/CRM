@@ -6463,3 +6463,25 @@ list inside a campaign (`RSVPDetailPage`) was not touched.
 - No server change (`GET /api/checkin/day/:day`).
 - Checked with headless phone-size screenshots on stubbed data: open from the card, search by name, by
   phone with a dash, no-result message, back button. NOT checked on a real phone.
+
+### Phase 237 — Lead statuses: instant change, clear going back, press effect on all buttons, guide topic ✅ Built 2026-12-08 (1.98.0)
+Oran (8.12): the status buttons are not clear — (a) the assistant should explain what each status click
+does and how to go back ("אם לחצתי על סטטוס מתקדם ואני רוצה לחזור… אני צריך ללחוץ על הסטטוס הקודם"); (b) a
+press should look like a press, on the buttons of the whole system; (c) going back "איטית מאוד… ולא ברור
+שזה חוזר אחורה".
+- **Why it was slow:** `changeStage` waited for the save and then for a full reload of the card before the
+  chain moved — in both directions; going back was just where it hurt, because nothing showed it worked.
+- **`LeadCard.jsx`:** the tapped status becomes current at once (ticks after it drop), the save runs
+  behind, the card reloads without blocking; on a failed save the chain returns to what it was with the
+  error. A line under the chain says what happened for 5 s: green "✓ הסטטוס עודכן ל…" or amber
+  "↩ חזר לסטטוס …". Tapping the current status does nothing (it used to send a no-op save).
+- **`index.css` (base layer, `:where()`):** every `button` / `[role=button]` / `summary` shrinks to 95 % and
+  darkens while pressed; no grey tap flash; `touch-action: manipulation`. Any utility on a specific button
+  still wins; reduced-motion keeps the darkening only.
+- **Guide:** new topic `statuses` — how the chain looks, what a tap does, how to go back, which tab each
+  status belongs to, and per status: what is automatic (meeting booked from "בוצעה שיחה ראשונית", offer /
+  contract sent, digital signature), what asks first (signed contract, payment proof, full payment), what
+  drops hot / urgent, and that "לא סגרו" deletes the lead's meetings, calendar event and open tasks.
+- Checked (9 Playwright checks, phone size; the save request was held back on purpose): pressed style,
+  status shown before the server answers, both notes, saved value kept after reload, rollback on failure.
+  Not checked: production; the press effect on every screen (one global rule).

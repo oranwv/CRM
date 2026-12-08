@@ -6,6 +6,8 @@ updated: 2026-12-08
 
 # Now
 
+## 2026-12-08 — Phase 237 (1.98.0): status chain answers at once (optimistic save + note), global press effect on buttons, guide topic "statuses"
+
 ## 2026-12-08 — Phase 236 (1.97.0): check-in day list is its own page `/rsvps/checkin/:day` in the dark guest look, with search by name or phone
 
 ## 2026-12-08 — Phases 234-235 (1.96.0): employment contract — edit after sending / signing, PDF button on top

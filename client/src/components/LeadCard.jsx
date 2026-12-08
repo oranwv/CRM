@@ -211,6 +211,8 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
   const [activeTab, setActiveTab]       = useState('info');
   const [draftSeed, setDraftSeed]       = useState(null); // {text, ts} pushed from the AI advisor into the composer
   const [savingStage, setSavingStage]   = useState(false);
+  const [stageNote, setStageNote]       = useState(null); // { back, text } — what the last status tap did (Phase 233)
+  const stageNoteTimer = useRef(null);
   const [showLostModal, setShowLostModal]       = useState(false);
   const [showDeleteModal, setShowDeleteModal]   = useState(false);
   const [showAddTask, setShowAddTask]           = useState(false);
@@ -480,14 +482,31 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
     if (!proofDone && stageKey === 'deposit' && lead?.stage !== 'deposit' && !proofKinds.includes('deposit')) { setProofAsk({ kind: 'deposit', stage: 'deposit' }); return; }
     if (!proofDone && stageKey === 'completed' && !proofKinds.includes('full_payment')) { setProofAsk({ kind: 'full_payment', stage: 'completed' }); return; }
     if (stageKey === 'completed' && !fullPaymentRecorded && !extra.full_payment_amount) { setShowCompleteModal(true); return; }
+    if (stageKey === lead?.stage) return;
+    // Phase 233: the chain answers the tap at once. The new status is shown immediately (it used
+    // to wait for the save AND a full reload of the card — seconds in which nothing moved, most
+    // confusing when going back), a line under the chain says what happened, and the save runs
+    // behind. If the save fails the chain goes back to what it was.
+    const before = lead;
+    const from = STAGES.findIndex(x => x.key === before?.stage), to = STAGES.findIndex(x => x.key === stageKey);
+    const side = k => k === 'process_no_answer' || k === 'lost';
+    const label = STAGES[to]?.label || stageKey;
+    const back = !side(stageKey) && !side(before?.stage) && from >= 0 && to >= 0 && to < from;
+    setLead(l => l && ({ ...l, stage: stageKey, ...(stageKey === 'process_no_answer' && !side(l.stage) ? { progress_stage: l.stage } : {}) }));
+    setStageNote({ back, text: back ? `חזר לסטטוס "${label}"` : `הסטטוס עודכן ל"${label}"` });
+    clearTimeout(stageNoteTimer.current);
+    stageNoteTimer.current = setTimeout(() => setStageNote(null), 5000);
     setSavingStage(true);
     try {
       await api.patch(`/leads/${leadId}`, { stage: stageKey, ...extra });
-      await load(); onUpdated();
+      setSavingStage(false);
+      load(); onUpdated();
     } catch (e) {
+      setLead(before);
+      setStageNote(null);
+      setSavingStage(false);
       alert(e?.response?.data?.message || 'שינוי השלב נכשל');
     }
-    setSavingStage(false);
   }
 
   async function markLost(reason, reasonText) {
@@ -806,6 +825,11 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
                       className="text-sm px-3 py-1.5 rounded-full font-bold bg-white text-slate-400 border border-slate-200 hover:border-red-300 hover:text-red-500 transition">
                       לא סגרו
                     </button>
+                  )}
+                  {stageNote && (
+                    <div role="status" className={`basis-full text-sm font-bold rounded-lg px-3 py-1.5 mt-0.5 ${stageNote.back ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200'}`}>
+                      {stageNote.back ? '↩ ' : '✓ '}{stageNote.text}
+                    </div>
                   )}
                 </div>
               )}

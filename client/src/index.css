@@ -55,3 +55,22 @@ body {
   .crm-doc-table { font-size: 8pt !important; }
   .crm-doc-table th, .crm-doc-table td { padding: 3px 3px !important; }
 }
+
+/* Phase 233 — every button answers a press: it sinks a little and darkens while the finger / mouse
+   is down (Oran, 8.12.2026: "כשלוחצים… תהיה מחווה של לחיצה, בכלל על הכפתורים במערכת").
+   In the base layer and inside :where(), so any utility on a specific button still wins. Uses the
+   `scale` property, which does not touch Tailwind's translate-based positioning. */
+@layer base {
+  :where(button, [role="button"], summary, a[href]):where(:not(:disabled)) {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  :where(button, [role="button"], summary):where(:not(:disabled)):active {
+    scale: 0.95;
+    filter: brightness(0.9);
+    transition-duration: 60ms;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :where(button, [role="button"], summary):where(:not(:disabled)):active { scale: 1; }
+  }
+}
