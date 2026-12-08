@@ -372,7 +372,7 @@ export default function FinanceInsightsPage() {
                       <button key={s.insight} onClick={() => setSheet(s.insight)} className="w-full text-right flex justify-between items-center gap-3 py-2.5">
                         <span className="min-w-0">
                           <span className="block text-[13px] font-bold text-slate-800 truncate">{s.name}</span>
-                          <span className="block text-[11px] text-slate-500">כל חודש, {s.months} חודשים · {s.source}{s.card ? ` ${s.card}` : ''}</span>
+                          <span className="block text-[11px] text-slate-500">כל חודש, {s.months} חודשים{s.perMonth > 1 ? ` · ${s.perMonth} חיובים בחודש` : ''} · {s.source}{s.card ? ` ${s.card}` : ''}</span>
                         </span>
                         <span className="flex items-center gap-2 shrink-0"><TaskBadge task={s.task} /><span className="text-[13px] font-black text-slate-800">{nis(s.monthly)}</span></span>
                       </button>

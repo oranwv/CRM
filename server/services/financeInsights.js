@@ -27,7 +27,7 @@ const RULES = [
   ['telecom', ['בזק', 'גולן טלקום', 'פרטנר', 'סלקום', 'פלאפון', 'הוט מובייל', 'hot mobile', 'הוט ', 'hot ', '019', '012', 'yes ', 'רמי לוי תקשורת', 'we4g', 'אקספון']],
   ['utilities', ['חברת החשמל', 'חשמל', 'מי אביבים', 'תאגיד מים', 'מים ', 'אמישראגז', 'פזגז', 'סופרגז', 'גז ']],
   ['rent', ['שכירות', 'שכ"ד', 'ארנונה', 'ועד בית', 'דמי שכירות']],
-  ['marketing', ['google ads', 'googleads', 'facebk', 'facebook', 'meta ', 'instagram', 'tiktok', 'פייסבוק', 'פרסום', 'קולאיוונט', 'call event']],
+  ['marketing', ['google ads', 'googleads', 'google *ads', 'google*ads', 'facebk', 'facebook', 'meta ', 'instagram', 'tiktok', 'פייסבוק', 'פרסום', 'קולאיוונט', 'call event']],
   ['software', ['google', 'apple.com', 'apple ', 'microsoft', 'openai', 'anthropic', 'claude', 'canva', 'adobe', 'dropbox', 'spotify', 'netflix', 'zoom', 'wix', 'railway', 'supabase', 'twilio', 'green-api', 'greenapi', 'github', 'חשבונית ירוקה', 'icount', 'invoice4u', 'monday']],
   ['insurance', ['ביטוח', 'הראל', 'מגדל', 'הפניקס', 'מנורה', 'כלל ביטוח', 'איילון', 'שומרה', 'aig']],
   ['vehicle', ['דלק', 'פז ', 'סונול', 'דור אלון', 'ten ', 'חניה', 'חניון', 'פנגו', 'סלופארק', 'כביש 6', 'רכבת', 'gett', 'yango', 'מונית']],
@@ -44,6 +44,7 @@ function merchantKey(name) {
   return String(name || '').toLowerCase()
     .replace(/בע"?מ|בע''מ|ltd\.?|inc\.?|llc/g, ' ')
     .replace(/[*#]+\s*\d+/g, ' ')          // "PAYPAL *1234"
+    .replace(/(?<![\w\u0590-\u05FF])(?=[a-z\u0590-\u05FF]*\d)(?=\d*[a-z\u0590-\u05FF])[a-z\u0590-\u05FF\d]{5,}(?![\w\u0590-\u05FF])/g, ' ') // ids such as "p1a2b3c4" after the name
     .replace(/\d{4,}/g, ' ')               // reference numbers
     .replace(/["'`׳״.,()\-_/\\|:]+/g, ' ')
     .replace(/\s+/g, ' ').trim();
@@ -173,7 +174,7 @@ function analyse(all, catMap, months) {
     const last = series[series.length - 1];
     const sample = mm.get(last.month)[0];
     const category = sample.category;
-    const usage = category === 'utilities';                              // electricity / water move with use
+    const usage = category === 'utilities' || category === 'marketing';  // electricity / water / ad spend move with use
     if (category === 'staff' || category === 'taxes') continue;           // wages and taxes are not charges to shop around for
     if (near / amounts.length < 0.6 && !usage) continue;
     const item = {
@@ -194,10 +195,44 @@ function analyse(all, catMap, months) {
       hikes.push({ ...item, insight: `hike:${key}`, from: round2(base), to: round2(last.amount), diffMonthly: round2(diff), diffYearly: round2(diff * 12), since: series[i].month, sinceLabel: monthLabel(series[i].month) });
     }
   }
+  // Second pass (1.99.1): a merchant that failed the test above because it charges several times a
+  // month — Google with a few subscriptions, a card company's fees — is split by amount: charges
+  // within 12% of each other are one series, and each series is tested on its own.
+  const fixedKeys = new Set(recurring.map(r => r.key));
+  for (const [key, mm] of perMerchant) {
+    if (fixedKeys.has(key)) continue;
+    const charges = [...mm.values()].flat().sort((a, b) => a.amount - b.amount);
+    const category = charges[0].category;
+    if (['staff', 'taxes', 'utilities', 'marketing'].includes(category) || charges.length < 3) continue;
+    const groups = [];
+    for (const c of charges) {
+      const g = groups[groups.length - 1];
+      if (g && c.amount <= g[0].amount * 1.12) g.push(c); else groups.push([c]);
+    }
+    if (groups.length > 12) continue;                                     // amounts all over the place — a supplier
+    for (const g of groups) {
+      const gm = new Map();
+      for (const c of g) { if (!gm.has(c.month)) gm.set(c.month, []); gm.get(c.month).push(c); }
+      const ms = [...gm.keys()].sort();
+      if (ms.length < 3 || !recent2.has(ms[ms.length - 1])) continue;
+      // the same number of charges every month (a fee per card, say) is still a fixed charge
+      const counts = ms.map(m => gm.get(m).length);
+      const per = counts.slice().sort((x, y) => counts.filter(c => c === y).length - counts.filter(c => c === x).length)[0];
+      if (per > 4 || counts.filter(c => c === per).length / ms.length < 0.75) continue;
+      const lastC = gm.get(ms[ms.length - 1])[0];
+      const amt = lastC.amount * per;
+      if (amt > 150) continue;                                            // this pass is for the small ones
+      recurring.push({
+        key: `${key}|~${Math.round(median(g.map(c => c.amount)))}`, name: lastC.name, category: CATEGORIES[category], categoryKey: category,
+        monthly: round2(amt), yearly: round2(amt * 12), months: ms.length, source: SRC[lastC.source] || lastC.source, card: lastC.card, usage: false, partOfMany: true, perMonth: per,
+        history: ms.slice(-6).map(m => ({ month: m, label: monthLabel(m).split(' ')[0], amount: round2(gm.get(m).reduce((x, c) => x + c.amount, 0)) })),
+      });
+    }
+  }
   recurring.sort((a, b) => b.monthly - a.monthly);
   hikes.sort((a, b) => b.diffMonthly - a.diffMonthly);
   const hikeKeys = new Set(hikes.map(h => h.key));
-  const small = recurring.filter(r => r.monthly <= 100 && !r.usage && !['fees', 'taxes', 'staff'].includes(r.categoryKey) && !hikeKeys.has(r.key))
+  const small = recurring.filter(r => r.monthly <= 100 && !r.usage && !['taxes', 'staff'].includes(r.categoryKey) && !hikeKeys.has(r.key))
     .map(r => ({ ...r, insight: `small:${r.key}` }));
 
   // double charges — same merchant, same amount, same source, up to 3 days apart, recent months
@@ -290,7 +325,7 @@ async function getInsights(months = 6) {
   for (const [k, t] of tasks) {
     if (t.status !== 'done' || !t.amount_monthly) continue;
     const mk = k.startsWith('hike:') ? k.slice(5) : k.startsWith('small:') && k !== 'small:all' ? k.slice(6) : null;
-    if (!mk) continue;
+    if (!mk || mk.includes('|~')) continue;                               // a series inside a merchant is not followed up
     const now = a.latestByKey.get(mk);
     const cur = now && now.active ? now.amount : 0;
     if (cur < Number(t.amount_monthly) - 0.5) savedYearly += (Number(t.amount_monthly) - cur) * 12;

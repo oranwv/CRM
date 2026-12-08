@@ -6551,3 +6551,18 @@ mock-up (Design artifact "CRM כספים — תובנות פיננסיות").
 - Checked: `analyse` on a made-up half year (Bezeq 189→229, Golan 59→69, a ₪55 subscription, a double charge, a
   new merchant) gives the expected lists; the income reader on a sample sheet; `node --check`; client builds;
   eslint clean on the new page; the page and the "מה עושים" window seen at phone width with a mocked API.
+
+### Phase 241 — Insights: small fixed charges were missed ✅ Built 2026-12-08 (1.99.1) — on sample data only
+Oran, looking at the live screen: only four small charges — where are the Google charges and the card fees?
+The real rows were not seen (no database access from the session); the rules explain it: a merchant charged
+more than once a month failed the "one charge a month" test as a whole, reference ids glued to the name
+("GOOGLE *Workspace P1a2b") made a new merchant every month, and the `fees` category was left out of the list.
+- Second pass in `analyse`: a merchant that is not a fixed charge as a whole is split into series of amounts
+  within 12% of each other; a series seen in 3+ months, the same number of charges (up to 4) in 75%+ of them,
+  still charged in the last two data months and up to ₪150 a month, is a fixed charge (`partOfMany`, key
+  `<merchant>|~<amount>`). Not for wages, taxes, utilities, marketing, or merchants with more than 12 series.
+- `merchantKey` drops id-like tokens (letters and digits mixed, 5+ characters) before the digit runs.
+- `fees` rows now appear under "שירותים קטנים לבדיקה". Marketing (ad spend) is "by use": no price-rise flag.
+- "נחסך עד היום" ignores series keys (they are not followed month to month).
+- Category corrections saved for a merchant whose key changed with the new `merchantKey` no longer apply.
+
