@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef, useLayoutEffect } from 'react';
 
 const STAGE_LABELS = {
   new: 'חדש', new_no_answer: 'חדש ולא עונה', contacted: 'בוצעה שיחה ראשונית',
@@ -20,6 +20,21 @@ const EMPTY_FILTER = { persons: [], stages: [], dateRange: null, unopened: false
 
 export default function FilterPanel({ users, stageOptions, filter, onApply, showUnopened = false }) {
   const [pending, setPending] = useState(filter);
+
+  // The panel ends above the bottom bar: its height is what is left on the screen below its top
+  // (it scrolls inside itself, the "סנן" button stays at its bottom). Phase 231.
+  const box = useRef(null);
+  const [maxH, setMaxH] = useState(null);
+  useLayoutEffect(() => {
+    const fit = () => {
+      const el = box.current; if (!el) return;
+      const nav = document.querySelector('nav.fixed.bottom-0');
+      setMaxH(Math.max(220, window.innerHeight - el.getBoundingClientRect().top - (nav?.offsetHeight || 0) - 10));
+    };
+    fit();
+    window.addEventListener('resize', fit); window.addEventListener('scroll', fit, true);
+    return () => { window.removeEventListener('resize', fit); window.removeEventListener('scroll', fit, true); };
+  }, []);
 
   const hasAny = pending.persons.length > 0 || pending.stages.length > 0 || pending.dateRange !== null || !!pending.unopened || !!pending.unread;
 
@@ -43,6 +58,7 @@ export default function FilterPanel({ users, stageOptions, filter, onApply, show
 
   return (
     <div
+      ref={box} style={maxH ? { maxHeight: maxH } : undefined}
       className="absolute right-4 left-4 z-30 mt-1 bg-white rounded-2xl shadow-xl border border-violet-100 p-4 pb-0 space-y-4 max-h-[58vh] overflow-y-auto"
       dir="rtl"
     >

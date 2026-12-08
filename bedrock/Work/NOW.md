@@ -6,6 +6,8 @@ updated: 2026-12-08
 
 # Now
 
+## 2026-12-08 — Phase 232 (1.94.1): leads filter panel height fitted to the screen so "סנן" is always reachable on a phone
+
 ## 2026-12-08 — Phase 231 (1.94.0): leads filter gained "מחכים לטיפול": unopened new leads / unread messages; filter panel scrolls inside itself on phones
 
 ## 2026-12-08 — Phase 230 (1.93.1): AI mail check every hour

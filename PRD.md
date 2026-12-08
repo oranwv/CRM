@@ -3260,6 +3260,13 @@ Oran (8.12): "אני רוצה שבלידים יהיה אפשר לסנן גם ל�
 - Checked (5 Playwright checks, phone size, stubbed leads): each filter alone, both together, panel button
   reachable. Not checked: production.
 
+### Phase 232 — Leads filter panel always ends above the bottom bar ✅ Built 2026-12-08 (1.94.1)
+Follow-up to Phase 231, found in my own screenshot before Oran saw it: with the fixed 58 % height the
+panel's "סנן" button still ended under the bottom bar on a phone. `FilterPanel.jsx` now measures the space
+left between its top and the bottom bar and uses that as its height (re-measured on resize / scroll).
+Checked: the button's bottom is above the bar without scrolling the page (692 ≤ 721 px on a Pixel 7 size),
+and the five filter checks still pass.
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"
