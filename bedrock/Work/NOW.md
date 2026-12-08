@@ -6,6 +6,11 @@ updated: 2026-12-08
 
 # Now
 
+## 2026-12-08 — Phase 233 (1.94.2): mail check — cut AI answer
+
+- StageOne's detailed inquiry never became a lead: most likely the 350-token limit cut the JSON and the email failed every hour (inferred; no log access). Limit raised + retry; last run summary in settings `email_ai_check_last_run`; admin endpoints `/api/admin/email-checks` and `/email-checks/run`.
+- After the deploy: run the check, confirm the StageOne lead (gmail id 1a2551715e177808) exists; if not, read the verdict list.
+
 ## 2026-12-08 — Phase 232 (1.94.1): leads filter panel height fitted to the screen so "סנן" is always reachable on a phone
 
 ## 2026-12-08 — Phase 231 (1.94.0): leads filter gained "מחכים לטיפול": unopened new leads / unread messages; filter panel scrolls inside itself on phones

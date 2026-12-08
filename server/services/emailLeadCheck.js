@@ -80,11 +80,11 @@ async function findExistingLead(phone, email) {
   return null;
 }
 
-async function classify({ from, subject, date, body }) {
+async function classify({ from, subject, date, body }, maxTokens = 900) {
   const b = biz();
   const completion = await openai('email-lead-check').chat.completions.create({
     model: 'gpt-4o-mini',
-    max_tokens: 350,
+    max_tokens: maxTokens,
     temperature: 0,
     response_format: { type: 'json_object' },
     messages: [
@@ -93,11 +93,18 @@ async function classify({ from, subject, date, body }) {
 לא ליד: ספק או נותן שירות שמציע את עצמו, פרסומת או ניוזלטר, חשבונית / קבלה / הודעת תשלום, התראה אוטומטית של מערכת, מועמד לעבודה, הודעה של לקוח קיים על אירוע שכבר נסגר, ספאם, מייל שנשלח מהעסק עצמו.
 החזר JSON בלבד:
 {"is_lead": boolean, "confidence": מספר בין 0 ל-1, "reason": "נימוק קצר", "sender_is_customer": boolean (האם כתובת השולח היא של הלקוח עצמו, ולא של מערכת / אתר / פלטפורמה), "name": שם הלקוח, "phone": טלפון, "email": המייל של הלקוח אם מופיע בגוף המייל, "event_type": סוג האירוע, "event_date": "YYYY-MM-DD" רק אם נכתב תאריך מלא, "event_date_text": התאריך כפי שנכתב, "guest_count": כמות מוזמנים כטקסט, "budget": תקציב כטקסט, "summary": "משפט או שניים בעברית: מה הלקוח מבקש"}
-null לכל שדה שלא הופיע. אל תמציא פרטים. התאריך היום: ${israelDay()}.` },
+טלפון אחד בלבד (עדיף נייד). כל שדה קצר: event_date_text עד 60 תווים, summary עד 30 מילים. null לכל שדה שלא הופיע. אל תמציא פרטים. התאריך היום: ${israelDay()}.` },
       { role: 'user', content: `מאת: ${from}\nנושא: ${subject}\nתאריך: ${date}\n\n${body}` },
     ],
   });
-  return JSON.parse(completion.choices[0].message.content || '{}');
+  // Phase 233: a detailed inquiry (many dates, long request) gave an answer longer than the old
+  // 350-token limit; the JSON was cut, could not be read, and the email failed again every hour.
+  try {
+    return JSON.parse(completion.choices[0].message.content || '{}');
+  } catch (err) {
+    if (maxTokens >= 2500) throw new Error(`AI answer is not valid JSON (${completion.choices[0].finish_reason})`);
+    return classify({ from, subject, date, body }, 2500);
+  }
 }
 
 async function record(msgId, emailTs, from, subject, verdict, leadId, result) {
@@ -182,7 +189,7 @@ async function runEmailLeadCheck({ lookbackHours = DAILY_LOOKBACK_HOURS, max = 8
   const own = gm.cleanEmail((await gmail.users.getProfile({ userId: 'me' })).data.emailAddress);
   const since = Math.floor((Date.now() - lookbackHours * 3600 * 1000) / 1000);
   const messages = (await listMessages(gmail, `after:${since} -in:sent -in:drafts -in:chats`)).slice(0, max);
-  const summary = { scanned: 0, lead_created: 0, lead_exists: 0, not_lead: 0, no_contact: 0, skipped: 0, error: 0 };
+  const summary = { scanned: 0, lead_created: 0, lead_exists: 0, not_lead: 0, no_contact: 0, skipped: 0, error: 0, errors: [] };
 
   for (const msg of messages) {
     try {
@@ -194,10 +201,16 @@ async function runEmailLeadCheck({ lookbackHours = DAILY_LOOKBACK_HOURS, max = 8
       summary[r.verdict] = (summary[r.verdict] || 0) + 1;
     } catch (err) {
       summary.error++;   // not recorded: the email is tried again on the next run
+      if (summary.errors.length < 5) summary.errors.push({ gmail_id: msg.id, error: String(err.message).slice(0, 200) });
       console.error(`[EmailCheck] message ${msg.id}:`, err.message);
     }
   }
   console.log('[EmailCheck] done:', JSON.stringify(summary));
+  // the last run's result is kept where an admin can read it (GET /api/admin/settings)
+  await pool.query(
+    `INSERT INTO settings (key, value) VALUES ('email_ai_check_last_run', $1)
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+    [JSON.stringify({ at: new Date().toISOString(), ...summary })]).catch(() => {});
   return summary;
 }
 
@@ -295,6 +308,28 @@ async function restoreSwallowedCallEvent() {
   }
 }
 
+// Run the check now (admin). `recheckGmailId` forgets what was decided about one email first, so
+// it is looked at again. Returns null when a run is already going.
+async function runNow(recheckGmailId) {
+  if (running) return null;
+  running = true;
+  try {
+    if (recheckGmailId) await pool.query('DELETE FROM email_ai_checks WHERE gmail_id = $1', [recheckGmailId]);
+    return await runEmailLeadCheck();
+  } finally {
+    running = false;
+  }
+}
+
+async function recentChecks(days = 3) {
+  const { rows } = await pool.query(
+    `SELECT gmail_id, checked_at, email_at, from_addr, subject, verdict, lead_id,
+            result->>'reason' AS reason, result->>'confidence' AS confidence, result->>'why' AS why
+       FROM email_ai_checks WHERE checked_at > NOW() - ($1 || ' days')::interval ORDER BY email_at DESC NULLS LAST LIMIT 500`,
+    [String(Math.min(Math.max(parseInt(days, 10) || 3, 1), 60))]);
+  return rows;
+}
+
 function start() {
   // after the boot migrations (table + the 'email' source) have gone through
   setTimeout(async () => {
@@ -308,4 +343,4 @@ function start() {
   console.log('[Cron] Daily email lead check started');
 }
 
-module.exports = { start, tick, runEmailLeadCheck, checkMessage, restoreSwallowedCallEvent, MIGRATION };
+module.exports = { start, tick, runNow, recentChecks, runEmailLeadCheck, checkMessage, restoreSwallowedCallEvent, MIGRATION };

@@ -6404,3 +6404,16 @@ See "Multiple recipients (contact people)".
 
 ### Phase 26 — Voice notes ✅ Built (`38860a7`)
 Record a voice note in the activity composer; transcribed to Hebrew text with Whisper.
+
+### Phase 233 — Mail check: a long AI answer was cut and the email never became a lead ✅ Built 2026-12-08 (1.94.2) — cause inferred, not seen in the logs
+Oran: the StageOne inquiry (8.12) still was not a lead after the hourly check (Phase 230) had run. On
+production: no lead, no "הגיע גם מ-מייל" chip (so not `lead_exists`), and failures are not written anywhere.
+The likely cause: `classify` asked for `max_tokens: 350`; a detailed Hebrew inquiry (six dates, eleven
+questions) gives a longer JSON, it is cut, `JSON.parse` throws, the email counts as an error and is tried
+again every hour with the same result. Not confirmed — this session cannot read the server log.
+- `classify`: 900 tokens, one retry at 2,500 when the answer is not valid JSON; the prompt asks for one
+  phone and short fields.
+- The last run's summary, with up to five error messages, is saved in settings `email_ai_check_last_run`.
+- Admin only, no screen: `GET /api/admin/email-checks?days=3` (verdict per email) and
+  `POST /api/admin/email-checks/run` (`recheck_gmail_id` forgets one email's verdict first).
+If StageOne still does not come in after the deploy, the verdict list / last-run errors say why.

@@ -32,6 +32,21 @@ function adminOnly(req, res, next) {
   next();
 }
 
+// Phase 233 — what the mail check for leads decided about each email of the last days, and a
+// button-less way to run it now / look at one email again (no screen; used to find out why an
+// email did not become a lead).
+router.get('/email-checks', adminOnly, async (req, res) => {
+  try {
+    res.json(await require('../services/emailLeadCheck').recentChecks(req.query.days));
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+router.post('/email-checks/run', adminOnly, async (req, res) => {
+  try {
+    const summary = await require('../services/emailLeadCheck').runNow(req.body?.recheck_gmail_id || null);
+    res.json(summary || { busy: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // GET /api/admin/settings
 router.get('/settings', adminOnly, async (req, res) => {
   try {
