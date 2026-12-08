@@ -826,8 +826,11 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
                       לא סגרו
                     </button>
                   )}
+                  {/* What the tap did — floats above the bottom bar so it is seen wherever the chain is
+                      scrolled to (under the chain it fell below the fold on a phone) */}
                   {stageNote && (
-                    <div role="status" className={`basis-full text-sm font-bold rounded-lg px-3 py-1.5 mt-0.5 ${stageNote.back ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200'}`}>
+                    <div role="status" style={{ bottom: 'calc(var(--crm-nav-h, 0px) + 14px)' }}
+                      className={`fixed inset-x-0 mx-auto w-fit max-w-[88vw] z-[60] text-sm font-black rounded-full px-4 py-2 shadow-xl border-2 ${stageNote.back ? 'bg-amber-100 text-amber-900 border-amber-400' : 'bg-emerald-100 text-emerald-900 border-emerald-400'}`}>
                       {stageNote.back ? '↩ ' : '✓ '}{stageNote.text}
                     </div>
                   )}

@@ -6,6 +6,8 @@ updated: 2026-12-08
 
 # Now
 
+## 2026-12-08 — Phase 238 (1.98.1): status-change note is a floating pill above the bottom bar
+
 ## 2026-12-08 — Phase 237 (1.98.0): status chain answers at once (optimistic save + note), global press effect on buttons, guide topic "statuses"
 
 ## 2026-12-08 — Phase 236 (1.97.0): check-in day list is its own page `/rsvps/checkin/:day` in the dark guest look, with search by name or phone

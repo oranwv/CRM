@@ -6485,3 +6485,9 @@ press should look like a press, on the buttons of the whole system; (c) going ba
 - Checked (9 Playwright checks, phone size; the save request was held back on purpose): pressed style,
   status shown before the server answers, both notes, saved value kept after reload, rollback on failure.
   Not checked: production; the press effect on every screen (one global rule).
+
+### Phase 238 — Status note floats above the bottom bar ✅ Built 2026-12-08 (1.98.1)
+Follow-up to Phase 237, found in my own screenshot: on a phone the note under the status chain ("↩ חזר
+לסטטוס …") fell below the fold, behind the bottom bar. It is now a floating pill fixed just above the
+bottom bar, seen wherever the chain is scrolled to. Checked: the note's box is on screen and above the bar,
+and the other nine checks still pass.
