@@ -6,6 +6,11 @@ updated: 2026-12-08
 
 # Now
 
+## 2026-12-08 — Phase 240 (1.99.0): כספים — financial insights screen (/finance/insights), tasks under כספים, income by upload only, card-statement notice → task
+
+- Not pushed yet when written: local main also holds the merge of origin 1.98.1 with the mail-check fix that sat unpushed on the Mac (now 1.98.2 / Phase 239). Push needs Oran's OK.
+- Open: is oranwv@gmail.com connected to the finance mail scan (needed for the statement-notice task); first look at the real numbers (categories by AI, false "fixed charge" hits); more providers in the contact list.
+
 ## 2026-12-08 — Phase 239 (1.98.2, was 1.94.2 / Phase 233 unpushed on the Mac): mail check — cut AI answer
 
 - StageOne's detailed inquiry never became a lead: most likely the 350-token limit cut the JSON and the email failed every hour (inferred; no log access). Limit raised + retry; last run summary in settings `email_ai_check_last_run`; admin endpoints `/api/admin/email-checks` and `/email-checks/run`.

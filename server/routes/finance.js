@@ -1,7 +1,9 @@
 const router = require('express').Router();
 const pool   = require('../db/pool');
 const multer = require('multer');
-const { reconcile, parseKartesetAny, findMissing, fingerprint, DEFAULT_EXCLUSIONS } = require('../services/financeReconcile');
+const { reconcile, parseKartesetAny, findMissing, fingerprint, DEFAULT_EXCLUSIONS, detectFileType } = require('../services/financeReconcile');
+const insights = require('../services/financeInsights');
+const insightActions = require('../services/financeInsightActions');
 const { scanRange, scanStatus, buildConnectUrl } = require('../services/financeInvoiceScanner');
 const { listMonths, sendToAccountant, sendStatus } = require('../services/accountantSendService');
 const review = require('../services/invoiceReviewService');
@@ -214,6 +216,16 @@ router.post('/reconcile', upload.fields([
     const results = await applyReconcileResults(periodId, entries, karteset, missing);
     await snapshotEntries(periodId, entries); // enables karteset-only re-compare later
     if (!kartesetFromStore) await snapshotKarteset(periodId, karteset); // enables expenses-only compare later
+
+    // Phase 240: when the owner allowed it, the credits (זכות) of the bank statements feed the income insights
+    try {
+      const { rows: [inc] } = await pool.query("SELECT value FROM settings WHERE key = 'finance_income_from_bank'");
+      if (inc?.value === '1') {
+        for (const f of expenseFiles) {
+          if (detectFileType(f.buffer, f.originalname || '') === 'bank') await insightActions.saveIncome(await insightActions.parseBankCredits(f.buffer), 'bank');
+        }
+      }
+    } catch (e) { console.error('[Finance] bank income error:', e.message); }
 
     res.json({
       ...results,
@@ -572,6 +584,146 @@ router.post('/review/restore/:id', async (req, res) => {
 
 // GET /api/finance/review/preview-token — short-lived token for <img src> URLs
 router.get('/review/preview-token', (req, res) => res.json({ token: previews.issuePreviewToken(req.user.id) }));
+
+// ── Phase 240: financial insights ─────────────────────────────────────────────
+const setSetting = (key, value) => pool.query(
+  `INSERT INTO settings (key, value, updated_at) VALUES ($1, $2, NOW())
+   ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = NOW()`, [key, value]);
+
+// kind + item of one insight key, out of a computed insights object
+function findInsight(data, key) {
+  const lists = { hike: data.hikes, small: data.small, dup: data.duplicates, new: data.newMerchants };
+  const kind = String(key).split(':')[0];
+  const item = (lists[kind] || []).find(i => i.insight === key);
+  return item ? { kind, item } : null;
+}
+
+// GET /api/finance/insights?months=3|6|12
+router.get('/insights', async (req, res) => {
+  try { res.json(await insights.getInsights(req.query.months)); }
+  catch (err) { console.error('[Finance] insights error:', err.message); res.status(500).json({ error: err.message }); }
+});
+
+// PUT /api/finance/insights/category  { merchant_key, category } — the user's correction wins over the AI
+router.put('/insights/category', async (req, res) => {
+  const key = String(req.body?.merchant_key || '').trim(), cat = String(req.body?.category || '');
+  if (!key || !insights.CATEGORIES[cat]) return res.status(400).json({ error: 'קטגוריה לא תקינה' });
+  try {
+    await pool.query(
+      `INSERT INTO finance_merchant_categories (merchant_key, category, source, updated_at) VALUES ($1, $2, 'user', NOW())
+       ON CONFLICT (merchant_key) DO UPDATE SET category = $2, source = 'user', updated_at = NOW()`, [key, cat]);
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// GET /api/finance/insights/action?insight=<key> — who to contact, what to say, a ready email
+router.get('/insights/action', async (req, res) => {
+  try {
+    const data = await insights.getInsights(12);
+    const found = !data.empty && findInsight(data, req.query.insight);
+    if (!found) return res.status(404).json({ error: 'התובנה כבר לא קיימת' });
+    res.json({ ...(await insightActions.buildAction(found.kind, found.item)), insight: found.item.insight, task: found.item.task });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// POST /api/finance/insights/tasks  { insights: [key…] } | { all: true } | { smallAll: true }
+// Tasks go to ניהול משימות under כספים, to whoever pressed. An insight whose task is still open
+// is skipped; "all" also skips an insight that got a task in the last 60 days.
+router.post('/insights/tasks', async (req, res) => {
+  try {
+    const data = await insights.getInsights(12);
+    if (data.empty) return res.status(400).json({ error: 'אין נתונים' });
+    const b = req.body || {};
+    const { rows: existing } = await pool.query(
+      `SELECT t.insight_key, t.created_at, h.status FROM finance_insight_tasks t LEFT JOIN hub_tasks h ON h.id = t.hub_task_id`);
+    const prev = new Map(existing.map(r => [r.insight_key, r]));
+    const blocked = (key, strict) => {
+      const p = prev.get(key);
+      if (!p) return false;
+      if (p.status === 'open' || p.status === 'pending_approval') return true;
+      return strict && (Date.now() - new Date(p.created_at).getTime()) < 60 * 86400000;
+    };
+    const due = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+    const insert = async (key, title, notes, amountMonthly) => {
+      const { rows: [t] } = await pool.query(
+        `INSERT INTO hub_tasks (title, notes, category, is_private, assigned_to, created_by, due_date)
+         VALUES ($1, $2, 'finance', FALSE, $3, $3, $4) RETURNING id`, [title, notes, req.user.id, due]);
+      await pool.query(
+        `INSERT INTO finance_insight_tasks (insight_key, hub_task_id, amount_monthly, created_by) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (insight_key) DO UPDATE SET hub_task_id = $2, amount_monthly = $3, created_by = $4, created_at = NOW()`,
+        [key, t.id, amountMonthly, req.user.id]);
+    };
+    let created = 0, skipped = 0;
+    const one = async (kind, item, strict) => {
+      if (blocked(item.insight, strict)) { skipped++; return; }
+      const t = await insightActions.taskFor(kind, item);
+      await insert(item.insight, t.title, t.notes, t.amountMonthly);
+      created++;
+    };
+    const smallAll = async (strict) => {
+      const list = data.small.filter(s => !blocked(s.insight, false));
+      if (!list.length) return;
+      if (blocked('small:all', strict)) { skipped++; return; }
+      const sum = list.reduce((x, s) => x + s.monthly, 0);
+      const money = (n) => Number(n).toLocaleString('he-IL', { maximumFractionDigits: 2 });
+      const notes = `יחד ${money(sum)} ₪ לחודש · ${money(sum * 12)} ₪ בשנה.\n\n${list.map(s => `• ${s.name} – ${money(s.monthly)} ₪ לחודש, ${s.months} חודשים (${s.source}${s.card ? ` ${s.card}` : ''})`).join('\n')}\n\nמה עושים:\n1. לעבור על הרשימה ולסמן מה עדיין בשימוש.\n2. לבטל את מה שלא – באתר או באפליקציה של כל שירות.\n3. חיוב שלא מזהים – לבקש מחברת האשראי פרטים על בית העסק.\n\nנוצר מתוך "תובנות פיננסיות" במסך כספים.`;
+      await insert('small:all', `לבדוק ${list.length} חיובים קבועים קטנים (${money(sum)} ₪ לחודש)`, notes, null);
+      created++;
+    };
+    if (b.all) {
+      for (const h of data.hikes) await one('hike', h, true);
+      await smallAll(true);
+      for (const d of data.duplicates) await one('dup', d, true);
+      for (const n of data.newMerchants) await one('new', n, true);
+    } else if (b.smallAll) {
+      await smallAll(false);
+    } else {
+      for (const key of (Array.isArray(b.insights) ? b.insights : []).slice(0, 50)) {
+        const found = findInsight(data, key);
+        if (found) await one(found.kind, found.item, false); else skipped++;
+      }
+    }
+    res.json({ ok: true, created, skipped });
+  } catch (err) { console.error('[Finance] insight tasks error:', err.message); res.status(500).json({ error: err.message }); }
+});
+
+// POST /api/finance/income/upload — income reports (xlsx / xls / csv, e.g. חשבונית ירוקה) or a bank
+// statement PDF (its credits). Uploading the same file twice adds nothing.
+router.post('/income/upload', upload.array('files', 6), async (req, res) => {
+  if (!req.files?.length) return res.status(400).json({ error: 'לא הועלו קבצים' });
+  const out = { added: 0, read: 0, files: [], errors: [] };
+  for (const f of req.files) {
+    const fname = Buffer.from(f.originalname || '', 'latin1').toString('utf8');
+    try {
+      let rows, source = 'upload';
+      if (f.buffer.slice(0, 4).toString() === '%PDF') {
+        if (detectFileType(f.buffer, fname) !== 'bank') throw new Error(`"${fname}": קובץ PDF נקרא רק כשהוא דף חשבון בנק. דוח הכנסות צריך להיות אקסל או CSV`);
+        rows = await insightActions.parseBankCredits(f.buffer); source = 'bank';
+      } else rows = insightActions.parseIncomeSheet(f.buffer, fname);
+      if (!rows.length) throw new Error(`"${fname}": לא נמצאו שורות הכנסה בקובץ`);
+      const added = await insightActions.saveIncome(rows, source);
+      out.read += rows.length; out.added += added; out.files.push({ name: fname, rows: rows.length, added, source });
+    } catch (err) { out.errors.push(err.message); }
+  }
+  if (!out.files.length) return res.status(400).json({ error: out.errors.join(' · ') });
+  await setSetting('finance_income_prompt', 'answered').catch(() => {});
+  res.json(out);
+});
+
+// PUT /api/finance/income/settings  { fromBank?: boolean, dismissed?: boolean }
+router.put('/income/settings', async (req, res) => {
+  try {
+    if (typeof req.body?.fromBank === 'boolean') await setSetting('finance_income_from_bank', req.body.fromBank ? '1' : '0');
+    if (typeof req.body?.dismissed === 'boolean') await setSetting('finance_income_prompt', req.body.dismissed ? 'dismissed' : 'open');
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// DELETE /api/finance/income — clears the uploaded income data (to start over after a wrong file)
+router.delete('/income', async (req, res) => {
+  try { const { rowCount } = await pool.query('DELETE FROM finance_income_entries'); res.json({ ok: true, deleted: rowCount }); }
+  catch (err) { res.status(500).json({ error: err.message }); }
+});
 
 // GET /api/finance/invoice-preview/:driveId?size=full|thumb&t=<token>
 // Mounted in index.js WITHOUT requireAuth (an <img> cannot send headers);

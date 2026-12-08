@@ -32,6 +32,7 @@ import MyActivityPage   from './pages/MyActivityPage';
 import TaskHubPage      from './pages/TaskHubPage';
 import CostsPage        from './pages/CostsPage';
 import FinancePage      from './pages/FinancePage';
+import FinanceInsightsPage from './pages/finance/FinanceInsightsPage';
 import JobsPage          from './pages/candidates/JobsPage';
 import CandidateListPage from './pages/candidates/CandidateListPage';
 import ClockPage        from './pages/attendance/ClockPage';
@@ -499,7 +500,7 @@ function AppShellNav() {
     : isProfit
     ? [{ path: '/sales-performance', icon: '💰', label: 'רווחים' }]
     : isFinance
-    ? [{ path: '/finance', icon: '💰', label: 'כספים' }]
+    ? [{ path: '/finance', icon: '💰', label: 'כספים' }, { path: '/finance/insights', icon: '📊', label: 'תובנות' }]
     : isManagement
     ? [
         { path: '/management',     icon: '📈', label: 'ניהול' },
@@ -798,6 +799,16 @@ function AppRoutes() {
             <>
               <div className="crm-header-spacer pt-11" />
               <FinancePage />
+              <AppShellNav />
+              <div className="pb-28" />
+            </>
+          </PrivateRoute>
+        } />
+        <Route path="/finance/insights" element={
+          <PrivateRoute>
+            <>
+              <div className="crm-header-spacer pt-11" />
+              <FinanceInsightsPage />
               <AppShellNav />
               <div className="pb-28" />
             </>

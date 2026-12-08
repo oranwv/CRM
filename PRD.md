@@ -6504,3 +6504,50 @@ again every hour with the same result. Not confirmed — this session cannot rea
 - Admin only, no screen: `GET /api/admin/email-checks?days=3` (verdict per email) and
   `POST /api/admin/email-checks/run` (`recheck_gmail_id` forgets one email's verdict first).
 If StageOne still does not come in after the deploy, the verdict list / last-run errors say why.
+
+### Phase 240 — כספים: financial insights (תובנות פיננסיות) ✅ Built 2026-12-08 (1.99.0) — logic run on sample data, page seen in Chromium with mocked API; not run against the real database
+Oran: wants insights in כספים on top of what exists — expense breakdown, income breakdown (if there is data),
+odd small services that can be dropped, fixed charges that went up on their own (Bezeq / Golan), the yearly
+cost, and tasks created automatically under כספים. Later in the same chat: income only from what the customer
+uploads (חשבונית ירוקה or any income report; the bank if he allows) — never from the CRM; for every change —
+how to contact, what to say, an email draft and the address; design in the look of אישורי הגעה. Approved on a
+mock-up (Design artifact "CRM כספים — תובנות פיננסיות").
+- **Email check first (his request):** the card statements do not arrive by email. In oranwv@gmail.com MAX
+  ("פירוט החיובים לכרטיסי לאומי… מוכנים לצפייה") and CAL ("דף פירוט החיוב החודשי שלך זמין") send only a notice;
+  the business mailbox has none at all. So uploading stays, and the notice now opens a task (below).
+- **Data:** `finance_period_entries` (every bank / CAL / MAX row of every period) — nothing new to upload. A row
+  that sits in two periods counts once; the bank row that pays a card company is dropped (its detail is in the
+  card file). Salary rows stay (category שכר) although the reconciliation excludes them.
+- **`services/financeInsights.js`:** merchant key (name without ח.פ. suffixes / reference numbers); category by
+  keyword rules, else AI once per merchant (`gpt-4o-mini`, feature `finance-insights`, in the background, saved in
+  `finance_merchant_categories`; a user's correction wins). Breakdown by category / merchant / source / month.
+  Fixed charge = a merchant seen in 3+ months, one charge a month in 75%+ of them, still charged in the last two
+  data months, 60%+ of the amounts within 25% of the median; wages and taxes are left out. Price rise = the last
+  price against the median of up to three months before it began, at least ₪2 and 3%, at most double; utilities
+  are marked "לפי צריכה" and never count as a rise. Small = fixed, up to ₪100 a month. Double charge = same
+  merchant, amount and source up to 3 days apart in the last two months (not for merchants charged 3+ times a
+  month). New merchant = first ever charge in the latest month, ₪150+, when there are 3+ months of history.
+- **`services/financeInsightActions.js`:** "מה עושים" per insight — contact, phone script, email draft, steps —
+  from templates (no AI). Contact details only with a source: Golan Telecom from its own contact page (8.12.2026);
+  Bezeq's 199 is marked as not taken from the official site. Otherwise the address the supplier's invoices come
+  from (`finance_invoice_files`, no-reply senders skipped) or "לא נמצאו פרטי קשר מאומתים".
+- **Tasks:** `POST /api/finance/insights/tasks` (`insights: [key]` / `all` / `smallAll`) writes `hub_tasks` with
+  category `finance` (the category already existed in ניהול משימות) for whoever pressed, due in 7 days;
+  `finance_insight_tasks` keeps one task per insight key (an open task blocks a second one; "all" also skips an
+  insight that got a task in the last 60 days). "נחסך עד היום" = closed tasks whose charge is now lower or gone,
+  times 12.
+- **Income:** `finance_income_entries`, filled only by `POST /api/finance/income/upload` (xlsx / xls / csv with
+  a date column and an amount column, found by header; or a bank statement PDF — its credit rows) and, when
+  setting `finance_income_from_bank` = 1, by the credits of bank PDFs uploaded to the reconciliation from then
+  on. The same file twice adds nothing. An income report as a PDF is not read. `DELETE /api/finance/income` clears.
+- **Statement notice → task:** `financeInvoiceScanner.statementNoticeTask` — a subject like "דף הפירוט… מוכן /
+  זמין / ממתין", up to 20 days old, opens one hub task (כספים) for the first admin. Works only for a mailbox
+  that is connected to the finance scan — whether oranwv@gmail.com is connected was not checked.
+- **Client:** `/finance/insights` (`pages/finance/FinanceInsightsPage.jsx`), a second tab "תובנות" in the כספים
+  bottom bar. The existing כספים page is untouched.
+- **Not built (was in the mock-up or the talk):** yearly-renewal reminder, supplier price creep per event,
+  monthly WhatsApp summary, reading the Bezeq invoice to say what changed, automatic download from the card
+  sites. The provider contact list has two entries.
+- Checked: `analyse` on a made-up half year (Bezeq 189→229, Golan 59→69, a ₪55 subscription, a double charge, a
+  new merchant) gives the expected lists; the income reader on a sample sheet; `node --check`; client builds;
+  eslint clean on the new page; the page and the "מה עושים" window seen at phone width with a mocked API.

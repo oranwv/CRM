@@ -65,3 +65,10 @@ question; unidentified bottles are framed on the photo and named from the drinks
 not on the list are added to it on save.
 From Phase 207 the photo count works only in the system-created drinks list (`op_checklists.kind = 'drinks'`,
 "מלאי משקאות") — owner rule: drinks and other supplies (napkins…) never share a list.
+
+## Finance insights (Phase 240, 2026-12-08)
+- `/finance/insights` reads `finance_period_entries` only; income comes only from uploads (`finance_income_entries`) — by the owner's decision never from CRM payments.
+- Card statements (MAX / CAL) do not arrive by email, only a "ready on the site" notice (seen in oranwv@gmail.com); the notice opens a hub task, the file is still uploaded by hand.
+- Tasks from insights are `hub_tasks` with category `finance`, one per insight key (`finance_insight_tasks`).
+- Provider contact details are added to `financeInsightActions.PROVIDERS` only with a named source.
+

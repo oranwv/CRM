@@ -1096,6 +1096,33 @@ migrate(`
   ALTER TABLE hub_tasks ADD COLUMN IF NOT EXISTS remind_sent_at TIMESTAMPTZ;
 `).catch(err => console.error('[DB] hub_tasks due_time migration error:', err.message));
 
+// Phase 240 (2026-12-08): financial insights — merchant categories, uploaded income, tasks made from insights.
+migrate(`
+  CREATE TABLE IF NOT EXISTS finance_merchant_categories (
+    merchant_key TEXT PRIMARY KEY,
+    category VARCHAR(20) NOT NULL,
+    source VARCHAR(10) NOT NULL DEFAULT 'ai',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE TABLE IF NOT EXISTS finance_income_entries (
+    id SERIAL PRIMARY KEY,
+    entry_date DATE,
+    name TEXT,
+    doc_type TEXT,
+    amount NUMERIC NOT NULL,
+    source VARCHAR(10) NOT NULL,
+    fingerprint TEXT UNIQUE NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE TABLE IF NOT EXISTS finance_insight_tasks (
+    insight_key TEXT PRIMARY KEY,
+    hub_task_id INT REFERENCES hub_tasks(id) ON DELETE SET NULL,
+    amount_monthly NUMERIC,
+    created_by INT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+`).catch(err => console.error('[DB] finance insights migration error:', err.message));
+
 // Phase 92 (2026-11-18): handing a blocked user's leads / tasks to someone else, restorable.
 migrate(`
   CREATE TABLE IF NOT EXISTS user_transfers (

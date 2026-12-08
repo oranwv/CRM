@@ -341,6 +341,31 @@ async function downloadFromLink(url) {
 
 // ── Main scan ─────────────────────────────────────────────────────────────────
 
+// Phase 240 — MAX / CAL only announce by email that the monthly statement is ready on their site;
+// the file itself never arrives. The notice opens a task (ניהול משימות, כספים) for the first admin,
+// once per email, and only for a fresh notice so a first scan of old mail does not open a pile.
+const STATEMENT_NOTICE = /(פירוט החיובים|דף פירוט|דף הפירוט).{0,80}(מוכנ|זמין|ממתין)/;
+async function statementNoticeTask({ gmailId, subject, date }) {
+  if (!STATEMENT_NOTICE.test(subject || '')) return;
+  if (!(date instanceof Date) || isNaN(date) || Date.now() - date.getTime() > 20 * 86400000) return;
+  const key = `statement:${gmailId}`;
+  const { rowCount } = await pool.query('SELECT 1 FROM finance_insight_tasks WHERE insight_key = $1', [key]);
+  if (rowCount) return;
+  const { rows: [u] } = await pool.query(
+    `SELECT id FROM users WHERE (role = 'admin' OR roles @> ARRAY['admin']::text[]) AND NOT COALESCE(blocked, false) ORDER BY id LIMIT 1`);
+  if (!u) return;
+  const day = new Intl.DateTimeFormat('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', year: 'numeric' }).format(date);
+  const due = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
+  const { rows: [t] } = await pool.query(
+    `INSERT INTO hub_tasks (title, notes, category, is_private, assigned_to, created_by, due_date)
+     VALUES ($1, $2, 'finance', FALSE, $3, $3, $4) RETURNING id`,
+    ['להוריד ולהעלות את דף הפירוט של האשראי',
+     `הגיעה הודעה במייל ב-${day}: "${String(subject).slice(0, 140)}".\nלהיכנס לאתר חברת האשראי, להוריד את דף הפירוט ולהעלות אותו במסך כספים.\n\nנוצר אוטומטית מסריקת המייל.`,
+     u.id, due]);
+  await pool.query(
+    'INSERT INTO finance_insight_tasks (insight_key, hub_task_id, created_by) VALUES ($1, $2, $3) ON CONFLICT (insight_key) DO NOTHING', [key, t.id, u.id]);
+}
+
 async function listScanAccounts() {
   const accounts = [{ email: 'primary', auth: primaryAuth() }];
   const { rows } = await pool.query('SELECT email, token_json FROM finance_gmail_accounts WHERE active = TRUE');
@@ -424,6 +449,9 @@ async function scanRange(from, to) {
           walkParts(msg.payload, parts);
           const pdfAttachments = parts.attachments.filter(a => /\.pdf$/i.test(a.filename) || (a.mimeType || '').includes('pdf'));
           const links = extractLinks(parts.text, parts.html);
+
+          // Phase 240: a card company's "דף הפירוט מוכן" notice becomes a task to download and upload it
+          await statementNoticeTask({ gmailId: m.id, subject, date: emailDate }).catch(e => console.error('[InvoiceScan] statement notice:', e.message));
 
           // Stage 1 — cheap prefilter
           const haystack = `${subject} ${msg.snippet || ''} ${parts.text.slice(0, 2000)}`.toLowerCase();
