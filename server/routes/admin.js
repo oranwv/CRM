@@ -16,6 +16,12 @@ const kbUpload    = multer({ storage: multer.memoryStorage(), limits: { fileSize
 const mediaUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 60 * 1024 * 1024 } }); // KB media (images/videos)
 
 const ROLE_PRIORITY = ['admin','sales','production'];
+// Phase 214: a department manager (מנהל הפקה / ספקים / תפעול / כספים) always holds his department's
+// own role too, so every existing check for that department keeps working unchanged.
+const DEPT_OF_MANAGER = { production_manager: 'production', suppliers_manager: 'suppliers', operations_manager: 'operations', finance_manager: 'finance' };
+function withDeptRoles(roles) {
+  return [...new Set([...roles, ...roles.map(r => DEPT_OF_MANAGER[r]).filter(Boolean)])];
+}
 function deriveRole(roles) {
   return ROLE_PRIORITY.find(r => roles.includes(r)) || 'sales';
 }
@@ -74,7 +80,7 @@ router.get('/users', adminOnly, async (req, res) => {
     const { rows } = await pool.query(
       `SELECT id, username, display_name, email, phone, role, roles, blocked, shabbat_mode, created_at, app_platform, app_version, app_registered_at,
               EXISTS (SELECT 1 FROM user_transfers x WHERE x.from_user = users.id AND x.restored_at IS NULL) AS has_open_transfer
-       FROM users ORDER BY display_name`
+       FROM users WHERE NOT COALESCE(attendance_guest, false) ORDER BY display_name`
     );
     res.json(rows);
   } catch (err) {
@@ -102,7 +108,7 @@ router.get('/users/:id/password', adminOnly, async (req, res) => {
 router.post('/users', adminOnly, async (req, res) => {
   const { username, display_name, email, phone, roles, blocked, shabbat_mode, password } = req.body;
   if (!username || !password) return res.status(400).json({ error: 'שם משתמש וסיסמה הם שדות חובה' });
-  const rolesArr = Array.isArray(roles) && roles.length ? roles : ['sales'];
+  const rolesArr = withDeptRoles(Array.isArray(roles) && roles.length ? roles : ['sales']);
   const primaryRole = deriveRole(rolesArr);
   try {
     const hash = await bcrypt.hash(password, 10);
@@ -122,7 +128,7 @@ router.post('/users', adminOnly, async (req, res) => {
 // PUT /api/admin/users/:id
 router.put('/users/:id', adminOnly, async (req, res) => {
   const { username, display_name, email, phone, roles, blocked, shabbat_mode, password } = req.body;
-  const rolesArr = Array.isArray(roles) && roles.length ? roles : ['sales'];
+  const rolesArr = withDeptRoles(Array.isArray(roles) && roles.length ? roles : ['sales']);
   const primaryRole = deriveRole(rolesArr);
   try {
     if (password && password.trim()) {
@@ -139,6 +145,7 @@ router.put('/users/:id', adminOnly, async (req, res) => {
       );
     }
     if (blocked) await pool.query('UPDATE users SET app_registered_at = NULL WHERE id = $1', [req.params.id]);
+    try { require('../middleware/auth').forgetUser(req.params.id); } catch {} // Phase 216: new roles apply on his next request
     const { rows } = await pool.query(
       'SELECT id, username, display_name, email, phone, role, roles, blocked, shabbat_mode, created_at FROM users WHERE id=$1',
       [req.params.id]

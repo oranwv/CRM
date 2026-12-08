@@ -9,6 +9,27 @@ const { getSignedUrl } = require('../services/storageService');
 const { openai: meteredOpenAI } = require('../services/openaiClient');
 const getClient = () => meteredOpenAI('assistant-chat');
 const assistantActions = require('../services/assistantActions'); // Phase 168: actions on leads and cards
+const { requestedAttachments } = require('../services/assistantAttachments'); // Phase 221
+const systemGuide = require('../services/systemGuide');
+
+// ── Phase 224: things a manager taught the assistant ─────────────────────────────────────────
+// A correction ("לא, זה לא אישור ניהול חשבון") or "תזכור ש…" from a manager becomes a card; once he
+// confirms it, the rule is stored and goes into the prompt of every user's assistant.
+const canTeach = (roles) => roles.includes('admin') || roles.includes('manager');
+const cleanLesson = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+const LESSON_LIMIT = 80;
+const LESSON_TOOL = {
+  type: 'function',
+  function: {
+    name: 'propose_lesson',
+    description: 'מציג למנהל כרטיס "לזכור מעכשיו?" עם כלל שהעוזר ילמד לתמיד. קרא לזה כשהמשתמש מתקן אותך ("לא, זה לא…", "טעית", "זה לא נכון, …") או מבקש שתזכור / שתדע משהו מעכשיו ("תזכור ש…", "מעכשיו כש… אז…"). אל תקרא לזה על דברים חד-פעמיים או על מידע על ליד מסוים.',
+    parameters: {
+      type: 'object',
+      properties: { text: { type: 'string', description: 'הכלל, במשפט אחד או שניים, מנוסח כך שיהיה ברור גם בלי השיחה הזו. למשל: "אישור ניהול חשבון הוא מסמך מהבנק; הוא לא אישור ניכוי מס במקור ולא אישור ניהול ספרים."' } },
+      required: ['text'],
+    },
+  },
+}; // Phase 218: the user guide the assistant explains the system from
 
 const ADMIN_SET   = new Set(['admin', 'manager']);
 const SALES_SET   = new Set(['admin', 'manager', 'sales_manager', 'sales']);
@@ -466,22 +487,18 @@ async function bookMeetingForLead({ lead, date, start_time, end_time, host_user_
     lead, title: String(title || '').trim() || `פגישה עם ${lead.name}`, start, end,
     guestEmail: lead.email || null, guestName: lead.name, sendInvite: false,
     hostUserId: host_user_id ? Number(host_user_id) : actor.id, actor,
+    customerMessageFollows: !!(send_whatsapp && lead.phone),
   });
   const out = { eventId: booked.eventId, done: ['פגישה נקבעה'], failed: [] };
   if (send_whatsapp && lead.phone) {
     const { normalizePhone } = require('../utils/phoneUtils');
     const to = normalizePhone(lead.phone);
     if (to) {
-      const dateHe = new Date(start).toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Jerusalem' });
-      const text = `שלום! קישור לפגישה שנקבעה לך ל-${dateHe} בשעה ${st} ב${biz().name}:\n${booked.icsUrl}`;
-      const sent = await sendTextToPhones([to], text);
-      if (sent.length) {
-        await pool.query(
-          `INSERT INTO messages (lead_id, channel, direction, body, timestamp, contact_value, sent_by) VALUES ($1, 'whatsapp', 'outbound', $2, NOW(), $3, $4)`,
-          [lead.id, text, to, actor.id]
-        );
+      // Phase 218: the booking message carries "is the date OK" buttons (same as the lead card)
+      try {
+        await require('../services/meetingRsvpService').sendBookingMessage({ meetingId: booked.meetingId, phone: to, sentBy: actor.id });
         out.done.push('נשלח וואטסאפ ללקוח');
-      } else out.failed.push('וואטסאפ ללקוח');
+      } catch (e) { console.error('[Chat] booking message failed:', e.message); out.failed.push('וואטסאפ ללקוח'); }
       if (lead.email) { const { sendMeetingInvite } = require('../services/calendarService'); sendMeetingInvite(booked.eventId).catch(() => {}); }
     }
   }
@@ -519,7 +536,8 @@ function israelToISO(date, time) {
 }
 
 function getToolsForUser(userRoles) {
-  const tools = [TOOL_DEFS.get_my_tasks, TOOL_DEFS.propose_task, TOOL_DEFS.propose_hub_task];
+  const tools = [systemGuide.toolDef(userRoles), TOOL_DEFS.get_my_tasks, TOOL_DEFS.propose_task, TOOL_DEFS.propose_hub_task];
+  if (canTeach(userRoles)) tools.push(LESSON_TOOL); // Phase 224
   // Phase 168 — everything on a lead's card, always as a card the user confirms (services/assistantActions.js)
   const X = assistantActions.TOOL_DEFS;
   if (hasRole(userRoles, LEAD_SET)) tools.push(X.propose_lead_update, X.propose_contact, X.propose_task_change, X.propose_callback, X.propose_message, X.propose_send_file, X.propose_checklist);
@@ -542,6 +560,14 @@ async function executeTool(name, args, user) {
   const isAM = hasRole(userRoles, ALL_LEADS_SET);
 
   if (assistantActions.TOOL_DEFS[name]) return assistantActions.buildProposal(name, args, user, { isAM });
+  if (name === 'get_system_guide') return systemGuide.read(args.topics, userRoles);
+  if (name === 'propose_lesson') {
+    if (!canTeach(userRoles)) return { error: 'רק מנהל יכול ללמד את העוזר' };
+    const text = cleanLesson(args.text);
+    if (text.length < 8) return { question: 'מה בדיוק לזכור? נסח את הכלל במשפט אחד.' };
+    return { proposal: { kind: 'api', icon: '📌', title: 'לזכור מעכשיו?', confirm: 'אשר', lines: [text, 'יחול על כל המשתמשים. אפשר לערוך או למחוק בהגדרות ← בסיס ידע לעוזר AI.'],
+      calls: [{ method: 'POST', path: '/api/chat/lessons', body: { text } }] } };
+  }
 
   switch (name) {
     case 'get_my_tasks': {
@@ -1093,6 +1119,11 @@ function formatToolResult(name, result) {
     return JSON.stringify(result);
   }
   if (result?.error) return `שגיאה: ${result.error}`;
+  if (name === 'get_system_guide') {
+    return result.text
+      ? `מדריך המערכת (${result.found.join(', ')}):\n\n${result.text}\n\nענה רק מתוך הטקסט הזה, עם שמות המסכים והכפתורים בדיוק כפי שהם כתובים כאן. מה שלא כתוב כאן — אינך יודע; אמור זאת ואל תנחש.`
+      : 'לא נמצא נושא מתאים במדריך. אמור למשתמש שאינך יודע איך עושים את זה במערכת, ואל תנחש.';
+  }
 
   switch (name) {
     case 'get_leads':
@@ -1259,25 +1290,29 @@ router.post('/', requireAuth, async (req, res) => {
     }
 
     // Load knowledge base from DB
-    const [{ rows: [knowledgeRow] }, { rows: kbFiles }, { rows: kbMedia }] = await Promise.all([
+    const [{ rows: [knowledgeRow] }, { rows: kbFiles }, { rows: kbMedia }, { rows: lessons }] = await Promise.all([
       pool.query("SELECT value FROM settings WHERE key = 'ai_knowledge_text'"),
       pool.query("SELECT id, filename, content_text, stored_name FROM ai_knowledge_files ORDER BY created_at DESC"),
       pool.query("SELECT id, title, description, media_type FROM ai_knowledge_media ORDER BY created_at DESC"),
+      pool.query('SELECT text FROM assistant_lessons ORDER BY id DESC LIMIT $1', [LESSON_LIMIT]).catch(() => ({ rows: [] })),
     ]);
+    const lessonsSection = lessons.length
+      ? `\n\n## דברים שלמדת מהמנהלים (כללים מחייבים — הם גוברים על מה שנראה לך הגיוני):\n` + lessons.map(l => `- ${l.text}`).join('\n')
+      : '';
     const mediaSection = kbMedia.length
-      ? `\n\n## מדיה זמינה להצגה למשתמש:\nכשזה עוזר לתשובה (למשל שאלה "איך מפעילים..."), הצג את המדיה על ידי כתיבת התגית בשורה נפרדת בדיוק בפורמט [[media:ID]] — בנוסף להסבר טקסטואלי. הצג רק מדיה רלוונטית, ואל תמציא מזהים.\n`
+      ? `\n\n## תמונות וסרטונים של העסק שאפשר למסור למשתמש (להצגה, להורדה או לשליחה בוואטסאפ):\nברשימה יש גם מסמכים של העסק שצולמו (למשל רישיון עסק, ביטוח, תעודת כשרות, אישורי מס) וגם סרטוני הדרכה. אחרי הנקודתיים כתוב מתי למסור כל פריט. כשהמשתמש מבקש לקבל / לראות / לשלוח אחד מהם ("תשלח לי את...", "הלקוח מבקש..."), או כשהפריט עוזר לתשובה (למשל "איך מפעילים...") — כתוב את התגית בשורה נפרדת בדיוק בפורמט [[media:ID]], עם משפט קצר. הצ'אט מציג את הפריט עם כפתורי הורדה ושליחה. אם יש ברשימה פריט שמתאים לבקשה — אל תכתוב שאינך יכול לשלוח אותו. מסור פריט רק כשהוא המסמך שביקשו, ולא מסמך אחר ששמו דומה: "אישור ניהול חשבון" (מהבנק) אינו "אישור ניהול ספרים" ואינו "אישור ניכוי מס במקור"; ביטוח אינו רישיון. אם המסמך שביקשו לא נמצא ברשימה — כתוב שהוא לא נמצא בבסיס הידע, ואפשר לציין בשמו את הפריט הקרוב ביותר ולשאול אם לזה הכוונה, בלי להציג אותו כאילו הוא המסמך שביקשו. כשאתה מוסר פריט, קרא לו בשם שכתוב ברשימה ולא בשם שהמשתמש ביקש. ואל תמציא מזהים.\n`
         + kbMedia.map(m => `- [[media:${m.id}]] — ${m.title}${m.description ? `: ${m.description}` : ''} (${m.media_type === 'image' ? 'תמונה' : 'סרטון'})`).join('\n')
       : '';
     const sendableFiles = kbFiles.filter(f => f.stored_name);
     const filesSection = sendableFiles.length
-      ? `\n\n## קבצים שאפשר למסור למשתמש (להורדה או לשליחה בוואטסאפ):\nכשהמשתמש מבקש קובץ/מסמך/טופס/תעודה ("תשלח לי את...", "צריך את פרטי החשבון", "הלקוח מבקש תעודת כשרות"), כתוב את התגית בשורה נפרדת בדיוק בפורמט [[file:ID]] — הצ'אט יציג אותו כקובץ עם כפתורי הורדה ושליחה. אפשר גם לצטט מהתוכן. אל תמציא מזהים.\n`
+      ? `\n\n## קבצים שאפשר למסור למשתמש (להורדה או לשליחה בוואטסאפ):\nכשהמשתמש מבקש קובץ/מסמך/טופס/תעודה ("תשלח לי את...", "צריך את פרטי החשבון", "הלקוח מבקש תעודת כשרות"), כתוב את התגית בשורה נפרדת בדיוק בפורמט [[file:ID]] — הצ'אט יציג אותו כקובץ עם כפתורי הורדה ושליחה. מסור רק את הקובץ שביקשו ולא קובץ אחר ששמו דומה; אם הוא לא ברשימה — כתוב שהוא לא נמצא בבסיס הידע. אפשר גם לצטט מהתוכן. אל תמציא מזהים.\n`
         + sendableFiles.map(f => `- [[file:${f.id}]] — ${f.filename}`).join('\n')
       : '';
     const knowledgeParts = [
       knowledgeRow?.value?.trim() ? `## מידע כללי על ${biz().name}:\n${knowledgeRow.value.trim()}` : '',
       ...kbFiles.map(f => `## מסמך${f.stored_name ? ` [[file:${f.id}]]` : ''}: ${f.filename}\n${f.content_text}`)
     ].filter(Boolean);
-    const knowledgeSection = (knowledgeParts.length ? '\n\n' + knowledgeParts.join('\n\n') : '') + mediaSection + filesSection;
+    const knowledgeSection = (knowledgeParts.length ? '\n\n' + knowledgeParts.join('\n\n') : '') + mediaSection + filesSection + lessonsSection;
 
     const versionSection = '\n\n' + require('../utils/version').versionTextForAssistant();
     const systemPrompt = `אתה עוזר AI של מערכת CRM ${biz().name}.
@@ -1299,7 +1334,22 @@ router.post('/', requireAuth, async (req, res) => {
 - כשמציין ליד, צרף: [שם](/?lead=ID) וטלפון: [מספר](tel:מספר)
 - כשמציין ספק, צרף: [שם](/suppliers?id=ID) וטלפון: [מספר](tel:מספר)
 - אל תמציא קישורים לקבצים/מדיה ואל תכתוב כתובות אחסון (למשל supabase.co). מדיה אפשר להציג רק דרך תגית [[media:ID]] מתוך הרשימה למטה. אם אין קובץ/מדיה מתאימים — אמור זאת במפורש ואל תמציא קישור.
-- כששואלים מה גרסת התוכנה / מה השתנה לאחרונה — ענה מתוך סעיף "גרסת התוכנה" למטה.${knowledgeSection}${versionSection}`;
+- כששואלים מה גרסת התוכנה / מה השתנה לאחרונה — ענה מתוך סעיף "גרסת התוכנה" למטה.
+
+הסברים על המערכת עצמה (איך עושים משהו, איפה רואים משהו, מה זה מסך / כפתור / סטטוס, האם אפשר לעשות משהו):
+- לפני שאתה עונה — קרא תמיד ל-get_system_guide עם הנושאים המתאימים מהרשימה למטה. אל תענה על שאלה כזו מהזיכרון.
+- ענה רק ממה שכתוב במדריך: איפה זה (אזור ← לשונית ← כפתור) ומה עושים, בצעדים קצרים, עם שמות המסכים והכפתורים בדיוק כפי שהם במדריך.
+- אסור להמציא מסך, לשונית, כפתור או יכולת. אם המדריך לא עונה על השאלה — כתוב במפורש "אני לא יודע איך עושים את זה במערכת" (אפשר להוסיף מה כן כתוב במדריך שקרוב לזה), ואל תנחש.
+- אם המשתמש אומר שמה שתיארת לא קיים או לא נמצא — אל תציע חלופה מנחוש. קרא שוב את המדריך; אם התשובה לא שם, אמור שאינך יודע.
+- אם השאלה היא על נתונים (מי, כמה, מתי) ולא על איך משתמשים במערכת — השתמש בכלי הנתונים כרגיל.
+
+ללמוד מתיקונים:
+${canTeach(userRoles)
+  ? '- כשהמשתמש מתקן אותך ("לא, זה לא…", "טעית", "זה לא נכון") או מבקש שתזכור משהו מעכשיו — קודם ענה נכון, ואז קרא ל-propose_lesson עם כלל קצר וכללי שימנע את הטעות בפעם הבאה. הכלל נשמר רק אחרי שהמשתמש מאשר את הכרטיס; אל תכתוב שלמדת או ששמרת לפני כן.'
+  : '- אינך יכול לשמור דברים לתמיד עבור המשתמש הזה. אם הוא מתקן אותך — תקן את עצמך בשיחה הזו; אם הוא מבקש שתזכור לתמיד, אמור שרק מנהל יכול ללמד אותך כללים קבועים.'}
+
+נושאי המדריך (המזהה הוא מה שמעבירים ל-get_system_guide):
+${systemGuide.indexText(userRoles)}${knowledgeSection}${versionSection}`;
 
     const messages = [
       { role: 'system', content: systemPrompt },
@@ -1318,7 +1368,9 @@ router.post('/', requireAuth, async (req, res) => {
         max_tokens: 1500, // room for an answer that cites several sources (search_lead_history)
         messages: currentMessages,
         tools: tools.length ? tools : undefined,
-        tool_choice: tools.length ? 'auto' : undefined,
+        // Phase 218: a "how do I / where do I see" question opens the guide first, always.
+        tool_choice: !tools.length ? undefined
+          : (turn === 0 && systemGuide.isHowTo(message)) ? { type: 'function', function: { name: 'get_system_guide' } } : 'auto',
         stream: true,
       });
 
@@ -1348,7 +1400,7 @@ router.post('/', requireAuth, async (req, res) => {
         }
       }
 
-      if (finishReason === 'tool_calls') {
+      if (finishReason === 'tool_calls' || toolCalls.filter(Boolean).length) { // a forced tool call ends with 'stop'
         currentMessages.push({
           role: 'assistant',
           content: content || null,
@@ -1380,6 +1432,15 @@ router.post('/', requireAuth, async (req, res) => {
       }
 
       // finish_reason === 'stop'
+      // Phase 221: the user asked for one of the business's documents by name and the answer came
+      // without it → attach the knowledge-base item itself.
+      if (!/\[\[(media|file):\d+\]\]/.test(content)) {
+        const tags = requestedAttachments(message, [
+          ...kbMedia.map(m => ({ tag: `[[media:${m.id}]]`, title: m.title })),
+          ...sendableFiles.map(f => ({ tag: `[[file:${f.id}]]`, title: f.filename })),
+        ]);
+        if (tags.length) sse('text', { chunk: `\n\n${tags.join('\n')}` });
+      }
       sse('done', {});
       res.end();
       return;
@@ -1392,6 +1453,46 @@ router.post('/', requireAuth, async (req, res) => {
     sse('error', { message: 'שגיאה פנימית. נסה שוב.' });
     res.end();
   }
+});
+
+// ── Phase 224: the assistant's lessons (managers only) ────────────────────────────────────────
+function managersOnly(req, res, next) {
+  const roles = req.user?.roles?.length ? req.user.roles : [req.user?.role];
+  if (!canTeach(roles)) return res.status(403).json({ error: 'רק מנהל יכול ללמד את העוזר' });
+  next();
+}
+router.get('/lessons', requireAuth, managersOnly, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT l.id, l.text, l.created_at, COALESCE(NULLIF(u.display_name, ''), u.username) AS created_by_name
+         FROM assistant_lessons l LEFT JOIN users u ON u.id = l.created_by ORDER BY l.id DESC`);
+    res.json(rows);
+  } catch (err) { console.error('[Chat] lessons list error:', err.message); res.status(500).json({ error: 'שגיאה' }); }
+});
+router.post('/lessons', requireAuth, managersOnly, async (req, res) => {
+  try {
+    const text = cleanLesson(req.body?.text);
+    if (text.length < 8) return res.status(400).json({ error: 'הכלל קצר מדי' });
+    const { rows: [{ n }] } = await pool.query('SELECT COUNT(*)::int AS n FROM assistant_lessons');
+    if (n >= LESSON_LIMIT) return res.status(400).json({ error: `יש כבר ${LESSON_LIMIT} כללים. מחק כללים ישנים בהגדרות לפני שמוסיפים.` });
+    const { rows: dup } = await pool.query('SELECT id FROM assistant_lessons WHERE text = $1', [text]);
+    if (dup.length) return res.json({ id: dup[0].id, text, duplicate: true });
+    const { rows } = await pool.query('INSERT INTO assistant_lessons (text, created_by) VALUES ($1, $2) RETURNING id, text, created_at', [text, req.user.id]);
+    res.status(201).json(rows[0]);
+  } catch (err) { console.error('[Chat] lesson save error:', err.message); res.status(500).json({ error: 'שגיאה בשמירה' }); }
+});
+router.put('/lessons/:id', requireAuth, managersOnly, async (req, res) => {
+  try {
+    const text = cleanLesson(req.body?.text);
+    if (text.length < 8) return res.status(400).json({ error: 'הכלל קצר מדי' });
+    const { rows } = await pool.query('UPDATE assistant_lessons SET text = $1, updated_at = NOW() WHERE id = $2 RETURNING id, text', [text, Number(req.params.id)]);
+    if (!rows.length) return res.status(404).json({ error: 'לא נמצא' });
+    res.json(rows[0]);
+  } catch (err) { console.error('[Chat] lesson update error:', err.message); res.status(500).json({ error: 'שגיאה בשמירה' }); }
+});
+router.delete('/lessons/:id', requireAuth, managersOnly, async (req, res) => {
+  try { await pool.query('DELETE FROM assistant_lessons WHERE id = $1', [Number(req.params.id)]); res.json({ ok: true }); }
+  catch (err) { console.error('[Chat] lesson delete error:', err.message); res.status(500).json({ error: 'שגיאה' }); }
 });
 
 // GET /api/chat/media — media map for rendering [[media:ID]] tags the assistant emits

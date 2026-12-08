@@ -254,6 +254,8 @@ function GuestsTab({ campaignId, campaign, onStatsChange }) {
                 {g.state === 'confirmed' && g.guest_count && (
                   <span className="text-[10px] font-black text-emerald-600">{g.guest_count} מגיעים</span>
                 )}
+                {/* Phase 227: checked in at the door by NFC */}
+                {g.arrived_at && <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-violet-100 text-violet-800">הגיע/ה {fmt(g.arrived_at)}</span>}
               </div>
               <button
                 onClick={() => handleDelete(g.id, g.name)}

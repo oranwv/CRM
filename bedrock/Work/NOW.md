@@ -1,10 +1,162 @@
 ---
 note_type: work-now
 project: CRM
-updated: 2026-12-02
+updated: 2026-12-08
 ---
 
 # Now
+
+## 2026-12-08 — Phase 233 (1.95.0): employees — documents by a real download link, now on main
+
+- Was 1.72.9 / Phase 198 on the branch `employees-ready` since 3.12 and never pushed; merged with main (1.94.1) and renumbered.
+
+## 2026-12-08 — Phase 232 (1.94.1): leads filter panel height fitted to the screen so "סנן" is always reachable on a phone
+
+## 2026-12-08 — Phase 231 (1.94.0): leads filter gained "מחכים לטיפול": unopened new leads / unread messages; filter panel scrolls inside itself on phones
+
+## 2026-12-08 — Phase 230 (1.93.1): AI mail check every hour
+
+- `emailLeadCheck.tick` claims per clock hour instead of once a day at 07:00 (an inquiry of the morning used to wait until the next day — Oran's StageOne email). Cost unchanged: each email is sent to the model once.
+
+## 2026-12-08 — Phase 229 (1.93.0): task-hub boards on desktop — board fits the screen, sideways scrollbar always visible + edge arrows, each column scrolls inside itself
+
+## 2026-12-08 — Phase 228 (1.92.1): manager notes window is back on the production screen (between the brief and the files); it had stayed only under פרטים ופעילות since Phase 154
+
+## 2026-12-07 — Phase 227 (1.92.0): event guest check-in by NFC — public /checkin (name + phone), matched to the day's RSVP guest lists, per-day arrivals card in אישורי הגעה
+
+- Open: Oran to write `https://www.proevent.co.il/checkin` on a sticker and try on a real phone (unverified); QR for the check-in sign if he wants it.
+
+## 2026-12-07 — Phase 226 (1.91.1): assistant error messages now name the cause (aiError); JSON body limit 5 MB. Likely cause of Oran's failure: request during the 1.91.0 deploy restart
+
+## 2026-12-07 — Phase 225 (1.91.0): contract wizard — button "המשך מחוזה אחרון בתצוגה מקדימה" opens the lead's last saved contract on the preview step
+
+## 2026-12-07 — Phase 224 (1.90.0): assistant lessons — managers teach the assistant rules via a confirmation card; list in settings. Real model's behaviour on corrections unverified
+
+## 2026-12-07 — Phase 223 (1.89.4): incoming WhatsApp files stored as a bare "📎 name" are re-fetched (retries + hourly 14-day sweep). Real Green behaviour unverified
+
+## 2026-12-07 — Phase 222 (1.89.3): assistant hands over only the document asked for, not a look-alike
+
+- Open: Oran to check whether a bank-account confirmation exists in the knowledge base as its own item.
+
+## 2026-12-07 — Phase 221 (1.89.2): assistant hands over business documents from the knowledge base (prompt + server safety net)
+
+- Open: Oran to retry "תשלח לי את הרשיון עסק".
+
+## 2026-12-07 — Phase 220 (1.89.1): ✕ button on the security-cheque popup (same as "אחר כך": hidden until tomorrow)
+
+## 2026-12-07 — Phase 219 (1.89.0): security cheque reminder; 1.88.1 fix for booking with two recipients
+
+- `securityCheckService` / `SecurityCheckPopup`; checklist item `security_check_received`. Defaults taken where Oran did not answer: 7 days, security cheque only, managers alerted only when nothing was sent.
+- On first deploy every event in the next 7 days triggers the 🧾 WhatsApp to its responsible person, and events ≤ 2 days away the 🚨 to managers.
+- Open questions to Oran: reserve cheque in the message? manager alert when sent but not received?
+- 1.88.1: `sendBookingMessage` takes `phones[]` (two ticked recipients broke 1.88.0). Possible duplicate meetings for the lead "טלי הפרשת חלה" 08/12 15:30 from the failed attempts — Oran told to check.
+
+## 2026-12-06 — Phase 218 (1.88.0): customer confirms the meeting at booking
+
+- `sendBookingMessage` (buttons `meetbk_<id>_yes|no`) → `date_confirmed_at`; arrival RSVP (`customer_status`) unchanged and still asked the day before. Short notice = one combined message.
+- Not seen on a real phone yet: Oran to book a test meeting to his own number and press the buttons. Green API interactive buttons are beta — the links fallback covers a failed call.
+- Open question to Oran: should the postpone message ("הפגישה נדחתה") also carry the date-confirm buttons? Left unchanged.
+
+## 2026-12-06 — Phase 217 (1.87.0): the assistant explains the system from `server/guide/user-guide.md`
+
+- 21 topics; `get_system_guide` tool, forced on how-to questions; must say "אני לא יודע" when the guide has no answer.
+- RULE from now on: every screen / feature change updates its topic in `server/guide/user-guide.md` in the same commit.
+- Open: Oran to try real questions; gaps he finds = missing lines in the guide. The assistant runs on gpt-6.2-sol (Phase 167 upgrade map; gpt-4o-mini in chat.js is only the fallback).
+
+## 2026-12-06 — Phase 216 (1.86.2): permission changes reach a logged-in user on his next request
+
+- Roles are re-read from the DB in `middleware/auth.js` (60 s cache, cleared on user save); client reloads once. Waiting for Oran to confirm Noam can rate.
+
+## 2026-12-06 — Phase 215 (1.86.1): suppliers screen shows a list (one supplier per row) instead of squares
+
+- Only `SuppliersPage.jsx`. Department-manager roles + ratings (Phase 214) confirmed working by Oran.
+
+## 2026-12-06 — Phase 214 (1.86.0): department managers + supplier ratings visible to production
+
+- New roles מנהל הפקה / ספקים / תפעול / כספים; they set and see supplier ratings, everyone in הפקה sees them. Wage and deals stay admin / manager.
+- Open: Oran has to give Noam the right role (and Noam must log in again). Not seen in a browser.
+
+## 2026-12-06 — Phase 213 (1.85.0): WhatsApp to the giver when a task he gave is done
+
+- `services/taskDoneNotice.js`, called from every completion path of lead and תפעול tasks (hub tasks already did it).
+- Waiting on Oran: the "completed tasks" view — proposed a folded "בוצעו בשבוע האחרון" line in ניהול משימות (mine + ones I gave), 7 days only; build after his OK.
+
+## 2026-12-06 — Phase 212 (1.84.0): work-session gap 30 → 80 minutes (deployed)
+
+- `SESSION_GAP_SEC` in analytics, presence ping window, and read-time joining of stored heartbeat sessions. Oran's explicit choice ("רצף של שעה ועשרים דק׳ זה רצף"). Not checked on production data.
+
+## 2026-12-05 — Phase 211 (1.83.2): old hand-made "משקאות" inventory list dropped, only "מלאי משקאות" stays
+
+- One-time boot migration (`drop_old_drinks_list`). Oran's choice; not seen on production from here.
+
+## 2026-12-05 — Phase 210 (1.83.0): photo count — all photos in one model call
+
+- First real run was unusable (overlapping photos summed, one drink under several names, almost all ranges from 0). Now one call with all photos, best photo per product, one name per product; no fill_unclear; boxes count. Details + causes: PRD Phase 210.
+- Open: the real model on the new prompt — Oran re-runs his storeroom photos; compare with the reference counts (PRD Phase 203). If still poor: try gpt-6.2-astra for this feature, or ask for one shelf per photo with no neighbours in frame. Photo viewing (strip in the card + button per item) was proposed with a mock-up, not answered yet.
+
+## 2026-12-05 — Phase 209 (1.82.1): photo count runs as background jobs on the server
+
+- Phone uploads (`background=1`) → in-memory jobs, 4 at a time → phone polls `…/photo-count/jobs`. Reason: Oran's run crawled (6 of 12 after ~16 min), most likely the page paused while he was in another app — not confirmed from logs.
+- Open: how long one photo really takes on gpt-6.2-sol and what it costs (check `ai_usage` feature `inventory-photo-count`); if it is slow or expensive, try a lighter model / lower reasoning effort. Accuracy vs his reference counts still unknown.
+
+## 2026-12-06 — Phase 209 (1.82.0): operations screen redesigned as "four doors"
+
+- Home = 4 door cards + "דורש טיפול עכשיו"; each area has its own screen and add button; desktop = doors row + area + attention column. Only `OperationsPage.jsx` changed.
+- Seen only in headless Chromium with sample data. Waiting for Oran's reaction on the real screen (phone + desktop).
+
+## 2026-12-05 — Phase 208 (1.81.1): photo count runs 4 photos in parallel, up to 24 per pick
+
+- First real run by Oran: 12 photos, sequential, ~5 minutes. Still waiting for his summary screen vs the reference counts.
+
+## 2026-12-05 — Phase 207 (1.81.0): photo count lives in a separate "מלאי משקאות" list
+
+- `op_checklists.kind = 'drinks'`, auto-created; the card and the route work only there (Oran's choice — drinks and napkins must not share a list). The list starts empty and fills from the first count.
+- Open: real-model accuracy on his storeroom photos; whether an earlier count left drinks inside his napkins list (not moved).
+
+## 2026-12-05 — Phase 206 (1.80.0): inventory photo count — one summary with ranges, unidentified bottles framed
+
+- Oran's rules from first use: no photo-by-photo walk-through — one "סך הכל זיהיתי" summary; unsure = a range ("בין 5 ל-8"), not a question; unidentified bottles shown framed on the photo, named from the drinks seen or by typing — never from the whole list. Drinks not on the list are added on save.
+- Open: accuracy of the real model (counts and the frame position) — he tested on a non-drinks list, so no comparison with his reference counts yet.
+
+## 2026-12-05 — Phase 205 (1.79.0): inventory photo count — several gallery photos at once
+
+- Gallery input is `multiple` (≤12); counted sequentially, results queued in `ChecklistDetail.photoQueue`, confirmed one by one. Still open from Phase 203: how accurate the real model is on Oran's storeroom photos — waiting for his comparison.
+
+## 2026-12-05 — Phase 204 (1.78.0): clock-in without a CRM user — "אין לי משתמש" (pushed, deploying)
+
+- Login screen reached from the NFC link offers name + phone; creates/finds a guest attendance user (`attendance_guest`, kept `blocked` so no user list shows him; auth lets a blocked guest through). Details: PRD Phase 204.
+- Not verified on a real phone. Oran to try with the phone that has no user.
+
+## 2026-12-05 — Phase 203 (1.77.0): inventory count by photo, first build
+
+- "ספירה בצילום" card in an inventory checklist → `POST /operations/checklist-runs/:id/photo-count` → result screen with questions → saved into `items_state` as `photo_parts` (min/max; חוסרים from the minimum). Model reports what it sees, `inventoryPhotoCount.resolveCounts` does the arithmetic and decides what to ask. Item field `per_column` (default 4; rosé 5).
+- Open: the real model has never counted a photo — Oran uploads the 11 storeroom photos of 5.12 from the gallery and we compare with his counts (PRD Phase 203), then tune the prompt / model. He needs an inventory checklist that lists those products.
+- Not built: missing-from-shelf rule, separate cap mode for the bar fridge.
+
+## 2026-12-03 (built 2026-12-01 on the Mac, merged and pushed 3.12) — Phase 202 (1.76.0): lead from two channels + Call Event report
+
+- `lead_arrivals` records every automatic arrival with what was known before it; chip "הגיע גם מ-…" in the lead list / card; Call Event monthly report in ניתוח (duplicate = known in the 60 days before — Oran's rule). Backfilled from Gmail since April 2026.
+- Merged into main and pushed 3.12 as 1.75.0 + 1.76.0. Nothing has run on production before this push: the November restore, the first 30-day mail check and the arrivals backfill all happen on the first boot after it. Check their results then (settings keys `callevent_restore_nov2026`, `lead_arrivals_backfill_callevent`, table `email_ai_checks`).
+
+## 2026-12-03 (built 2026-12-01 on the Mac, merged and pushed 3.12) — Phase 201 (1.75.0): email leads — swallowed Call Event leads, restore, daily AI mail check
+
+- Cause: placeholder email ("l", "מ") matched an old lead with the same letter; 76 Call Event inquiries since April were written into 13 unrelated leads. Fixed in `gmailService.upsertLead` (`cleanEmail`, phone via `findLeadByPhone`).
+- One-time restore of November's swallowed inquiries (`callevent_restore_nov2026` in settings holds the result). Duplicates by phone are not reopened (Oran's decision).
+- `emailLeadCheck.js`: daily AI pass (07:00 IL, 48h back; first run 30 days), new source `email`.
+- Open: Oran asked how to mark a lead that came from two channels (he pays Call Event per lead) — design proposed, UI not built until he approves.
+
+## 2026-12-03 — Phase 200 (spec only, no version): inventory count by photo, alcohol first
+
+- Oran's rules (1.12): closed bottles only; storeroom columns are 4 deep, front bottle = product; where unclear the system states its count and asks; bar soft drinks counted by caps as a min–max range, חוסרים from the minimum; shelf-edge labels not used. Spec + his four reference counts in PRD Phase 200. Nothing built.
+- Open: accuracy test on re-shot shelves with real counts; his answer on the mock-up's three points; depth of the non-storeroom shelves; model choice.
+
+## 2026-12-03 — Phase 199 (1.74.0): payment proof picked from the lead's existing files
+
+- `PaymentProofModal` option "האסמכתא כבר בקבצים של הליד" → `POST /payment-signals/read-proof` fills the payment date; `mark` takes `existingFileIds`. Real-model reading unverified.
+
+## 2026-12-03 — Phase 198 (1.73.0): new leads from screenshots
+
+- `POST /leads/read-screenshots` (vision, read-only) + `LeadsFromScreenshots.jsx` in the ליד חדש window: confirmation list → ordinary `POST /leads` + screenshots attached as lead files. Real-model accuracy not yet seen — waiting for the owner's first real use.
 
 ## 2026-12-03 — Phase 191 (1.72.2): WhatsApp file send — raw upload + real error reasons
 

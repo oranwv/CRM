@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import FileActions from '../components/FileActions';
 import { openFileViewer, opsFileRef } from '../files/fileBox';
 import api from '../api';
+import useBackGuard from '../hooks/useBackGuard';
 import ChecklistDetail    from '../components/ops/ChecklistDetail';
 import FaultDetail        from '../components/ops/FaultDetail';
 import MaintenanceDetail  from '../components/ops/MaintenanceDetail';
@@ -11,13 +12,6 @@ const PRIORITY_LABEL = { urgent: 'דחוף', high: 'גבוה', normal: 'רגיל
 const PRIORITY_COLOR = { urgent: 'bg-red-100 text-red-700', high: 'bg-orange-100 text-orange-700', normal: 'bg-violet-100 text-violet-700', low: 'bg-slate-100 text-slate-500' };
 const TASK_STATUS    = { open: { label: 'פתוח', color: 'bg-violet-100 text-violet-700' }, in_progress: { label: 'בביצוע', color: 'bg-amber-100 text-amber-700' }, done: { label: 'הושלם', color: 'bg-green-100 text-green-700' } };
 const FAULT_STATUS   = { open: { label: 'פתוח', color: 'bg-violet-100 text-violet-700' }, in_progress: { label: 'בטיפול', color: 'bg-amber-100 text-amber-700' }, resolved: { label: 'נפתר', color: 'bg-green-100 text-green-700' } };
-const CATS = [
-  { key: 'tasks',       label: 'משימות כלליות' },
-  { key: 'maintenance', label: 'תחזוקה' },
-  { key: 'faults',      label: 'תקלות' },
-  { key: 'inventory',   label: 'מלאי' },
-];
-
 function heDay() {
   const d = new Date();
   const days = ['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
@@ -578,22 +572,29 @@ export default function OperationsPage() {
   const [users,           setUsers]           = useState([]);
   const [activeChecklist, setActiveChecklist] = useState(null);
   const [activeView,      setActiveView]      = useState(null);
-  const [showFab,         setShowFab]         = useState(false);
   const [modal,           setModal]           = useState(null);
   const [loading,         setLoading]         = useState(true);
   const [taskSearch,      setTaskSearch]      = useState('');
   const [tasksTab,        setTasksTab]        = useState('open');
   const [filterPerson,    setFilterPerson]    = useState('');
-  const [filterCategories, setFilterCategories] = useState(['tasks','maintenance','faults','inventory']);
+  // Phase 209 — which area is open (null = home), "שלי" filter, wide-screen layout
+  const me = (() => { try { return JSON.parse(localStorage.getItem('crm_user') || '{}'); } catch { return {}; } })();
+  const [section, setSection]     = useState(null);
+  const [mine, setMine]           = useState(false);
+  const [attentionAll, setAttentionAll] = useState(false);
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const on = e => setWide(e.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  useBackGuard(!wide && !!section, () => setSection(null));   // phone: "back" inside an area returns to the home
   const [taskDetail,      setTaskDetail]      = useState(null);
   const [maintDetail,     setMaintDetail]     = useState(null);
   const [faultDetail,     setFaultDetail]     = useState(null);
   const [form, setForm] = useState({});
 
-  const tasksRef       = useRef(null);
-  const checklistsRef  = useRef(null);
-  const maintenanceRef = useRef(null);
-  const faultsRef      = useRef(null);
 
   const loadAll = useCallback(async () => {
     try {
@@ -634,13 +635,7 @@ export default function OperationsPage() {
     } catch {}
   }
 
-  function openModal(type) { setForm({}); setModal(type); setShowFab(false); }
-
-  function toggleCat(key) {
-    setFilterCategories(prev =>
-      prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]
-    );
-  }
+  function openModal(type) { setForm({}); setModal(type); }
 
   async function handleSubmit() {
     try {
@@ -685,8 +680,6 @@ export default function OperationsPage() {
     setForm(f => ({ ...f, items: (f.items || []).filter((_, i) => i !== idx) }));
   }
 
-  function scrollTo(ref) { ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-
   if (activeChecklist) {
     return (
       <div className="flex flex-col h-full" dir="rtl">
@@ -709,275 +702,334 @@ export default function OperationsPage() {
     );
   }
 
-  const showTasks = filterCategories.includes('tasks');
-  const showMaint = filterCategories.includes('maintenance');
-  const showFaults = filterCategories.includes('faults');
-  const showInv   = filterCategories.includes('inventory');
+  // ── Phase 209 — the redesigned screen (Oran approved the mock-up 5.12.2026) ────────────────
+  // Home = four "doors" (משימות / מלאי / תחזוקה / תקלות) + "דורש טיפול עכשיו"; a door opens that
+  // area on its own full-width screen. On a wide screen the doors stay in a row on top, the
+  // chosen area is shown under them and "דורש טיפול עכשיו" sits beside it.
+  const personId = mine ? String(me.id || '') : filterPerson;
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const dayOf = d => (d ? String(d).slice(0, 10) : null);
+  const daysLate = d => Math.max(0, Math.round((Date.parse(today) - Date.parse(dayOf(d))) / 86400000));
+  const lateText = d => { const n = daysLate(d); return n <= 1 ? 'איחור של יום' : n === 2 ? 'איחור של יומיים' : `איחור של ${n} ימים`; };
+  const names = item => item.assigned_to_name || item.assignee_name || '';
 
-  const activeTasks = tasks.filter(t => {
-    const matchSearch  = !taskSearch  || t.title.toLowerCase().includes(taskSearch.toLowerCase());
-    const matchPerson  = !filterPerson || isAssignee(t, 'assigned_to', filterPerson);
-    const matchStatus  = tasksTab === 'done' || t.status === tasksTab;
-    return matchSearch && matchPerson && matchStatus;
-  });
-
-  const filteredMaint = maintenance
-    .filter(m => (m.status || 'open') !== 'done')
-    .filter(m => !filterPerson || isAssignee(m, 'assignee_id', filterPerson));
-
-  const filteredFaults = faults
-    .filter(f => f.status !== 'resolved')
-    .filter(f => !filterPerson || isAssignee(f, 'assignee_id', filterPerson));
-
+  const myTasks  = tasks.filter(t => !personId || isAssignee(t, 'assigned_to', personId));
+  const openTaskList = myTasks.filter(t => t.status !== 'done');
+  const lateTasks = openTaskList.filter(t => t.due_date && isOverdue(t.due_date));
+  const activeTasks = myTasks.filter(t =>
+    (!taskSearch || t.title.toLowerCase().includes(taskSearch.toLowerCase())) && t.status === tasksTab);
   const filteredDone = doneTasks.filter(t =>
     (!taskSearch || t.title.toLowerCase().includes(taskSearch.toLowerCase())) &&
-    (!filterPerson || isAssignee(t, 'assigned_to', filterPerson))
+    (!personId || isAssignee(t, 'assigned_to', personId)));
+  const filteredMaint = maintenance
+    .filter(m => (m.status || 'open') !== 'done')
+    .filter(m => !personId || isAssignee(m, 'assignee_id', personId));
+  const lateMaint = filteredMaint.filter(m => m.next_due && isOverdue(m.next_due));
+  const filteredFaults = faults
+    .filter(f => f.status !== 'resolved')
+    .filter(f => !personId || isAssignee(f, 'assignee_id', personId));
+  const openFaults = filteredFaults.filter(f => f.status === 'open');
+
+  const listState = cl => {
+    const run = cl.latest_run;
+    const items = run && !run.completed_at && Array.isArray(run.items_state) ? run.items_state : [];
+    const { filled, total } = checklistProgress(cl);
+    return {
+      running: !!run && !run.completed_at, filled, total,
+      missing: items.filter(i => (i.missing_qty || 0) > 0).length,
+      countedAt: run?.completed_at || null,
+    };
+  };
+  const listsWithMissing = checklists.filter(cl => listState(cl).missing > 0);
+
+  // "דורש טיפול עכשיו": everything late, every fault still open, every count with shortages.
+  const attention = [
+    ...lateTasks.map(t => ({ key: `t${t.id}`, kind: 'tasks', title: t.title, who: names(t), late: daysLate(t.due_date), sub: lateText(t.due_date), bad: true, open: () => setTaskDetail(t) })),
+    ...lateMaint.map(m => ({ key: `m${m.id}`, kind: 'maintenance', title: m.name, who: names(m), late: daysLate(m.next_due), sub: lateText(m.next_due), bad: true, open: () => setMaintDetail(m) })),
+    ...openFaults.map(f => ({ key: `f${f.id}`, kind: 'faults', title: f.title, who: names(f), late: 0, sub: 'תקלה פתוחה', bad: false, open: () => setFaultDetail(f) })),
+    ...(personId ? [] : listsWithMissing.map(cl => ({ key: `c${cl.id}`, kind: 'inventory', title: cl.name, who: '', late: 0, sub: `${listState(cl).missing} חוסרים בספירה`, bad: false, open: () => setActiveChecklist(cl) }))),
+  ].sort((a, b) => b.late - a.late);
+
+  const AREAS = {
+    tasks:       { label: 'משימות', add: '+ משימה',       modal: 'task',        text: 'text-violet-800', border: 'border-violet-200', ring: 'ring-violet-500', stroke: '#5b21b6',
+                   line1: `${openTaskList.length} פתוחות`, line2: lateTasks.length ? `${lateTasks.length} באיחור` : 'אין איחורים', bad: lateTasks.length > 0 },
+    inventory:   { label: 'מלאי',   add: '+ רשימת מלאי',  modal: 'checklist',   text: 'text-amber-800',  border: 'border-amber-200',  ring: 'ring-amber-500',  stroke: '#92400e',
+                   line1: `${checklists.length} רשימות`, line2: summary.pendingMissing ? `${summary.pendingMissing} חוסרים` : 'אין חוסרים', warn: summary.pendingMissing > 0 },
+    maintenance: { label: 'תחזוקה', add: '+ תחזוקה חוזרת', modal: 'maintenance', text: 'text-teal-800',   border: 'border-teal-200',   ring: 'ring-teal-500',   stroke: '#0f766e',
+                   line1: `${filteredMaint.length} פעילות`, line2: lateMaint.length ? `${lateMaint.length} באיחור` : 'אין איחורים', bad: lateMaint.length > 0 },
+    faults:      { label: 'תקלות',  add: '+ דווח על תקלה', modal: 'fault',       text: 'text-red-800',    border: 'border-red-200',    ring: 'ring-red-500',    stroke: '#b91c1c',
+                   line1: `${openFaults.length} פתוחות`, line2: filteredFaults.length - openFaults.length ? `${filteredFaults.length - openFaults.length} בטיפול` : 'אין בטיפול' },
+  };
+  const AREA_KEYS = ['tasks', 'inventory', 'maintenance', 'faults'];
+  const ICON = {
+    tasks:       <><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M8 12l3 3 5-6" /></>,
+    inventory:   <><path d="M3 8l9-5 9 5v8l-9 5-9-5z" /><path d="M3 8l9 5 9-5M12 13v8" /></>,
+    maintenance: <path d="M14.5 6.5a4 4 0 0 0-5.2 5.2L3 18l3 3 6.3-6.3a4 4 0 0 0 5.2-5.2l-2.7 2.7-2.3-.7-.7-2.3z" />,
+    faults:      <><path d="M12 3l10 18H2z" /><path d="M12 10v5M12 18v.5" /></>,
+  };
+  const Icon = ({ kind, size = 22 }) => (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={AREAS[kind].stroke} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">{ICON[kind]}</svg>
+  );
+  const Chevron = ({ color = '#64748b', size = 18 }) => (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0"><path d="M15 6l-6 6 6 6" /></svg>
   );
 
-  const statCards = [
-    { label: 'משימות כלליות',   value: summary.openTasks,         color: 'text-violet-600', bg: 'bg-violet-50',  border: 'border-violet-100', ref: tasksRef },
-    { label: 'חוסרים ממתינים',  value: summary.pendingMissing,    color: 'text-amber-600',  bg: 'bg-amber-50',   border: 'border-amber-100',  ref: checklistsRef },
-    { label: 'תחזוקה דחופה',    value: summary.overdueMaintenace, color: 'text-red-600',    bg: 'bg-red-50',     border: 'border-red-100',    ref: maintenanceRef },
-    { label: 'תקלות פתוחות',    value: summary.openFaults,        color: 'text-slate-600',  bg: 'bg-slate-50',   border: 'border-slate-200',  ref: faultsRef },
-  ];
+  const shown = section || (wide ? 'tasks' : null);   // the area on screen (a wide screen always shows one)
+  const openArea = k => setSection(k);
 
-  return (
-    <div className="flex flex-col h-full bg-slate-50" dir="rtl">
-      {/* Page header */}
-      <div className="px-4 pt-3 pb-2 bg-white border-b border-slate-100">
-        <div className="flex items-center justify-between">
-          <p className="font-black text-slate-800 text-lg">תפעול</p>
-          <p className="text-xs text-slate-400">{heDay()}</p>
+  const mineToggle = (
+    <div className="flex bg-slate-200 rounded-full p-0.5 shrink-0" role="group" aria-label="סינון לפי אחראי">
+      {[[false, 'כולם'], [true, 'שלי']].map(([v, l]) => (
+        <button key={l} type="button" onClick={() => { setMine(v); if (v) setFilterPerson(''); }}
+          className={`text-sm font-bold px-3 py-1 rounded-full transition cursor-pointer ${mine === v ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'}`}>{l}</button>
+      ))}
+    </div>
+  );
+  const personSelect = !mine && (
+    <select value={filterPerson} onChange={e => setFilterPerson(e.target.value)} aria-label="סינון לפי עובד"
+      className="shrink-0 border border-slate-200 rounded-full px-3 py-1 text-sm bg-white text-slate-600 focus:outline-none focus:border-violet-400">
+      <option value="">כל העובדים</option>
+      {users.map(u => <option key={u.id} value={u.id}>{u.display_name}</option>)}
+    </select>
+  );
+
+  const cardCls = 'w-full text-right flex items-center gap-3 bg-white border border-slate-200 rounded-2xl px-3.5 py-3 min-h-[3.5rem] hover:border-violet-300 active:bg-violet-50 transition cursor-pointer';
+  const Row = ({ onClick, title, sub, danger, strike }) => (
+    <button type="button" onClick={onClick} className={`${cardCls} ${danger ? 'border-red-200' : ''}`}>
+      <span className="flex-1 min-w-0">
+        <span className={`block text-base font-bold leading-snug ${strike ? 'text-slate-400 line-through' : 'text-slate-800'}`}>{title}</span>
+        {sub && <span className="block text-sm text-slate-500 mt-0.5">{sub}</span>}
+      </span>
+      <Chevron />
+    </button>
+  );
+  const Group = ({ title, danger, children }) => (
+    <div className="space-y-2">
+      <h3 className={`text-sm font-black ${danger ? 'text-red-700' : 'text-slate-600'}`}>{title}</h3>
+      {children}
+    </div>
+  );
+  const Empty = ({ children }) => <p className="text-sm text-slate-400 text-center py-8">{children}</p>;
+  const red = t => <span className="text-red-700 font-bold">{t}</span>;
+  const dot = parts => parts.filter(Boolean).reduce((acc, p, i) => (i ? [...acc, ' · ', p] : [p]), []).map((p, i) => <span key={i}>{p}</span>);
+
+  // ── area: tasks ──
+  const weekEnd = new Date(Date.parse(today) + 7 * 86400000).toISOString().slice(0, 10);
+  const taskSub = t => dot([
+    names(t),
+    t.due_date ? (isOverdue(t.due_date) ? red(`היה עד ${formatDate(t.due_date)}`) : `עד ${formatDate(t.due_date)}`) : 'ללא תאריך',
+    t.priority === 'urgent' ? red('דחוף') : t.priority === 'high' ? <span className="text-amber-800 font-bold">עדיפות גבוהה</span> : t.priority === 'low' ? 'עדיפות נמוכה' : null,
+  ]);
+  const tasksArea = () => {
+    const late   = activeTasks.filter(t => t.due_date && isOverdue(t.due_date));
+    const week   = activeTasks.filter(t => t.due_date && !isOverdue(t.due_date) && dayOf(t.due_date) <= weekEnd);
+    const later  = activeTasks.filter(t => t.due_date && dayOf(t.due_date) > weekEnd);
+    const noDate = activeTasks.filter(t => !t.due_date);
+    const count = k => myTasks.filter(t => t.status === k).length;
+    return (
+      <div className="space-y-3">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {[['open', `פתוחות ${count('open')}`], ['in_progress', `בתהליך ${count('in_progress')}`], ['done', 'הושלמו']].map(([k, l]) => (
+            <button key={k} type="button" onClick={() => setTasksTab(k)}
+              className={`text-sm font-bold px-3.5 py-1.5 rounded-full border transition cursor-pointer ${tasksTab === k ? 'bg-violet-700 border-violet-700 text-white' : 'bg-white border-slate-300 text-slate-600'}`}>{l}</button>
+          ))}
+          <input type="text" placeholder="חיפוש משימה..." value={taskSearch} onChange={e => setTaskSearch(e.target.value)}
+            className="flex-1 min-w-[8rem] border border-slate-200 rounded-full px-3.5 py-1.5 text-sm bg-white focus:outline-none focus:border-violet-400" />
         </div>
+        {tasksTab === 'done' ? (
+          filteredDone.length === 0 ? <Empty>אין משימות שהושלמו</Empty>
+            : <div className="space-y-2">{filteredDone.map(t => (
+                <Row key={t.id} onClick={() => setTaskDetail(t)} title={t.title} strike sub={dot([names(t), t.completed_at ? `הושלמה ${formatDate(t.completed_at)}` : null])} />
+              ))}</div>
+        ) : activeTasks.length === 0 ? (
+          <Empty>{tasksTab === 'in_progress' ? 'אין משימות בתהליך' : 'אין משימות פתוחות'}</Empty>
+        ) : (
+          <>
+            {late.length > 0   && <Group title="באיחור" danger>{late.map(t => <Row key={t.id} danger onClick={() => setTaskDetail(t)} title={t.title} sub={taskSub(t)} />)}</Group>}
+            {week.length > 0   && <Group title="השבוע">{week.map(t => <Row key={t.id} onClick={() => setTaskDetail(t)} title={t.title} sub={taskSub(t)} />)}</Group>}
+            {later.length > 0  && <Group title="בהמשך">{later.map(t => <Row key={t.id} onClick={() => setTaskDetail(t)} title={t.title} sub={taskSub(t)} />)}</Group>}
+            {noDate.length > 0 && <Group title="ללא תאריך">{noDate.map(t => <Row key={t.id} onClick={() => setTaskDetail(t)} title={t.title} sub={taskSub(t)} />)}</Group>}
+          </>
+        )}
       </div>
+    );
+  };
 
-      {loading ? (
-        <div className="flex-1 flex items-center justify-center text-slate-400 text-sm">טוען...</div>
-      ) : (
-        <div className="flex-1 overflow-auto">
-          {/* Stat cards */}
-          <div className="grid grid-cols-4 gap-2 px-3 py-3">
-            {statCards.map(c => (
-              <button key={c.label} onClick={() => scrollTo(c.ref)}
-                className={`rounded-2xl ${c.bg} border ${c.border} p-2.5 text-center cursor-pointer hover:scale-105 active:scale-95 transition-transform`}>
-                <p className={`text-2xl font-black ${c.color}`}>{c.value}</p>
-                <p className="text-[10px] text-slate-500 font-semibold mt-0.5 leading-tight">{c.label}</p>
-              </button>
-            ))}
-          </div>
-
-          {/* Filter bar */}
-          <div className="px-3 pb-2 bg-white border-b border-slate-100 flex items-center gap-2 overflow-x-auto">
-            <select value={filterPerson} onChange={e => setFilterPerson(e.target.value)}
-              className="shrink-0 border border-slate-200 rounded-lg px-2 py-1 text-xs focus:outline-none focus:border-violet-400">
-              <option value="">כל האנשים</option>
-              {users.map(u => <option key={u.id} value={u.id}>{u.display_name}</option>)}
-            </select>
-            {CATS.map(c => (
-              <button key={c.key} onClick={() => toggleCat(c.key)}
-                className={`shrink-0 text-xs font-bold px-3 py-1 rounded-full border transition cursor-pointer ${
-                  filterCategories.includes(c.key)
-                    ? 'bg-violet-600 text-white border-violet-600'
-                    : 'bg-white text-slate-500 border-slate-200'
-                }`}>
-                {c.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Two-column body */}
-          <div className="flex gap-0">
-            {/* Right column: tasks */}
-            {showTasks && (
-              <div className="flex-1 border-l border-slate-100" ref={tasksRef}>
-                <div className="px-3 py-2 bg-white border-b border-slate-100 sticky top-0 z-10">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <div className="flex items-center gap-1.5">
-                      <p className="text-xs font-black text-slate-700">משימות כלליות</p>
-                      <select
-                        value={tasksTab}
-                        onChange={e => setTasksTab(e.target.value)}
-                        className="text-xs font-bold rounded-lg border border-slate-200 px-2 py-1 bg-white text-slate-700 cursor-pointer focus:outline-none focus:border-violet-400"
-                        dir="rtl"
-                      >
-                        <option value="open">פתוחות</option>
-                        <option value="in_progress">בתהליך</option>
-                        <option value="done">הושלמו</option>
-                      </select>
-                    </div>
+  // ── area: inventory ──
+  const agoText = ts => { const n = Math.max(0, Math.round((Date.now() - Date.parse(ts)) / 86400000)); return n === 0 ? 'נספר היום' : n === 1 ? 'נספר אתמול' : `נספר לפני ${n} ימים`; };
+  const inventoryArea = () => (
+    checklists.length === 0 ? <Empty>אין רשימות מלאי. לחץ על "+ רשימת מלאי" כדי ליצור אחת.</Empty> : (
+      <div className="space-y-2.5">
+        {checklists.map(cl => {
+          const s = listState(cl);
+          return (
+            <div key={cl.id} className={`bg-white rounded-2xl border p-3.5 ${s.missing ? 'border-2 border-amber-300' : 'border-slate-200'}`}>
+              <div className="flex items-start gap-3">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className="text-base font-black text-slate-800">{cl.name}</p>
+                    {s.missing > 0 && <span className="text-xs font-bold text-amber-900 bg-amber-100 rounded-full px-2 py-0.5">{s.missing} חוסרים</span>}
+                    {s.running && !s.missing && <span className="text-xs font-bold text-violet-800 bg-violet-100 rounded-full px-2 py-0.5">באמצע ספירה</span>}
                   </div>
-                  <input type="text" placeholder="חיפוש..." value={taskSearch}
-                    onChange={e => setTaskSearch(e.target.value)}
-                    className="w-full border border-slate-200 rounded-lg px-2 py-1 text-xs focus:outline-none focus:border-violet-400" />
+                  <p className="text-sm text-slate-500 mt-0.5">
+                    {s.running ? `נספרו ${s.filled} מתוך ${s.total} פריטים`
+                      : s.countedAt ? <><span className="text-green-800 font-bold">{agoText(s.countedAt)}</span> · {s.total} פריטים</>
+                      : `עוד לא נספר · ${s.total} פריטים`}
+                  </p>
                 </div>
-
-                {tasksTab !== 'done' ? (
-                  activeTasks.length === 0 ? (
-                    <p className="text-xs text-slate-400 text-center py-6">
-                      {tasksTab === 'in_progress' ? 'אין משימות בתהליך' : 'אין משימות פתוחות'}
-                    </p>
-                  ) : activeTasks.map(task => {
-                    const ts = TASK_STATUS[task.status] || TASK_STATUS.open;
-                    return (
-                      <div key={task.id} onClick={() => setTaskDetail(task)}
-                        className="flex items-start gap-2.5 px-3 py-2.5 border-b border-slate-50 bg-white hover:bg-violet-50 active:bg-violet-100 transition cursor-pointer">
-                        <span className={`mt-0.5 text-[9px] font-black px-1.5 py-0.5 rounded-full flex-shrink-0 whitespace-nowrap ${ts.color}`}>{ts.label}</span>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs font-bold text-slate-800 leading-snug">{task.title}</p>
-                          <div className="flex items-center gap-1 mt-0.5 flex-wrap">
-                            {task.priority !== 'normal' && (
-                              <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${PRIORITY_COLOR[task.priority] || ''}`}>{PRIORITY_LABEL[task.priority]}</span>
-                            )}
-                            {task.assigned_to_name && <span className="text-xs text-slate-500 font-semibold">{task.assigned_to_name}</span>}
-                            {task.due_date && (
-                              <span className={`text-xs font-semibold ${isOverdue(task.due_date) ? 'text-red-500' : 'text-slate-400'}`}>{formatDate(task.due_date)}</span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })
-                ) : (
-                  filteredDone.length === 0 ? (
-                    <p className="text-xs text-slate-400 text-center py-6">אין משימות שהושלמו</p>
-                  ) : filteredDone.map(task => (
-                    <div key={task.id} onClick={() => setTaskDetail(task)}
-                      className="flex items-start gap-2.5 px-3 py-2.5 border-b border-slate-50 bg-white hover:bg-green-50 active:bg-green-100 transition cursor-pointer opacity-75">
-                      <span className="mt-0.5 text-[9px] font-black px-1.5 py-0.5 rounded-full flex-shrink-0 whitespace-nowrap bg-green-100 text-green-700">הושלם</span>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-bold text-slate-600 leading-snug line-through">{task.title}</p>
-                        <div className="flex items-center gap-1 mt-0.5">
-                          {task.assigned_to_name && <span className="text-xs text-slate-400">{task.assigned_to_name}</span>}
-                          {task.completed_at && <span className="text-xs text-slate-400">{formatDate(task.completed_at)}</span>}
-                        </div>
-                      </div>
-                    </div>
-                  ))
+                {!s.running && (
+                  <button type="button" onClick={() => setActiveChecklist(cl)}
+                    className="shrink-0 text-sm font-bold text-violet-800 border-2 border-violet-200 hover:border-violet-400 rounded-xl px-3.5 py-2 transition cursor-pointer">התחל ספירה</button>
                 )}
               </div>
-            )}
-
-            {/* Left column */}
-            <div className={showTasks ? 'flex-1' : 'w-full'}>
-              {/* Inventory (checklists) */}
-              {showInv && (
+              {s.running && (
                 <>
-                  <div ref={checklistsRef} className="flex items-center justify-between px-3 py-2 bg-white border-b border-slate-100 sticky top-0 z-10">
-                    <p className="text-xs font-black text-slate-700">מלאי</p>
+                  <div className="h-2 bg-slate-100 rounded-full overflow-hidden mt-2.5">
+                    <div className={`h-full rounded-full ${s.missing ? 'bg-amber-500' : 'bg-violet-500'}`} style={{ width: s.total ? `${(s.filled / s.total) * 100}%` : '0%' }} />
                   </div>
-                  {checklists.length === 0 ? (
-                    <p className="text-xs text-slate-400 text-center py-4">אין רשימות</p>
-                  ) : checklists.map(cl => {
-                    const { filled, total, done } = checklistProgress(cl);
-                    const run = cl.latest_run;
-                    const hasMissing = run && !run.completed_at &&
-                      (Array.isArray(run.items_state) ? run.items_state : []).some(i => (i.missing_qty || 0) > 0);
-                    return (
-                      <button key={cl.id} onClick={() => setActiveChecklist(cl)}
-                        className="w-full text-right px-3 py-2.5 border-b border-slate-50 bg-white hover:bg-violet-50 active:bg-violet-100 transition cursor-pointer">
-                        <div className="flex items-center justify-between mb-1">
-                          <p className="text-xs font-bold text-slate-800 truncate">{cl.name}</p>
-                          {hasMissing && <span className="text-[9px] font-black text-red-600 bg-red-50 px-1.5 py-0.5 rounded-full ml-1">חוסרים</span>}
-                          {done && <span className="text-[9px] text-green-600 font-bold">✓</span>}
-                        </div>
-                        {total > 0 && (
-                          <>
-                            <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden mb-0.5">
-                              <div className={`h-full rounded-full ${done ? 'bg-green-400' : hasMissing ? 'bg-amber-400' : 'bg-violet-400'}`}
-                                style={{ width: total ? `${(filled / total) * 100}%` : '0%' }} />
-                            </div>
-                            <p className="text-xs text-slate-400 font-semibold">{filled}/{total}</p>
-                          </>
-                        )}
-                      </button>
-                    );
-                  })}
-                </>
-              )}
-
-              {/* Maintenance */}
-              {showMaint && (
-                <>
-                  <div ref={maintenanceRef} className="flex items-center justify-between px-3 py-2 bg-white border-b border-t border-slate-100 mt-2 sticky top-0 z-10">
-                    <button onClick={() => setActiveView('maintenance')} className="text-xs font-black text-slate-700 cursor-pointer hover:text-violet-600 transition flex items-center gap-1">
-                      תחזוקה <span className="text-[10px] opacity-50">←</span>
-                    </button>
-                  </div>
-                  {filteredMaint.length === 0 ? (
-                    <p className="text-xs text-slate-400 text-center py-4">אין משימות תחזוקה פעילות</p>
-                  ) : filteredMaint.map(item => {
-                    const overdue = isOverdue(item.next_due);
-                    return (
-                      <div key={item.id} onClick={() => setMaintDetail(item)}
-                        className={`flex items-center gap-2 px-3 py-2.5 border-b border-slate-50 ${overdue ? 'bg-red-50' : 'bg-white'} hover:bg-violet-50 transition cursor-pointer`}>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs font-bold text-slate-800 leading-snug">{item.name}</p>
-                          <div className="flex items-center gap-1.5 mt-0.5">
-                            {item.next_due && (
-                              <span className={`text-xs font-semibold ${overdue ? 'text-red-600' : 'text-slate-400'}`}>
-                                {overdue ? 'איחור — ' : ''}{formatDate(item.next_due)}
-                              </span>
-                            )}
-                            {item.assignee_name && <span className="text-xs text-slate-500 font-semibold">{item.assignee_name}</span>}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </>
-              )}
-
-              {/* Faults */}
-              {showFaults && (
-                <>
-                  <div ref={faultsRef} className="flex items-center justify-between px-3 py-2 bg-white border-b border-t border-slate-100 mt-2 sticky top-0 z-10">
-                    <button onClick={() => setActiveView('faults')} className="text-xs font-black text-slate-700 cursor-pointer hover:text-violet-600 transition flex items-center gap-1">
-                      תקלות <span className="text-[10px] opacity-50">←</span>
-                    </button>
-                  </div>
-                  {filteredFaults.length === 0 ? (
-                    <p className="text-xs text-slate-400 text-center py-4">אין תקלות פתוחות</p>
-                  ) : filteredFaults.map(fault => {
-                    const s = FAULT_STATUS[fault.status] || FAULT_STATUS.open;
-                    return (
-                      <div key={fault.id} onClick={() => setFaultDetail(fault)}
-                        className="flex items-center gap-2 px-3 py-2.5 border-b border-slate-50 bg-white hover:bg-red-50 active:bg-red-100 transition cursor-pointer">
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs font-bold text-slate-800 leading-snug">{fault.title}</p>
-                          {fault.assignee_name && <p className="text-xs text-slate-500 font-semibold mt-0.5">{fault.assignee_name}</p>}
-                        </div>
-                        <span className={`text-[9px] font-black px-2 py-0.5 rounded-full whitespace-nowrap ${s.color}`}>{s.label}</span>
-                      </div>
-                    );
-                  })}
+                  <button type="button" onClick={() => setActiveChecklist(cl)}
+                    className="w-full mt-2.5 text-sm font-bold text-white bg-violet-700 hover:bg-violet-800 rounded-xl py-2.5 transition cursor-pointer">המשך ספירה</button>
                 </>
               )}
             </div>
+          );
+        })}
+      </div>
+    )
+  );
+
+  // ── areas: maintenance, faults ──
+  const fullLink = (view, label) => (
+    <button type="button" onClick={() => setActiveView(view)} className="text-sm font-bold text-violet-800 hover:underline cursor-pointer flex items-center gap-1 py-2">
+      {label}<Chevron color="#5b21b6" size={16} />
+    </button>
+  );
+  const maintenanceArea = () => (
+    <div className="space-y-3">
+      {filteredMaint.length === 0 ? <Empty>אין משימות תחזוקה פעילות</Empty> : (
+        <>
+          {lateMaint.length > 0 && <Group title="באיחור" danger>{lateMaint.map(m => (
+            <Row key={m.id} danger onClick={() => setMaintDetail(m)} title={m.name} sub={dot([names(m), red(lateText(m.next_due))])} />))}</Group>}
+          {filteredMaint.length > lateMaint.length && <Group title="הבאות בתור">{filteredMaint.filter(m => !(m.next_due && isOverdue(m.next_due))).map(m => (
+            <Row key={m.id} onClick={() => setMaintDetail(m)} title={m.name} sub={dot([names(m), m.next_due ? `עד ${formatDate(m.next_due)}` : 'ללא תאריך'])} />))}</Group>}
+        </>
+      )}
+      {fullLink('maintenance', 'כל התחזוקה וההיסטוריה')}
+    </div>
+  );
+  const faultsArea = () => (
+    <div className="space-y-3">
+      {filteredFaults.length === 0 ? <Empty>אין תקלות פתוחות</Empty> : (
+        <>
+          {openFaults.length > 0 && <Group title="פתוחות" danger>{openFaults.map(f => (
+            <Row key={f.id} danger onClick={() => setFaultDetail(f)} title={f.title} sub={dot([names(f) || 'בלי אחראי'])} />))}</Group>}
+          {filteredFaults.length > openFaults.length && <Group title="בטיפול">{filteredFaults.filter(f => f.status !== 'open').map(f => (
+            <Row key={f.id} onClick={() => setFaultDetail(f)} title={f.title} sub={dot([names(f), (FAULT_STATUS[f.status] || FAULT_STATUS.open).label])} />))}</Group>}
+        </>
+      )}
+      {fullLink('faults', 'כל התקלות וההיסטוריה')}
+    </div>
+  );
+  const AREA_BODY = { tasks: tasksArea, inventory: inventoryArea, maintenance: maintenanceArea, faults: faultsArea };
+
+  const doors = (
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {AREA_KEYS.map(k => {
+        const a = AREAS[k];
+        return (
+          <button key={k} type="button" onClick={() => openArea(k)} aria-current={wide && shown === k ? 'true' : undefined}
+            className={`text-right bg-white border-2 ${a.border} rounded-2xl p-3.5 min-h-[6.5rem] flex flex-col gap-1.5 hover:shadow-md active:scale-[0.98] transition cursor-pointer ${wide && shown === k ? `ring-2 ${a.ring} shadow-md` : ''}`}>
+            <span className="flex items-center justify-between gap-2">
+              <span className={`flex items-center gap-2 text-lg font-black ${a.text}`}><Icon kind={k} />{a.label}</span>
+              <Chevron color={a.stroke} size={20} />
+            </span>
+            <span className="text-[15px] font-medium text-slate-800">{a.line1}</span>
+            <span className={`text-sm ${a.bad ? 'text-red-700 font-bold' : a.warn ? 'text-amber-800 font-bold' : 'text-slate-500'}`}>{a.line2}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const attentionBlock = (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-[17px] font-black text-slate-800">דורש טיפול עכשיו</h2>
+        {mineToggle}
+      </div>
+      {attention.length === 0 ? (
+        <p className="text-sm text-slate-500 bg-white border border-slate-200 rounded-2xl px-4 py-5 text-center">אין כרגע שום דבר באיחור. כל הכבוד.</p>
+      ) : attention.slice(0, attentionAll ? 100 : 6).map(it => (
+        <button key={it.key} type="button" onClick={it.open} className={cardCls}>
+          <Icon kind={it.kind} size={20} />
+          <span className="flex-1 min-w-0">
+            <span className="block text-[15px] font-bold text-slate-800 leading-snug">{it.title}</span>
+            <span className="block text-[13px] text-slate-500 mt-0.5">{it.who ? `${it.who} · ` : ''}<span className={it.bad ? 'text-red-700 font-bold' : it.kind === 'inventory' ? 'text-amber-800 font-bold' : ''}>{it.sub}</span></span>
+          </span>
+          <Chevron />
+        </button>
+      ))}
+      {attention.length > 6 && !attentionAll && (
+        <button type="button" onClick={() => setAttentionAll(true)} className="w-full text-sm font-bold text-violet-800 py-2 cursor-pointer hover:underline">הצג עוד {attention.length - 6}</button>
+      )}
+    </div>
+  );
+
+  const areaHeader = k => (
+    <div className="flex items-center justify-between gap-2 flex-wrap">
+      <div className="flex items-center gap-2.5">
+        <Icon kind={k} size={26} />
+        <h2 className="text-2xl font-black text-slate-800">{AREAS[k].label}</h2>
+      </div>
+      <div className="flex items-center gap-2 flex-wrap">
+        {k !== 'inventory' && <>{mineToggle}{personSelect}</>}
+        <button type="button" onClick={() => openModal(AREAS[k].modal)}
+          className="text-sm font-bold text-white bg-violet-700 hover:bg-violet-800 rounded-xl px-3.5 py-2 transition cursor-pointer">{AREAS[k].add}</button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col h-full bg-slate-100" dir="rtl">
+      {loading ? (
+        <div className="flex-1 flex items-center justify-center text-slate-400 text-sm">טוען...</div>
+      ) : wide ? (
+        /* ── wide screen: doors on top, the chosen area below, "needs attention" beside it ── */
+        <div className="flex-1 overflow-auto">
+          <div className="max-w-6xl mx-auto px-6 py-5 space-y-5">
+            <div className="flex items-baseline justify-between">
+              <h1 className="text-2xl font-black text-slate-800">תפעול</h1>
+              <p className="text-sm text-slate-500">{heDay()}</p>
+            </div>
+            {doors}
+            <div className="grid grid-cols-3 gap-6 items-start">
+              <div className="col-span-2 space-y-4">{areaHeader(shown)}{AREA_BODY[shown]()}</div>
+              <div>{attentionBlock}</div>
+            </div>
           </div>
         </div>
-      )}
-
-      {/* FAB */}
-      <button onClick={() => setShowFab(f => !f)}
-        className="fixed bottom-24 left-4 z-50 rounded-full text-white text-2xl font-black shadow-xl flex items-center justify-center transition-transform cursor-pointer"
-        style={{ background: 'linear-gradient(135deg, #7c3aed, #4f46e5)', width: 52, height: 52, transform: showFab ? 'rotate(45deg)' : 'none' }}>
-        +
-      </button>
-
-      {showFab && (
-        <div className="fixed inset-0 z-40" onClick={() => setShowFab(false)}>
-          <div className="absolute bottom-40 left-4 bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-100" onClick={e => e.stopPropagation()}>
-            {[
-              { label: 'משימה חדשה',    type: 'task' },
-              { label: 'רשימת מלאי חדשה', type: 'checklist' },
-              { label: 'תחזוקה חוזרת',  type: 'maintenance' },
-              { label: 'דווח על תקלה',  type: 'fault' },
-            ].map(({ label, type }) => (
-              <button key={type} onClick={() => openModal(type)}
-                className="block w-full text-right px-5 py-3 text-sm font-bold text-slate-800 hover:bg-slate-50 transition border-b border-slate-50 last:border-0 cursor-pointer">
-                {label}
-              </button>
-            ))}
+      ) : shown ? (
+        /* ── phone: inside one area ── */
+        <div className="flex-1 overflow-auto">
+          <div className="px-4 py-3 space-y-3">
+            <button type="button" onClick={() => setSection(null)} className="flex items-center gap-1 text-[15px] font-bold text-violet-800 min-h-[2.75rem] cursor-pointer">
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5b21b6" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg>
+              תפעול
+            </button>
+            {areaHeader(shown)}
+            {AREA_BODY[shown]()}
+          </div>
+        </div>
+      ) : (
+        /* ── phone: home ── */
+        <div className="flex-1 overflow-auto">
+          <div className="px-4 py-4 space-y-4">
+            <div className="flex items-baseline justify-between">
+              <h1 className="text-2xl font-black text-slate-800">תפעול</h1>
+              <p className="text-sm text-slate-500">{heDay()}</p>
+            </div>
+            {doors}
+            {attentionBlock}
           </div>
         </div>
       )}

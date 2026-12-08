@@ -25,18 +25,27 @@ function appCookie(req) {
 // (2026-11-18). One small query per user per minute; a DB error never blocks a request.
 // The cache holds the in-flight promise, so the ~25 requests of one page load share ONE query
 // instead of each running its own against a 6-connection pool (Phase 107).
-const blockedCache = new Map(); // user id → { at, state: Promise<'ok' | 'blocked' | 'missing'> }
+// Phase 216: the same lookup also brings the user's CURRENT roles, so a permission the manager
+// changes applies on the user's next request (it used to stay as it was at login, for as long as
+// the session lived). `forgetUser` drops the cached row the moment a user is saved.
+const ROLE_PRIORITY = ['admin','manager','sales','production','suppliers','rsvp','operations']; // as in routes/auth.js
+const blockedCache = new Map(); // user id → { at, state: Promise<{ state: 'ok' | 'blocked' | 'missing', roles?: string[] }> }
+function forgetUser(userId) { blockedCache.delete(Number(userId)); blockedCache.delete(String(userId)); }
 function userState(userId) {
   const hit = blockedCache.get(userId);
   if (hit && Date.now() - hit.at < 60_000) return hit.state;
   const state = (async () => {
     try {
       const pool = require('../db/pool');
-      const { rows } = await pool.query('SELECT blocked FROM users WHERE id = $1', [userId]);
-      return !rows.length ? 'missing' : rows[0].blocked ? 'blocked' : 'ok';
+      // Phase 204: an attendance guest is kept `blocked` so no user list shows him, but his own
+      // clock-only session is valid.
+      const { rows } = await pool.query('SELECT blocked, attendance_guest, role, roles FROM users WHERE id = $1', [userId]);
+      if (!rows.length) return { state: 'missing' };
+      if (rows[0].blocked && !rows[0].attendance_guest) return { state: 'blocked' };
+      return { state: 'ok', roles: rows[0].roles?.length ? rows[0].roles : (rows[0].role ? [rows[0].role] : null) };
     } catch {
       blockedCache.delete(userId); // do not remember a failed lookup
-      return 'ok';
+      return { state: 'ok' };
     }
   })();
   blockedCache.set(userId, { at: Date.now(), state });
@@ -69,8 +78,20 @@ async function requireAuth(req, res, next) {
     return authFail(req, res, err.name === 'TokenExpiredError' ? 'expired' : 'bad_token', err.message);
   }
   if (req.user?.id) {
-    const state = await userState(req.user.id);
+    const { state, roles: dbRoles } = await userState(req.user.id);
     if (state !== 'ok') return authFail(req, res, state);
+    // Phase 216: roles changed since this token was signed → work with the current ones, and hand
+    // the client a new token + the new roles (X-User-Roles) so its screens follow.
+    // An attendance guest's session is left exactly as it was issued.
+    const tokenRoles = req.user.roles?.length ? req.user.roles : [req.user.role];
+    if (dbRoles && !req.user.attendance_guest && [...dbRoles].sort().join() !== [...tokenRoles].sort().join()) {
+      req.user.roles = dbRoles;
+      req.user.role = ROLE_PRIORITY.find(r => dbRoles.includes(r)) || req.user.role;
+      try {
+        res.setHeader('X-Refresh-Token', signToken(req.user));
+        res.setHeader('X-User-Roles', encodeURIComponent(JSON.stringify({ id: req.user.id, role: req.user.role, roles: dbRoles })));
+      } catch { /* best-effort */ }
+    }
   }
   // Phase 84: a clock-only user (roles = ['attendance']) may use the attendance API and nothing else.
   // Phase 174: ...and his own onboarding (/api/my-onboarding), which is what a new employee fills in.
@@ -85,8 +106,8 @@ async function requireAuth(req, res, next) {
       // Re-issue only for users who still exist and are not blocked — the one moment a
       // long-lived session is re-checked against the DB.
       const pool = require('../db/pool');
-      const { rows } = await pool.query('SELECT blocked FROM users WHERE id = $1', [req.user.id]);
-      if (!rows.length || rows[0].blocked) return authFail(req, res, rows.length ? 'blocked' : 'missing', 'at token refresh');
+      const { rows } = await pool.query('SELECT blocked, attendance_guest FROM users WHERE id = $1', [req.user.id]);
+      if (!rows.length || (rows[0].blocked && !rows[0].attendance_guest)) return authFail(req, res, rows.length ? 'blocked' : 'missing', 'at token refresh');
       res.setHeader('X-Refresh-Token', signToken(req.user));
     }
   } catch { /* best-effort — never block the request */ }
@@ -95,4 +116,5 @@ async function requireAuth(req, res, next) {
 
 module.exports = requireAuth;
 module.exports.signToken = signToken;
+module.exports.forgetUser = forgetUser;
 module.exports.appCookie = appCookie;

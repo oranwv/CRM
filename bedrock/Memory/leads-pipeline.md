@@ -15,12 +15,22 @@ has an assigned owner. Every action is attributed to the logged-in user.
 - Call Event supplier (info@hafakot.co.il), Telekol voicemail (email)
 - WhatsApp (Green API webhook in prod, long-poll in local dev)
 - Manual entry in the CRM
+- Daily AI mail check (`emailLeadCheck.js`, source `email`) — free-text inquiries and any known-source email whose lead is missing (Phase 201)
 - Planned: Facebook Messenger / Instagram DM (Meta Graph API)
 
 **Match rule:** normalize phone to E.164 Israeli (strip non-digits, leading
 `0` → `972`). Match → attach interaction; unknown → new lead at stage `new`.
 WhatsApp dedup via `messages.external_id`. See `server/utils/phoneUtils.js`,
 `server/services/gmailService.js`.
+
+**Email match (Phase 201):** an email is used for matching only when it is a real address
+(`gmailService.cleanEmail`) — lead platforms type one letter as a placeholder and that used to
+merge unrelated leads. Phone match goes through `findLeadByPhone`.
+
+**Arrivals (Phase 202):** `lead_arrivals` keeps every automatic arrival (new lead or an existing
+one) with the prior channel; it drives the "הגיע גם מ-…" chip and the Call Event report
+(duplicate = known ≤ 60 days before). Record new automatic channels through
+`leadArrivals.recordArrival`.
 
 ## Pipeline stages
 

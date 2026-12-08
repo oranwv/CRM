@@ -59,4 +59,4 @@ async function supplierForInboundPhone(pool, normalizedPhone) {
   return rows[0].id;
 }
 
-module.exports = { normalizePhone, findLeadByPhone, supplierForInboundPhone };
+module.exports = { normalizePhone, findLeadByPhone, supplierForInboundPhone, NORMALIZE_SQL };

@@ -95,7 +95,11 @@ async function saveInboundMedia(msg, leadId, externalId, chatId) {
       }
     }
   }
-  if (!mediaUrl) return { text: d.fileName ? `📎 ${d.fileName}` : (d.caption || `[${msg.typeMessage}]`) };
+  if (!mediaUrl) {
+    // Phase 223: not ready yet — keep trying in the background; the message gets its file then
+    if (d.fileName) require('../services/waInboundMedia').retryLater({ externalId, chatId, leadId, fileName: d.fileName, mimeType: d.mimeType, caption: d.caption || '' });
+    return { text: d.fileName ? `📎 ${d.fileName}` : (d.caption || `[${msg.typeMessage}]`) };
+  }
 
   const caption  = d.caption || '';
   const mime     = d.mimeType || 'application/octet-stream';
@@ -117,6 +121,7 @@ async function saveInboundMedia(msg, leadId, externalId, chatId) {
   } catch (err) {
     console.error('[WhatsApp] media download error:', err.message);
     try { fs.unlinkSync(tmpPath); } catch {}
+    if (d.fileName) require('../services/waInboundMedia').retryLater({ externalId, chatId, leadId, fileName: d.fileName, mimeType: d.mimeType, caption }); // Phase 223
     return { text: d.fileName ? `📎 ${d.fileName}` : (caption || `[${msg.typeMessage}]`) };
   }
 }
@@ -209,7 +214,7 @@ router.post('/webhook', async (req, res) => {
         await require('../services/shiftService').handleButton(buttonId, senderPhoneS).catch(e => console.error('[Shifts] button error:', e.message));
         return res.sendStatus(200);
       }
-      if (buttonId && /^meet_\d+_(yes|no)$/.test(buttonId)) {
+      if (buttonId && /^meet(bk)?_\d+_(yes|no)$/.test(buttonId)) {
         const senderPhone0 = (body.senderData?.sender || '').replace('@c.us', '');
         await require('../services/meetingRsvpService').handleInboundReply({ phone: senderPhone0, buttonId });
         return res.sendStatus(200);

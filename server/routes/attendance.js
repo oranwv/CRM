@@ -97,6 +97,7 @@ const SCHEMA_SQL = `
   ALTER TABLE users ADD COLUMN IF NOT EXISTS vacation_opening NUMERIC DEFAULT 0;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS sick_opening NUMERIC DEFAULT 0;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS balance_date DATE;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS attendance_guest BOOLEAN DEFAULT FALSE;
 `;
 
 // ---- helpers ---------------------------------------------------------------------------------
@@ -192,7 +193,7 @@ async function openShift(userId) {
   return rows[0] || null;
 }
 async function userRow(id) {
-  const { rows } = await pool.query(`SELECT id, display_name, username, attendance_enabled FROM users WHERE id = $1 AND NOT COALESCE(blocked, false)`, [id]);
+  const { rows } = await pool.query(`SELECT id, display_name, username, attendance_enabled FROM users WHERE id = $1 AND (NOT COALESCE(blocked, false) OR COALESCE(attendance_guest, false))`, [id]);
   return rows[0] || null;
 }
 const nameOf = u => u?.display_name || u?.username || 'עובד';
@@ -618,10 +619,10 @@ router.get('/absences/:id/file', async (req, res) => {
 router.get('/employees', managerOnly, async (req, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT id, COALESCE(display_name, username) AS name, roles, COALESCE(attendance_enabled, false) AS attendance_enabled,
+      `SELECT id, COALESCE(display_name, username) AS name, roles, COALESCE(attendance_enabled, false) AS attendance_enabled, COALESCE(attendance_guest, false) AS guest, phone,
               vacation_quota_days, vacation_opening, sick_opening, balance_date::text,
               (SELECT COUNT(*) FROM attendance_devices d WHERE d.user_id = users.id AND d.approved)::int AS devices
-       FROM users WHERE NOT COALESCE(blocked, false) ORDER BY name`);
+       FROM users WHERE NOT COALESCE(blocked, false) OR COALESCE(attendance_guest, false) ORDER BY name`);
     const bal = await balancesFor(rows.map(r => r.id));
     res.json(rows.map(r => ({ ...r, balances: bal[r.id] })));
   } catch (err) { res.status(500).json({ error: err.message }); }

@@ -24,6 +24,32 @@ export default function LoginPage() {
     missing:   'המשתמש לא נמצא במערכת',
   }[kicked.reason] || 'החיבור נדחה על ידי השרת');
 
+  // Phase 204 — an employee without a CRM user: when this screen was reached from the NFC link
+  // (and only then), "אין לי משתמש" lets him type a name and a phone number; the server creates or
+  // finds his attendance record and the punch goes on.
+  const cameFromClock = p => typeof p === 'string' && (p.startsWith('/nfc') || p.startsWith('/clock'));
+  const fromClock = cameFromClock(location.state?.from) || cameFromClock(kicked?.page);
+  const [guestOpen, setGuestOpen] = useState(false);
+  const [guestName, setGuestName] = useState('');
+  const [guestPhone, setGuestPhone] = useState('');
+  async function handleGuest(e) {
+    e.preventDefault();
+    setError(''); setLoading(true);
+    try {
+      const { data } = await api.post('/attendance-guest/enter', { name: guestName, phone: guestPhone });
+      localStorage.setItem('crm_token', data.token);
+      document.cookie = 'crm_app=1; path=/; max-age=31536000; SameSite=Lax';
+      localStorage.setItem('crm_user', JSON.stringify(data.user));
+      localStorage.removeItem('crm_att');
+      sessionStorage.removeItem('crm_session_expired');
+      navigate('/nfc', { replace: true }); // straight to the punch
+    } catch (err) {
+      setError(err.response?.data?.error || 'הרישום נכשל');
+    } finally {
+      setLoading(false);
+    }
+  }
+
   // Already logged in (e.g. navigated/back to /login while a valid token exists):
   // go to the app instead of showing the login form again.
   if (localStorage.getItem('crm_token')) return <Navigate to={returnTo} replace />;
@@ -69,6 +95,30 @@ export default function LoginPage() {
           </div>
         )}
 
+        {guestOpen ? (
+          <form onSubmit={handleGuest} className="space-y-4" dir="rtl">
+            <p className="text-sm font-semibold text-slate-700 text-center">כותבים שם וטלפון, והמשמרת נרשמת.</p>
+            <div>
+              <label htmlFor="guest-name" className="block text-sm font-semibold text-slate-600 mb-1.5">שם מלא</label>
+              <input id="guest-name" type="text" value={guestName} onChange={e => setGuestName(e.target.value)} autoComplete="name"
+                className="w-full border border-violet-200 bg-violet-50 rounded-xl px-4 py-2.5 text-base focus:outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-400/20 transition"
+                required autoFocus />
+            </div>
+            <div>
+              <label htmlFor="guest-phone" className="block text-sm font-semibold text-slate-600 mb-1.5">מספר טלפון נייד</label>
+              <input id="guest-phone" type="tel" inputMode="tel" dir="ltr" value={guestPhone} onChange={e => setGuestPhone(e.target.value)} autoComplete="tel" placeholder="0501234567"
+                className="w-full border border-violet-200 bg-violet-50 rounded-xl px-4 py-2.5 text-base focus:outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-400/20 transition"
+                required />
+            </div>
+            {error && <div className="bg-red-50 border border-red-200 text-red-600 text-sm px-3 py-2 rounded-xl">{error}</div>}
+            <button type="submit" disabled={loading}
+              className="w-full text-white font-bold py-3 rounded-xl transition shadow-lg disabled:opacity-60 mt-2"
+              style={{ background: 'linear-gradient(135deg, #7c3aed, #4f46e5)', boxShadow: '0 4px 14px rgba(124,58,237,0.35)' }}>
+              {loading ? 'רושם…' : 'החתמה'}
+            </button>
+            <button type="button" onClick={() => { setGuestOpen(false); setError(''); }} className="w-full min-h-11 text-sm font-bold text-violet-700">יש לי משתמש – חזרה לכניסה</button>
+          </form>
+        ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-sm font-semibold text-slate-600 mb-1.5">שם משתמש</label>
@@ -105,7 +155,14 @@ export default function LoginPage() {
           >
             {loading ? 'מתחבר...' : 'כניסה'}
           </button>
+          {fromClock && (
+            <button type="button" onClick={() => { setGuestOpen(true); setError(''); }}
+              className="w-full min-h-12 rounded-xl border-2 border-violet-300 bg-white text-violet-800 font-bold" dir="rtl">
+              אין לי משתמש
+            </button>
+          )}
         </form>
+        )}
       </div>
     </div>
   );

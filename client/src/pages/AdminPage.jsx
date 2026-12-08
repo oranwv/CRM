@@ -5,8 +5,10 @@ import CallPromptCard from '../components/CallPromptCard';
 import api from '../api';
 import { ManagerNotesSettings } from '../components/ManagerNotes';
 
-const ROLE_LABELS = { admin: 'מנהל מערכת', manager: 'מנהל', sales_manager: 'מנהל מכירות', sales: 'מכירות', production: 'הפקה', suppliers: 'ספקים', rsvp: 'אישורי הגעה', operations: 'תפעול', finance: 'כספים', attendance: 'נוכחות בלבד' };
-const ALL_PERMISSIONS = ['admin','manager','sales_manager','sales','production','suppliers','rsvp','operations','finance','attendance'];
+const ROLE_LABELS = { admin: 'מנהל מערכת', manager: 'מנהל', sales_manager: 'מנהל מכירות', sales: 'מכירות', production_manager: 'מנהל הפקה', production: 'הפקה', suppliers_manager: 'מנהל ספקים', suppliers: 'ספקים', operations_manager: 'מנהל תפעול', operations: 'תפעול', finance_manager: 'מנהל כספים', finance: 'כספים', rsvp: 'אישורי הגעה', attendance: 'נוכחות בלבד' };
+const ALL_PERMISSIONS = ['admin','manager','sales_manager','sales','production_manager','production','suppliers_manager','suppliers','operations_manager','operations','finance_manager','finance','rsvp','attendance'];
+// Phase 214: a department manager also works in his department — ticking "מנהל הפקה" ticks "הפקה".
+const DEPT_OF_MANAGER = { production_manager: 'production', suppliers_manager: 'suppliers', operations_manager: 'operations', finance_manager: 'finance' };
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 
@@ -301,7 +303,7 @@ function ItemEditorModal({ overrides, customItems, onSave, onClose }) {
   );
 }
 
-const ROLE_COLORS = { admin: 'bg-violet-100 text-violet-700', manager: 'bg-purple-100 text-purple-700', sales_manager: 'bg-fuchsia-100 text-fuchsia-700', sales: 'bg-indigo-100 text-indigo-700', production: 'bg-slate-100 text-slate-600', suppliers: 'bg-emerald-100 text-emerald-700', rsvp: 'bg-pink-100 text-pink-700', operations: 'bg-orange-100 text-orange-700', finance: 'bg-amber-100 text-amber-700', attendance: 'bg-teal-100 text-teal-700' };
+const ROLE_COLORS = { admin: 'bg-violet-100 text-violet-700', manager: 'bg-purple-100 text-purple-700', sales_manager: 'bg-fuchsia-100 text-fuchsia-700', sales: 'bg-indigo-100 text-indigo-700', production_manager: 'bg-fuchsia-100 text-fuchsia-700', suppliers_manager: 'bg-fuchsia-100 text-fuchsia-700', operations_manager: 'bg-fuchsia-100 text-fuchsia-700', finance_manager: 'bg-fuchsia-100 text-fuchsia-700', production: 'bg-slate-100 text-slate-600', suppliers: 'bg-emerald-100 text-emerald-700', rsvp: 'bg-pink-100 text-pink-700', operations: 'bg-orange-100 text-orange-700', finance: 'bg-amber-100 text-amber-700', attendance: 'bg-teal-100 text-teal-700' };
 
 const DEFAULT_CHATBOT_GREETING = `היי תודה שפנית לשרביה
 נשמח לעזור לך לתכנן אירוע מיוחד ובלתי נשכח באווירה הייחודית של יפו העתיקה.
@@ -315,6 +317,81 @@ const DEFAULT_CHATBOT_GREETING = `היי תודה שפנית לשרביה
 
 const DEFAULT_CHATBOT_FOLLOWUP = `תודה רבה! ניצור אתכם קשר בהקדם`;
 const emptyUser = { username: '', display_name: '', email: '', phone: '', roles: ['sales'], blocked: false, shabbat_mode: false, password: '' };
+
+// Phase 224 — "דברים שהעוזר למד": the rules managers taught the assistant (from a correction in the
+// chat, or typed here). Every rule is part of the assistant's instructions for all users.
+function AssistantLessons() {
+  const [items, setItems]   = useState(null);
+  const [draft, setDraft]   = useState('');
+  const [editId, setEditId] = useState(null);
+  const [editText, setEditText] = useState('');
+  const [error, setError]   = useState('');
+  const load = () => api.get('/chat/lessons').then(r => setItems(r.data)).catch(() => setItems([]));
+  useEffect(() => { load(); }, []);
+  const fail = (e) => setError(e.response?.data?.error || 'שגיאה');
+  async function add() {
+    if (draft.trim().length < 8) return setError('הכלל קצר מדי');
+    setError('');
+    try { await api.post('/chat/lessons', { text: draft }); setDraft(''); load(); } catch (e) { fail(e); }
+  }
+  async function save(id) {
+    setError('');
+    try { await api.put(`/chat/lessons/${id}`, { text: editText }); setEditId(null); load(); } catch (e) { fail(e); }
+  }
+  async function remove(id) {
+    if (!window.confirm('למחוק את הכלל? העוזר יפסיק לפעול לפיו.')) return;
+    try { await api.delete(`/chat/lessons/${id}`); load(); } catch (e) { fail(e); }
+  }
+  return (
+    <div className="rounded-2xl p-4 bg-white border border-violet-100 shadow-sm" dir="rtl">
+      <div className="flex items-center gap-2 mb-1">
+        <span className="text-lg">📌</span>
+        <h2 className="font-black text-base text-slate-800">דברים שהעוזר למד</h2>
+      </div>
+      <p className="text-xs mb-3 text-slate-400">
+        כללים שהעוזר (כפתור AI) פועל לפיהם אצל כל המשתמשים. כלל נוסף כשמנהל מתקן את העוזר בצ'אט ומאשר את הכרטיס "לזכור מעכשיו?", או כאן ידנית.
+      </p>
+      <div className="flex gap-2 mb-3">
+        <input value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()}
+          placeholder='למשל: "אישור ניהול חשבון" הוא מסמך מהבנק, לא אישור ניכוי מס'
+          className="flex-1 min-w-0 border-2 border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-violet-400" />
+        <button onClick={add} className="shrink-0 px-3 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold">+ הוסף</button>
+      </div>
+      {error && <div className="text-sm font-bold text-red-600 mb-2">{error}</div>}
+      {items === null ? <div className="text-sm text-slate-400">טוען…</div>
+        : !items.length ? <div className="text-sm text-slate-400">עדיין אין כללים.</div>
+        : (
+          <div className="space-y-2">
+            {items.map(l => (
+              <div key={l.id} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                {editId === l.id ? (
+                  <div>
+                    <textarea value={editText} onChange={e => setEditText(e.target.value)} rows={3}
+                      className="w-full border-2 border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:border-violet-400" />
+                    <div className="flex gap-2 mt-1">
+                      <button onClick={() => save(l.id)} className="px-3 py-1 rounded-lg bg-violet-600 text-white text-xs font-bold">שמור</button>
+                      <button onClick={() => setEditId(null)} className="px-3 py-1 rounded-lg border border-slate-300 text-xs font-bold text-slate-600">ביטול</button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-start gap-2">
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm text-slate-800 whitespace-pre-wrap wrap-anywhere">{l.text}</div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        {l.created_by_name || '—'} · {new Date(l.created_at).toLocaleDateString('he-IL')}
+                      </div>
+                    </div>
+                    <button onClick={() => { setEditId(l.id); setEditText(l.text); setError(''); }} title="ערוך" className="shrink-0 text-base">✏️</button>
+                    <button onClick={() => remove(l.id)} title="מחק" className="shrink-0 text-red-400 hover:text-red-600 font-bold">✕</button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+    </div>
+  );
+}
 
 export default function AdminPage() {
   const [aiInstructions, setAiInstructions] = useState('');
@@ -924,6 +1001,8 @@ export default function AdminPage() {
           </div>
         </div>
 
+        <AssistantLessons />
+
         {/* ── Finance: invoices Drive folder ── */}
         <div className="rounded-2xl p-4 bg-white border border-violet-100 shadow-sm">
           <h2 className="font-black text-base text-slate-800 mb-1">💰 תיקיית חשבוניות בדרייב</h2>
@@ -1309,7 +1388,9 @@ export default function AdminPage() {
                       checked={(editingUser.roles || []).includes(perm)}
                       onChange={e => setEditingUser(u => {
                         const cur = u.roles || [];
-                        return { ...u, roles: e.target.checked ? [...cur, perm] : cur.filter(r => r !== perm) };
+                        if (!e.target.checked) return { ...u, roles: cur.filter(r => r !== perm) };
+                        const dept = DEPT_OF_MANAGER[perm];
+                        return { ...u, roles: [...new Set([...cur, perm, ...(dept ? [dept] : [])])] };
                       })}
                     />
                     <span className="text-sm text-slate-700">{ROLE_LABELS[perm]}</span>

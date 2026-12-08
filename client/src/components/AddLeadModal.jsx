@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import api from '../api';
 import useBackGuard from '../hooks/useBackGuard';
 import { isDesktop } from '../utils/device';
+import LeadsFromScreenshots from './LeadsFromScreenshots';
 
 function parseDateIL(str) {
   if (!str || !str.trim()) return null;
@@ -57,6 +58,7 @@ export default function AddLeadModal({ onClose, onSaved }) {
   const [users, setUsers] = useState([]);
   const [saving, setSaving] = useState(false);
   const [touched, setTouched] = useState(false);
+  const [fromShots, setFromShots] = useState(false); // Phase 198 — add leads from screenshots
   const [customEventType, setCustomEventType] = useState('');
   const [form, setForm] = useState({
     name: '', phone: '', email: '', event_name: '',
@@ -135,7 +137,24 @@ export default function AddLeadModal({ onClose, onSaved }) {
           <h2 className="font-black text-slate-800 text-lg">ליד חדש</h2>
         </div>
 
-        <form onSubmit={handleSubmit} className="px-5 py-4 space-y-4">
+        {fromShots && (
+          <LeadsFromScreenshots
+            assignedTo={form.assigned_to || currentUser.id || null}
+            onCancel={() => setFromShots(false)}
+            onDone={(created, info) => {
+              // one new lead → its card opens (as after a manual add); several → back to the list
+              if (info?.keepOpen) return;
+              onSaved(created.length === 1 ? created[0] : null, { openedInTab: false, count: created.length });
+            }}
+          />
+        )}
+
+        <form onSubmit={handleSubmit} className={`px-5 py-4 space-y-4 ${fromShots ? 'hidden' : ''}`}>
+          <button type="button" onClick={() => { setFromShots(true); setTouched(true); }}
+            className="w-full border-2 border-dashed border-violet-300 text-violet-700 font-bold py-2.5 rounded-2xl hover:bg-violet-50 transition">
+            📷 הוסף לידים מצילומי מסך
+          </button>
+          <p className="text-center text-xs text-slate-400 -mt-1">או מלא ידנית</p>
           {/* Name + Phone */}
           <div className="grid grid-cols-2 gap-3">
             <Field label="שם *">

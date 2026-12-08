@@ -85,7 +85,7 @@ async function form101Pdf(e) {
 }
 
 // ---- the signed contract --------------------------------------------------------------------
-// allowDraft (the manager only, Phase 198): before the employee signed, the contract as it stands now
+// allowDraft (the manager only, Phase 233): before the employee signed, the contract as it stands now
 // with empty date and signature lines — to read on paper or pass to a lawyer.
 async function contractPdf(e, { allowDraft = false } = {}) {
   let c = e.contract_snapshot;

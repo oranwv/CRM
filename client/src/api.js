@@ -31,6 +31,23 @@ api.interceptors.response.use(
       const stillCurrent = sent && localStorage.getItem('crm_token') === sent;
       if (sameUser && stillCurrent && Number(next.exp) > Number(cur.exp)) {
         try { localStorage.setItem('crm_token', fresh); } catch {}
+        // Phase 216: the manager changed this user's permissions — the server sends the new roles
+        // with the new token. Store them, and reload once so every screen follows (not while
+        // the user is typing: then it applies on his next screen).
+        const hdr = res.headers?.['x-user-roles'];
+        if (hdr) {
+          try {
+            const nu = JSON.parse(decodeURIComponent(hdr));
+            const u = JSON.parse(localStorage.getItem('crm_user') || '{}');
+            const same = [...(u.roles || [])].sort().join() === [...(nu.roles || [])].sort().join();
+            if (Array.isArray(nu.roles) && String(u.id) === String(nu.id) && !same) {
+              localStorage.setItem('crm_user', JSON.stringify({ ...u, role: nu.role, roles: nu.roles }));
+              const el = document.activeElement;
+              const typing = el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
+              if (!typing) setTimeout(() => window.location.reload(), 300);
+            }
+          } catch {}
+        }
       }
     }
     return res;

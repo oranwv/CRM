@@ -2087,23 +2087,6 @@ metering), the pending-proposal rules, the pricing function. NOT verified agains
 OpenAI API — the first real call after deploy is the test; Railway logs show `[openai] … refused
 the call` if the fallback kicked in.
 
-### Phase 198 — עובדים: the documents download from a real link ✅ Built 2026-12-03 (1.72.9) — the ticket route was run with Chromium on a sample (inline and attachment); client builds, eslint clean; not seen on a phone
-Oran, after trying 1.72.8: "את ההסכם תעשה שיהיה אפשר להוריד וגם את ה-101". The PDF was fetched with the
-login token and given to the browser as an in-memory blob; on phones the download from such a link is
-unreliable, and the buttons appeared only after a first "פתיחת המסמך".
-- `routes/employeeFile.js`, mounted at `/api/employee-file` outside the login wall: `GET /:which?t=<ticket>
-  [&dl=1]` → the PDF, `inline` or `attachment`. The ticket is a JWT (scope 'employee-file', one employee,
-  one document, 5 minutes), issued by `POST /api/my-onboarding/file-link` (needs the password pass) and
-  `POST /api/employees/:id/file-link` (managers). An expired ticket shows a short Hebrew page.
-- `EmployeeDocButtons.jsx`: הצגה and הורדה are shown from the start. Download = `location.assign(link&dl=1)`;
-  view = a tab opened at the click and then pointed at the link. Self mode: the first click asks for the
-  password and then carries on with the same action. The older `GET …/pdf/:which` routes stay but the
-  screens no longer call them.
-- The manager can download the contract from the contract window too — before the signature as an
-  unsigned draft (`contractPdf(e, { allowDraft: true })`: built from the current terms and edits, empty
-  date and signature lines, file name says "טיוטה לא חתומה").
-- Trade-off, stated: for five minutes the link works without a login for whoever holds it.
-
 ### Phase 197 — עובדים: the login is enough to enter the onboarding; it also lives on the employee's own screen ✅ Built 2026-12-03 (1.72.8) — routes pass node --check, client builds, eslint clean on the new files; not seen in a browser
 Oran, on Phase 196: "לא, אם הוא מחובר אז זה בסדר שזה יכניס אותו - רק שלא יכניס עובד אחר - אני לא רוצה שהוא
 יצטרך להקיש סיסמה פעמיים - ואני גם רוצה שזה יופיע לו באזור האישי".
@@ -2118,6 +2101,372 @@ Oran, on Phase 196: "לא, אם הוא מחובר אז זה בסדר שזה יכ
   "המסמכים שלי" afterwards (until now a finished onboarding could be reached only from the link).
   `/status` returns `exists`. The separate bar above "השעות שלי" for clock-only users is replaced by the
   card; the header badge for regular users stays.
+
+### Phase 198 — New leads from screenshots ✅ Built 2026-12-03 (1.73.0)
+Owner sent three screenshots (two of one Instagram chat, one lead e-mail from כלות אורבניות) and
+asked that uploading such images opens the leads by image processing. Mock-up approved 3.12 —
+he chose to keep the confirmation screen (not fully automatic).
+- `services/leadScreenshots.js`: `readLeadScreenshots(images, pool)` sends the images to the
+  vision model (`gpt-4o`, JSON answer, metered as `leads-from-screenshots`) with rules: the customer
+  is the lead (not the venue / the forwarding service), several images of one chat = one lead,
+  phone digits copied exactly or null, message dates are not event dates. `cleanLeads()` normalises
+  the answer (phone → 05…, date / guests / source validation, merge rows with the same phone) and
+  each lead gets `existing` when its phone already belongs to a lead (`findLeadByPhone`).
+- `POST /api/leads/read-screenshots` (multipart `images`, ≤12, ≤10MB each) — reads only, saves nothing.
+- Client: `LeadsFromScreenshots.jsx` inside `AddLeadModal` (button above the manual form). Confirmation
+  cards with editable name / phone / event type / date / guests / source / e-mail / note; an existing
+  phone is warned about and left unticked; a ticked lead needs name + phone. Adding goes through the
+  ordinary `POST /api/leads` (so all the usual side effects) and then uploads each lead's screenshots
+  to `POST /api/leads/:id/files`. One lead → its card opens; several → back to the list.
+- An origin that is not one of the fixed lead sources (e.g. "כלות אורבניות") is saved as source
+  `manual` with "מקור הפנייה: …" at the top of the note.
+Verified: clean-up rules and the route with a stand-in model; the whole screen in headless Chromium
+with the owner's three screenshots. NOT verified: the real model's reading of real screenshots (no
+API key in the build environment) — first real use is the test.
+
+### Phase 199 — Payment proof already in the lead's files ✅ Built 2026-12-03 (1.74.0)
+Owner: the deposit window only offered "צרף אסמכתא"; he wants to mark that the proof was already
+uploaded — choose it from the existing files, have the payment date read out of it and put into
+the invoice request. Extends Phase 151.
+- `PaymentProofModal.jsx`: checkbox "האסמכתא כבר בקבצים של הליד" → the lead's files → choosing one
+  calls `POST /api/payment-signals/read-proof` and fills תאריך התשלום (always) and סכום / אמצעי
+  תשלום (only when still empty), with a note to check the date; an unreadable file says so and
+  leaves the date. Several files may be chosen; upload and "אין אסמכתא" work as before.
+- `services/paymentProofReader.js`: image → vision model, PDF → its text → model (`gpt-4o`, JSON,
+  metered as `payment-proof-read`); `cleanProof()` drops future dates, dates older than two years,
+  unknown methods. Other file types are not read.
+- `POST /api/payment-signals/mark` accepts `existingFileIds` (must belong to the lead); they become
+  the request's `proof_file_ids` — no copy, no rename.
+Verified: reader rules and both routes with a stand-in model; the window in headless Chromium.
+NOT verified: the real model's reading of a real proof (no API key in the build environment).
+
+### Phase 200 — Inventory count by photo (alcohol first) 📐 Spec, 2026-12-01 — built in Phase 203; — nothing built, accuracy not measured yet
+Oran (1.12, in chat, with 13 photos of the storeroom, the soft-drink shelves and the bar fridge): wants the
+תפעול inventory count done by photographing the shelves; start with alcohol. Today the count is typed by
+hand into an inventory checklist (`op_checklists.items` with `expected_qty`, a run in
+`op_checklist_runs.items_state` with `actual_qty` / `missing_qty`, `ChecklistDetail.jsx`).
+
+**What Oran decided**
+- Closed bottles only. Open / partly-used bottles are not counted.
+- Storeroom (the wooden shelves, where most of the alcohol is): bottles stand in columns front-to-back.
+  The front bottle is the product; a full column holds **4** bottles.
+- Where the picture is not clear, the system says how many it counted and asks whether that is right.
+- There are several locations (storeroom, soft-drink shelves, bar fridge).
+
+**Counting rule for column shelves**
+count = full columns × depth + bottles in the last, partly-filled column. The model's job is therefore
+(1) which product stands at the front of each column, (2) how many columns side by side, (3) whether the
+last column looks full. Depth is a property of the shelf location (storeroom = 4), not something the model
+guesses. Shelves photographed from above (bar fridge) are counted by caps instead.
+
+**Reference counts Oran gave for his photos of 1.12 (use as the first test set)**
+| Product | Real count | Columns |
+|---|---|---|
+| Bombay Sapphire | 12 | 3 full |
+| Gordon's | 11 | 2 full + 3 |
+| Martini Bianco | 12 | 3 full |
+| Martini Rosso | 4 | 1 full |
+
+**Flow (proposed, not approved as a screen yet — a mock-up goes to Oran before any UI is built)**
+1. In an inventory checklist: "ספירה בצילום" → pick the location → photograph one shelf per picture.
+2. Server sends the picture + the list of products of that checklist + the location's depth to a vision
+   model, which returns per product: columns, last-column count, confidence, and a reason when unsure.
+3. Result screen per product: clear → the number, editable; unclear → a question ("ספרתי 9 בומביי, הטור
+   האחורי מוסתר — נכון?") with confirm / + / −; not countable (bags, dark picture) → retake or type.
+4. On confirm the numbers are written into the run's `items_state` exactly as a manual count is today
+   (`actual_qty`, `missing_qty`, filled-by), so חוסרים and the rest of the screen keep working unchanged.
+   The pictures are kept with the run so a manager can check later.
+
+**When the system asks (rules in code, not only the model's own confidence — a model can be sure and wrong)**
+- the model reports a hidden column or an unreadable label;
+- the number is far from the previous count of that product;
+- a product that was on this shelf in the previous count was not found;
+- dark / opaque bottle where full and open cannot be told apart (Jack Daniel's, Hendrick's).
+
+**Seen in the photos of 1.12 — limits to design for**
+- Side-on photos at eye level hide the back of the column; the column rule above is what makes them usable.
+- Columns are not always one product (ouzo and arak in front of the rosé, Tanqueray next to Gordon's,
+  glasses and Patrón boxes between bottles).
+- Half-empty and empty bottles stand on the same shelves (Aperol, Campari, arak).
+- Bags on the floor and torn six-packs cannot be counted; closed cartons and six-packs can (carton label
+  "12 bottles", six-pack = 6).
+- The red-lit shelf picture is too dark; flash needed.
+
+**Soft drinks at the bar — counted as a range (Oran, 1.12)**
+The bar fridge is harder than the storeroom: bottles of several kinds stand mixed and deep. Oran's rule:
+count the caps, estimate which drink each one is, and record the result in the inventory as an estimate
+between a minimum and a maximum, with the breakdown shown — his example: "לימונדה — 30–40 (3 ארגזים מלאים
+והערכה של 4 בקבוקים בבר)". So a counted item can be exact (closed cartons / six-packs, storeroom columns)
+plus an estimated part (loose bottles in the fridge), and the run stores min, max and the breakdown text,
+not only one `actual_qty`. The kind is identified from the bottle itself — label, cap colour, liquid colour
+(Coke red cap / Zero black cap; orange vs lemonade by the liquid). The handwritten labels on the fridge
+shelf edge are **not** to be used: Oran says they do not reliably match what stands there.
+Decided (Oran): when the count is a range, חוסרים is calculated from the **minimum**.
+
+**Mock-up (1.12)** — three phone screens shown to Oran: start of a count inside the existing inventory
+checklist, the storeroom result with the two questions, the bar-fridge range. Waiting for his word on three
+points: where the "ספירה בצילום" card sits (top of the checklist), the list of locations (מחסן / בר / מקרר
+שתייה), and the "לא יודע, להשאיר כהערכה" option for caps that were not identified.
+
+**Open before building**
+- Accuracy test: Oran re-shoots 3–4 shelves (one shelf per photo, flash) with the real counts; run them
+  through the model and compare, starting with the four reference counts above.
+- Which model: the server uses OpenAI today (`gpt-4o` for images in `routes/ai.js`); to be chosen by the
+  accuracy test, not assumed.
+- Data model: locations with a depth, and which checklist items live on which shelf — proposal needed.
+- Depth of the soft-drink shelves and of the bar shelves (only the storeroom's 4 is known).
+
+### Phase 201 — Email leads: placeholder-email match fixed, November Call Event restore, daily AI mail check ✅ Built 2026-12-01 (1.75.0) — logic run on a scratch Postgres with a stubbed Gmail / model; first real run is on production
+Oran (1.12.2026): many Call Event leads never show up in the CRM. Found against production data:
+`gmailService.upsertLead` matched an incoming email to an existing lead by phone **or email**, and Call
+Event's agents type one letter in the email field when the customer gave none ("l", "מ", "ק"). Every new
+inquiry with "מ" was attached as an interaction to the first lead ever saved with "מ" — 76 inquiries since
+April 2026 (11 since 1.11) sat inside 13 unrelated leads. His decisions: restore only November's; an inquiry
+whose phone already belongs to a lead is a duplicate and must **not** be opened again; run the daily AI pass
+over the mailbox (some leads write a free-text email).
+- **Matching** (`gmailService.js`): `cleanEmail()` keeps only a real address (stored and matched); the phone is
+  matched through `phoneUtils.findLeadByPhone` (normalized, open lead first) instead of `phone = $1`.
+  `parseCallEvent` reads a value from the label's own line only (an empty "הערות:" used to become "---").
+  The source if-chain moved to `parseKnownSource()` so the poll and the daily check share it.
+- **Restore** (`emailLeadCheck.restoreSwallowedCallEvent`, once, guarded by settings key
+  `callevent_restore_nov2026` which then holds the JSON result): every hafakot email since 1.11.2026, oldest
+  first; phone already on a lead → skipped; otherwise a `call_event` lead with `created_at` = the email's time,
+  the mis-attached interaction moved over from the host lead (host = a lead whose email has no "@"), and a
+  "♻️ הליד שוחזר" note.
+- **Daily check** (`emailLeadCheck.js`, table `email_ai_checks`, settings key `email_ai_check_last_day`): tick
+  every 15 min, runs once a day from 07:00 Israel time over the last 48h (first run ever: 30 days). Each email
+  once: sent / own address / reply (`In-Reply-To`) → skipped; a known source whose lead is missing → opened by
+  the usual parser; anything else → `gpt-4o-mini` (feature `email-lead-check`, body cut at 3,500 chars) returns
+  is_lead + details; confidence ≥ 0.7 and a phone or the sender's own address, and no lead with that phone /
+  email → new lead, source **`email`** ("מייל" — added to `leads_source_check` and the client's source labels).
+  Verdicts: lead_created / lead_exists / not_lead / no_contact / skipped.
+- Not built (waiting for Oran's OK on the design): marking a lead that arrived from more than one channel, and
+  the Call Event "already had this lead" report for the billing argument.
+
+### Phase 202 — A lead that arrived from two channels + the Call Event report ✅ Built 2026-12-01 (1.76.0) — logic run on a scratch Postgres with a stubbed Gmail; UI built, not seen with production data
+Oran pays Call Event per lead; a lead he already had from another channel is a payment for nothing. He
+approved the mock-up (dashed chip next to the source + three tiles in ניתוח) and set the window: a Call
+Event inquiry is a duplicate only if the customer was already known in the **60 days** before it.
+Duplicates are never opened as a second lead.
+- **`lead_arrivals`** (`services/leadArrivals.js`): one row per automatic arrival (gmail_id unique, source,
+  arrived_at, name, normalized phone, email, lead_id) plus what was known just before it — `prior_source /
+  prior_at / prior_lead_id` (NULL = really new). Prior = a lead with that phone / email created more than
+  5 minutes before the email, or an earlier arrival; inside the window another channel is preferred over a
+  repeat of the same one. Written by `gmailService.upsertLead` (every known source) and by the daily mail
+  check (source `email`). The table is created in the boot migrations of every installation.
+- **Backfill** (once, settings key `lead_arrivals_backfill_callevent`): the hafakot emails since 1.4.2026,
+  oldest first, after the November restore. Reads Gmail, writes only `lead_arrivals`.
+- **Chip**: `GET /api/leads` and `GET /api/leads/:id` return `also_sources` (first arrival per channel other
+  than the lead's own source); `LeadsPage` shows "הגיע גם מ-X · d.m" under the source chip, `LeadCard` in
+  the header line.
+- **Report**: `GET /api/analytics/call-event-report?month=YYYY-MM` → received / fresh / duplicates + the
+  duplicates list; `components/CallEventReport.jsx` at the bottom of ניתוח (month picker, "העתק רשימה").
+- Limits: WhatsApp / phone-call contact with an existing lead is not an "arrival" (every lead is contacted
+  there), so the chip only appears for the email-borne channels. An inquiry swallowed before November and
+  never restored counts as received + new, with no lead behind it.
+
+### Phase 204 — נוכחות: clock-in without a CRM user (name + phone) ✅ Built 2026-12-05 (1.78.0)
+Oran tapped with a phone that has no user and got the login screen: "לעובדים שאין שם משתמש אני פשוט
+רוצה שיהיה כפתור — אין משתמש (זה רק במידה ומגיעים לקישור) — ואז הם יוכלו להכניס שם ומספר טלפון וזה
+יספור להם את המשמרת."
+- Login screen: when it was reached from the NFC link (`/nfc`, `/clock`, or a session that expired
+  on those pages) it shows "אין לי משתמש" under the form; the plain `/login` does not. The button
+  opens name + mobile number → `POST /api/attendance-guest/enter` (PUBLIC) → the phone is signed in
+  and sent to `/nfc`, which punches. From then on the same phone just taps.
+- A guest is a `users` row: `roles = ['attendance']` (clock-only session — 403 on every API except
+  attendance / my-onboarding), `attendance_enabled`, new column `attendance_guest = TRUE`, user
+  name `guest_<phone>`, a random password nobody knows, and **`blocked = TRUE`**. Blocked on purpose:
+  every user list in the CRM already leaves blocked users out, so guests never appear as assignees,
+  in reminders, hand-overs etc. `requireAuth` (both the per-request state check and the token
+  refresh) and the attendance queries let a blocked *guest* through; a blocked regular user is
+  still thrown out. הגדרות → משתמשים hides guests (`GET /admin/users`).
+- Same phone again (new phone, cleared browser, expired session) → the same record, the first name
+  is kept. A number that belongs to a regular user → 409 "מתחברים עם שם המשתמש והסיסמה". Israeli
+  mobile numbers only (05XXXXXXXX, +972 accepted). 8 attempts per IP per 15 minutes.
+- Managers: WhatsApp note when a new guest registers; נוכחות → הגדרות → "מי מחתים נוכחות" shows him
+  with "בלי משתמש · <phone>"; switching off "מחתים נוכחות" stops him (`not_enabled`). His shifts are
+  in the month summary like anyone's. The registered-phone check still applies: the same number
+  typed on a different phone gives a punch flagged "מכשיר חדש" for a manager.
+- Known limit, accepted: anyone who reaches the link can register a name and clock. The guards are
+  the manager's view of who registered, the device flag, and the location switch when it is on.
+- Files: `server/routes/attendanceGuest.js` (new), `server/middleware/auth.js`, `server/routes/attendance.js`,
+  `server/routes/admin.js`, `server/index.js`, `client/src/pages/LoginPage.jsx`, `AttendancePage.jsx`.
+- Verified: 15 checks against a scratch Postgres (validation, 409 for a regular user's number,
+  guest row, 403 outside attendance, punch, same-phone re-entry, manager list, switch-off, blocked
+  regular user still rejected, rate limit) and the tap → "אין לי משתמש" → punch flow in headless
+  Chromium with simulated answers. NOT verified: a real phone, and the WhatsApp note to managers.
+
+### Phase 203 — Inventory count by photo: first build ✅ Built 2026-12-05 (1.77.0) — logic and screens run with a stubbed model; the real model has not counted a single photo yet
+Builds the Phase 200 spec after Oran approved the mock-up (5.12) and gave real counts for a second set of
+photos shot from above.
+
+- **Where:** `ChecklistDetail.jsx` gets a "ספירה בצילום" card above the items (`components/ops/PhotoCount.jsx`):
+  location chips (מחסן / בר / מקרר שתייה), shooting tips, "צלם מדף" (camera) and "מהגלריה". The photo is
+  shrunk to 2000 px in the browser and sent to `POST /api/operations/checklist-runs/:id/photo-count`.
+- **Model vs code** (`services/inventoryPhotoCount.js`, feature `inventory-photo-count`, written for `gpt-4o`
+  → runs on the upgraded model): the model reports only what it sees per product — columns, closed bottles
+  seen, whether the end of a column is hidden, open bottles, dark bottles whose fill cannot be seen, closed
+  cartons (+ the number printed on them), gift boxes, and bottles it cannot identify with the products they
+  could be. `resolveCounts()` turns that into numbers: hidden column end → range `seen … columns × per_column`;
+  boxes, unclear fill, unsure product, more bottles than the columns hold, a carton without a printed size,
+  and a count more than 1.5× the previous one (and ≥ 3 more) each become a question. Shelf-edge labels are
+  excluded in the prompt (Oran: not reliable).
+- **Depth is per item, not per location** — Oran's counts showed the rosé stands 5 deep. New optional item
+  field `per_column` (edit form: "כמה בטור מלא"), default 4.
+- **Result screen** (`PhotoCountResult`): clear rows with a tap-to-fix number, one question card per unclear
+  product, a card per group of unidentified bottles (pick the product, or "לא יודע, להשאיר כהערכה" → widens
+  the maximum of every candidate), products seen but not on the list, a banner when the photo is dark /
+  blurry / shows several shelves. Nothing is saved before "אשר ושמור".
+- **Saving:** per item `photo_parts[{loc,min,max,detail,at,photo_id}]`; `actual_qty` = sum of minimums
+  (so חוסרים is calculated from the minimum — Oran), `actual_max` = sum of maximums when it is a range
+  ("הערכה: 28 עד 35" in the row). Parts of the same count add up across locations; parts older than 18 h
+  are a previous count — they are replaced and that number is kept as `prev_qty`. Typing a number by hand
+  clears the photo parts. Each part has an × to remove it (the same shelf photographed twice).
+- **Photos kept:** new column `op_checklist_runs.photos` (JSONB) + `GET /checklist-runs/:id/photos`
+  (signed links, "תמונות הספירה" in the card).
+- **Reference counts (photos of 5.12, Oran):** Bombay 12, Gordon's 11, Martini Bianco 12, Martini Rosso 4,
+  Jameson 4, Johnnie Walker Black 4, Jack Daniel's 8, Aperol 5 (one full column + 1), rosé 31 (5 per column).
+- **Checked:** `resolveCounts` on hand-written model answers; the route with stubbed DB / storage / model;
+  the card, result screen and saved state in headless Chromium at phone width. **Not checked:** what the real
+  model returns for a shelf photo — first test is Oran uploading the 11 photos of 5.12 and comparing with the
+  reference counts; the prompt (and if needed the model) is tuned from that.
+- **Not built:** "a product that was on this shelf last time was not found" (the system does not know which
+  product lives on which shelf); a separate cap-counting mode for the bar fridge (the location only changes
+  the prompt wording today).
+
+### Phase 205 — Inventory count by photo: several photos from the gallery at once ✅ Built 2026-12-05 (1.79.0) — run in headless Chromium with a stubbed server
+Oran (5.12, first use): the gallery button let him pick only one photo. The gallery input is now
+`multiple` (up to 12). `PhotoCountCard.send()` counts them one after the other and hands each finished
+count to `ChecklistDetail`, which keeps a queue (`photoQueue`) and shows the oldest: the worker confirms
+"תמונה 1 מתוך 4" while the next ones are being counted. The checklist stays mounted (hidden) under the
+result so the card keeps counting. "דלג על התמונה" drops a result without saving; a photo that fails does
+not stop the rest and is reported at the end ("1 מתוך 4 תמונות לא נספרו"). The camera button still takes
+one photo. All photos of one pick use the location chosen in the card.
+
+### Phase 206 — Inventory count by photo: one summary, ranges instead of questions, unidentified bottles framed on the photo ✅ Built 2026-12-05 (1.80.0) — run in headless Chromium with a stubbed model
+Oran's first real use (5.12, on a list of napkins / pens — no drinks on it) and what he asked for:
+1. *"I don't want it to walk me through every photo. At the end it should say: in total I identified A, B,
+   C, D; where it is not sure, a range — Jack Daniel's between 5 and 8."* → `PhotoCountResult` (one screen
+   per photo, a question card per unclear product) is replaced by `PhotoCountSummary`: shown once, after
+   the last photo of the pick. `mergeResults()` adds the photos up per drink; `lo` = what is certain (dark
+   bottles whose fill cannot be seen and closed gift boxes left out), `hi` = the most it can be (hidden
+   column counted as full). A sure line shows a number, an unsure one "בין lo ל-hi" with the reason under
+   it. Tapping the number sets an exact count. This supersedes the question cards of Phase 203 and the
+   photo-by-photo queue of Phase 205.
+2. *The list it offered for an unidentified bottle was the whole inventory list (napkins…).* → the choices
+   are the drinks identified in these photos, plus free typing. Nothing has to be answered.
+3. *"It has to show the photo with the bottles it did not identify — how will we know which?"* → the model
+   returns a `box` ([x1,y1,x2,y2] as fractions of the photo) per unidentified group; `cleanBox()` validates
+   it and the summary draws a red frame on that photo. How accurately the real model places the frame is
+   not known yet.
+- **Drinks that are not on the list** are now counted like listed ones (`resolveCounts` → `unlisted` holds
+  full rows, 4 per column) and appear in the summary as "לא ברשימה — יתווסף כפריט חדש"; on save
+  `applyPhotoCount` adds them to the list (or joins an item with the same name). × leaves one out. A typed
+  name for an unidentified bottle is added the same way.
+- Saving: one `photo_parts` entry per drink for the whole pick (no `photo_id`).
+- Not changed: the card, the photo limit (12), the per-item `per_column`, חוסרים from the minimum.
+
+### Phase 207 — A separate drinks inventory list for the photo count ✅ Built 2026-12-05 (1.81.0) — route run with a stubbed DB / model
+Oran (5.12): "if it is for drinks, things like napkins should not appear there" — he had run the count
+inside a list of napkins and pens, and Phase 206 would have added the drinks to it. He chose: one separate
+list, created by the system. New column `op_checklists.kind`; `ensureDrinksList()` (on `GET
+/operations/checklists`) creates "מלאי משקאות" with `kind = 'drinks'` when none exists (also after it is
+deleted). The "ספירה בצילום" card shows only in that list, and `POST …/photo-count` refuses any other
+list. The list starts empty — the empty-list refusal is gone; with no items every drink comes back as
+"not on the list" and is added on save. Other inventory lists are unchanged apart from losing the card
+(it had been in every list since 1.77.0). Drinks already saved into another list by an earlier count are
+not moved.
+
+### Phase 208 — Inventory count by photo: photos counted in parallel ✅ Built 2026-12-05 (1.81.1) — timing measured only against a stubbed server
+Oran (5.12, 12 photos picked): "is it reasonable that counting takes this long?" — the photos were sent one
+after the other, about half a minute each. `PhotoCountCard.send()` now runs `PARALLEL = 4` workers; the
+button shows "נספרו 3 מתוך 12…" (finished, not "counting number 3"). The limit per pick went from 12 to 24,
+and the over-the-limit notice is grey text, not the red error line. `ChecklistDetail` sorts the batch back
+into the order picked before the summary. Per-photo time is the model's and is unchanged.
+
+### Phase 209 — Operations screen redesign: "four doors" home ✅ Built 2026-12-06 (1.82.0) — seen in headless Chromium with stubbed data only, not on the live system
+Oran: "כל העיצוב של מסך תפעול לא עובד לי... צריך להבין באיזשהו דרך שצריך ללחוץ על מלאי או על אחד מהדברים שם
+כדי להיכנס אליו". Three directions were offered; he chose direction 1 after seeing a design canvas, and left
+the desktop layout to us ("במחשב תעשה את המבנה שאתה חושב שיתאים יותר למסך מחשב").
+- `client/src/pages/OperationsPage.jsx` only; no server change. Home = four door cards (משימות / מלאי /
+  תחזוקה / תקלות), each with icon, chevron and two count lines, then "דורש טיפול עכשיו": late tasks, late
+  maintenance, open faults, inventory lists with shortages; toggle כולם / שלי; first 6 + "הצג עוד".
+- Each area has its own header with an add button (opens the existing creation modal). Tasks: status tabs
+  with counts, search, groups באיחור / השבוע / בהמשך / ללא תאריך. Inventory: a card per list with
+  התחל / המשך ספירה (opens the existing `ChecklistDetail`). Maintenance and faults: cards opening the
+  existing detail views. The per-employee select sits beside the כולם / שלי toggle inside areas.
+- Phone: home → area with a "תפעול" back button; `useBackGuard(!wide && !!section, …)` so the phone's back
+  button returns to home. Desktop (≥1024px): doors in one row, selected area (tasks by default) in two
+  thirds, attention column in one third.
+- Removed: the floating + button, the category filter chips, the two-column layout. Existing modals, detail
+  views and creation forms are unchanged.
+- Checked: 18 Playwright checks on phone and desktop sizes (doors, attention list, שלי toggle, inventory
+  cards, task groups/tabs/search, back button, add button, no page errors).
+
+### Phase 209 — Inventory count by photo: the server counts in the background ✅ Built 2026-12-05 (1.82.1) — jobs and screen run with a stubbed model; cause of the slow run not confirmed on production
+Oran's first full run (5.12, 12 photos): 3 photos counted at 21:15, 6 at 21:31 — over five minutes a
+photo, although one request can last at most two minutes. He was writing in another app in between, so
+the likely cause is that the browser stops the page's work while the app is in the background; this was
+not confirmed from server logs. Fix for that either way: the count no longer lives in the phone's
+request. `POST …/photo-count` with `background=1` stores the photo as a job and answers at once with
+`job_id`; `pumpPhotoJobs()` counts up to 4 jobs at a time on the server (`countRunPhoto`, the old route
+body); the phone asks `GET …/photo-count/jobs?ids=` every 3 s and builds the same summary. A poll that
+fails (no network for a moment) is simply repeated. Jobs are in memory — a server restart loses the ones
+in flight and the phone reports them as not counted; closing or reloading the page also loses the pick
+(the photos already counted are still kept with the run). The model call got a 150 s timeout and one
+retry instead of the SDK's 10 minutes. Without `background` the route answers as before.
+Cost (asked 5.12, estimate only): about 2,000 input tokens a photo plus the model's output and thinking
+on `gpt-6.2-sol` ($2 / $10 per 1M) — roughly 1–10 US cents a photo depending on how much it thinks; the
+real figure is in the costs panel under `inventory-photo-count`.
+
+### Phase 210 — Inventory count by photo: all the photos in ONE model call ✅ Built 2026-12-05 (1.83.0) — run with a stubbed model only; the new prompt has not met the real model
+First real result (Oran, 5.12, 12 storeroom photos, screenshots in the chat) — unusable: 42 "drinks", almost
+every line a range starting at 0, 47 unidentified bottles. Three causes, read off his screenshots:
+1. **Overlapping photos were added up.** Each photo was counted on its own and the lines summed; his photos
+   show the shelf above / below too, so Gordon's came out 28–36 (real: 11), Bombay 12–20 (12), Binyamina 48–96.
+2. **One drink under several names** ("Jack Daniel's Old No. 7" / "…Tennessee Whiskey", "Arak Galilee" /
+   "ערק גליל – Arak Galilee", Hebrew and English labels of the same wine) — the per-photo calls could not
+   agree on a name and the list was empty, so nothing tied them together.
+3. **The range logic trusted two weak signals.** The model flagged nearly every bottle "dark, cannot see if
+   full" and `lo` left those out (→ "בין 0 ל-4"); closed gift boxes were left out the same way.
+Changes:
+- `countShelfPhotos(images[])` sends all the photos (≤ 24, numbered) in one call. The prompt says the photos
+  overlap, each physical bottle is counted once, pick the best photo per product (`photo`), one row and one
+  short stable name per product, and check the other photos before calling a bottle unidentified.
+- `fill_unclear` is gone (a sealed bottle counts as full); a closed gift box counts as a bottle. A line is a
+  range only for a hidden column end. `nameKey()` (case, punctuation, accents, vintage year) merges rows and
+  finds a listed item by name when the model leaves `item:null`.
+- Route: `POST …/photo-count` takes `photos[]`; one background job per pick (2 jobs at a time); result has
+  `photo_ids[]`, rows / unlisted with `photo` (0-based), unidentified with `photo` + `box`, `problems[]`.
+  Each kept photo records the drinks counted from it; each saved `photo_parts` entry has the `photo_id`.
+- Client: one upload request, one poll; `PhotoCountSummary` takes the single result. Per-photo progress is
+  gone ("סופר 12 תמונות…"). Supersedes the per-photo parallel counting of Phases 208–209.
+- 1.83.1 (Oran: "why doesn't it count the same shelf from several angles?"): the prompt now tells the model to
+  use every angle of a shelf together for one count — take a hidden bottle or column end from another angle
+  and check the number across angles — instead of only choosing the best photo.
+- Unknown: time and cost of one call with 12–24 high-detail photos on gpt-6.2-sol (timeout 8 min, no retry),
+  and whether the model really de-duplicates across photos. Reference counts: PRD Phase 203.
+
+
+### Phase 212 — Work hours: a pause of up to 1h20 stays inside the stretch ✅ Built 2026-12-06 (1.84.0)
+Oran, looking at ניהול (16:38 "hours" for a week of 231 actions): "תעשה שרצף של שעה ועשרים דק׳ זה רצף".
+The work-session gap goes from 30 minutes to **80 minutes** everywhere hours are computed:
+- `SESSION_GAP_SEC = 80 * 60` in `routes/analytics.js` — the estimate from action timestamps (days
+  before 2026-11-11, shown with ≈).
+- `routes/presence.js` — a heartbeat within 80 minutes of the last one extends the open session.
+- Measured sessions recorded since 2026-11-11 were stored split at 30 minutes; they are now joined at
+  read time (same user and day, pause ≤ 80 min → one stretch, pause included), so the new rule
+  applies to past days as well. Nothing in the database is rewritten.
+- Effect: hours in ניהול, הפעילות שלי and the daily report go up for every user and date.
+  Tooltip text updated. Logic checked by code + a unit run of the merge — not on production data.
+
+### Phase 211 — One drinks list in the inventory ✅ Built 2026-12-05 (1.83.2) — SQL run on a throwaway local Postgres only
+Oran: "אני לא רוצה שיהיה פעמיים רשימת משקאות ומשקאות". Asked which to keep, he chose "מלאי משקאות" (the
+system list of the photo count). A one-time boot migration in `server/index.js` (key
+`drop_old_drinks_list` in `crm_one_time`) deletes the hand-made list named exactly "משקאות" that is not
+`kind = 'drinks'`, with its runs (cascade). Not reversible. Lists with other names ("משקאות קלים") and a
+list named "משקאות" created later are untouched. Checked locally: only that list and its runs go; a second
+boot deletes nothing.
 
 ### Phase 196 — עובדים: the whole onboarding is behind the employee's password, even when logged in ✅ Built 2026-12-03 (1.72.7) — routes pass node --check, client builds, eslint clean; not seen in a browser
 Oran: "אני רוצה שגם לפתיחת הלינק בוואטסאפ - שמי שהוא לא אותו העובד לא יוכל לפתוח את המילוי פרטים וחתימה על
@@ -2592,6 +2941,348 @@ general assistant $0.4–0.6 (was $0.03); the range is the unknown share of reas
 Re-check against the bill after a week.
 OPEN (Oran, 2.12): widen what the general assistant can see and do on leads and cards (not
 security, not settings) — proposal sent to him, nothing built yet.
+
+### Phase 213 — WhatsApp to the giver when his task is done ✅ Built 2026-12-06 (1.85.0) — not tried on production
+Oran: the moment a task he gave someone is done, he wants a WhatsApp saying so.
+- `services/taskDoneNotice.js` → `notifyGiverDone(kind, id, actor, result)` for `lead` and `op` tasks: one
+  `queueNudge` to `created_by` — "✅ <who> סיים/ה: "<title>" (<lead>) — <result>". Not sent when the giver
+  closed it himself, when there is no giver, or when the task was cancelled (לא רלוונטי keeps its own notice).
+  Closed from the WhatsApp link (no login): the assignees are named, and a giver who is one of the assignees
+  is not told.
+- Called from every place that closes a task: `myTasks` complete (lead, op), `leads` PATCH
+  `/:id/tasks/:taskId/complete` (lead card, /tasks page), `taskPostpone` complete (WhatsApp link),
+  `callbacks` done + `closeAfterCall`, `operations` PUT `/tasks/:id` when the status becomes done.
+  Not from `docReviews` (system-closed review tasks). Hub tasks already notified (Phase 135); periodic
+  maintenance and faults have no giver notice.
+- Tested: the service against pglite (who is told / not told). Not on production.
+- Open with Oran: a way to see completed tasks, kept small (his idea: last week only) — proposal sent, not built.
+
+
+### Phase 214 — Department managers + who sees supplier ratings ✅ Built 2026-12-06 (1.86.0) — route run with a stubbed DB, client builds; not seen in a browser
+Oran (6.12): "נועם לא רואה את הדירוגים" (ratings were managers-only, Phase 148). His decision: every area
+gets a manager who can set and see ratings ("אלה כרגע היכולות אקסטרה של מנהל במחלקה"), and everyone in
+הפקה sees the ratings.
+- New roles: `production_manager`, `suppliers_manager`, `operations_manager`, `finance_manager` (beside the
+  existing `sales_manager`). `AdminPage` permissions list shows them; ticking one ticks its department, and
+  `routes/admin.js` `withDeptRoles()` stores the department role too, so every existing department check
+  works unchanged. For now the only extra ability is the supplier rating.
+- Rating: set + see = admin, manager and the five department managers; see only = `production`.
+  Helpers `canSetSupplierRanks` / `canSeeSupplierRanks` in `client/src/utils/supplierRank.js`, used in
+  `SuppliersPage` (buttons disabled for view-only), `ShiftProfile`, `AddSupplierModal`, the event-brief
+  supplier picker.
+- `PUT /suppliers/:id/shift-profile`: department managers change the rating only — a wage they send is
+  ignored, the stored wage stays and is not returned. Hourly wage and deals stay admin / manager only.
+- Roles live in the login token: a user whose roles changed must log out and in.
+- Checked: the route with each role (admin/manager write wage; department managers rank only; production
+  and suppliers get 403). Not checked: the screens in a browser, production.
+
+### Phase 215 — Suppliers screen as a list ✅ Built 2026-12-06 (1.86.1) — seen in headless Chromium with sample data only
+Oran: "לגבי התצוגה תשנה את זה מריבועים לתור שכולם אחד מתחת לשני". `SuppliersPage.jsx`: the grid of square
+cards (2 / 3 columns) became one row per supplier — name + category chip, phone, email, one-line
+description on the right; rating buttons on the left; delete ✕ on hover as before. Same on phone and
+desktop. Nothing else on the screen changed. Checked: 8 Playwright checks (each supplier on its own row,
+no sideways scroll, no page errors) on phone and desktop sizes.
+
+### Phase 216 — Permission changes apply without a new login ✅ Built 2026-12-06 (1.86.2) — middleware + rating route run with a stubbed DB; not seen on production
+Oran: "נועם מנסה לדרג - שמתי אותו מנהל הפקה והוא עדיין לא מצליח". Cause: roles lived only in the login
+token (and in `crm_user`), and the daily refresh re-signed the old roles — a permission change never
+reached a logged-in user.
+- `server/middleware/auth.js`: the per-user lookup (cached 60 s, shared by concurrent requests) now also
+  reads `role, roles`. When they differ from the token, the request runs with the current roles and the
+  response carries `X-Refresh-Token` (new token) + `X-User-Roles`. `forgetUser(id)` clears the cache;
+  `PUT /admin/users/:id` calls it, so the change applies on the user's next request.
+- `client/src/api.js`: on that header it updates `crm_user` and reloads once (not while a field is
+  focused — then the screens follow on the next load).
+- Checked (8 cases): old token + new role saves a rating with no login; new token carries the roles;
+  removing the role blocks again; a blocked user is still cut off; concurrent requests share one lookup.
+
+### Phase 217 — General assistant explains the system from a user guide, and says when it does not know ✅ Built 2026-12-06 (1.87.0) — flow run with a stubbed model only; the real model's answers not seen
+Oran (6.12, with a screenshot): asked the assistant "איך רואים אם מישהו אישר פגישה?" and got an invented
+"מסך הפגישות"; on "אין מסך כזה" it invented again. "אני רוצה שהוא ידע להסביר לי כל דבר לגבי המערכת ולא
+יחרטט לי אם הוא לא יודע… להדריך אותי איך אני עושה כל דבר ואיפה אני יכול לראות כל דבר". Direction agreed
+on 2.12: a separate user guide written for the assistant (not the PRD).
+- **The guide** — `server/guide/user-guide.md`, Hebrew, 21 topics, each `# [id] title | audience | summary`:
+  overview, leads, lead-card, meetings, tasks, calls-whatsapp, offers-contracts, payments, production,
+  suppliers, operations, calendar, sales-tools, management, attendance, employees, candidates, rsvp,
+  finance, settings, assistant. Screen and button names were taken from the client code.
+- **`server/services/systemGuide.js`** — parses the file; audience → roles (managers see everything);
+  `indexText(roles)` for the prompt, `read(ids, roles)` (≤ 4 topics), `toolDef(roles)`, `isHowTo(message)`.
+- **`routes/chat.js`** — new tool `get_system_guide` for every user; the system prompt lists the topics the
+  user may see and the rules: open the guide before any how / where / what-is answer, answer only from it
+  with the names as written, never invent a screen or button, say "אני לא יודע איך עושים את זה במערכת"
+  when the guide has no answer, and on "that does not exist" re-read instead of guessing. A message that
+  looks like a how-to question (`isHowTo`) forces the guide tool on the first model turn (a forced tool
+  call finishes with `stop`, so the loop now runs tool calls whenever there are any).
+- **Maintenance rule:** a change to a screen or a feature updates its topic in `user-guide.md` in the same
+  commit. What is not in the guide, the assistant does not know.
+- Checked (8 cases, stubbed model): the forced first turn, topic list by role, the meetings page reaching
+  the model with the real labels, a managers-only topic withheld from a sales user, data questions not
+  forced. Not checked: answers of the real model, production. (Correction 7.12: the assistant runs on `gpt-6.2-sol` since Phase 167 — `FEATURE_UPGRADES` in `openaiClient.js`; the `gpt-4o-mini` in `chat.js` is only the fallback.)
+
+### Phase 218 — Customer confirms the meeting already at booking ✅ Built 2026-12-06 (1.88.0) — message texts and button handling run with stubbed Green API + DB; not seen on a real phone
+Oran (6.12): "אולי נעשה עוד משהו שהלקוח מאשר את הפגישה גם כשהוא מקבל את הוואצאפ, ואז את השניה ביום
+לפני שגם הוא לוחץ, ואז באותו יום רק את התזכורת". Approved design + three decisions.
+
+- **Booking message** — `meetingRsvpService.sendBookingMessage({ meetingId, phone, sentBy })`, called by
+  `POST /calendar/meetings/:eventId/send-booking` (lead card, replaces the client-built text sent through
+  `/whatsapp/send`) and by `chat.js bookMeetingForLead`. Text: "נקבעה לך פגישה…" + ICS link + buttons
+  `meetbk_<id>_yes` "✅ מאשר/ת" / `meetbk_<id>_no` "❌ לא מתאים לי"; buttons call fails → two links
+  (`/meetings/:token/confirm-date`, `/decline`). Sets `meetings.booking_msg_sent_at`.
+- **Two separate states.** "מאשר/ת" sets only `meetings.date_confirmed_at` (timeline note "✅ הלקוח אישר את
+  מועד הפגישה"); `customer_status` stays the arrival RSVP from the day-before message, so that message is
+  still sent, the Google ✅ appears only then, and the host's 09:00 nudge still fires when the day-before
+  message is unanswered (decision 2). "לא מתאים לי" = `customer_status='declined'` (host pinged at once);
+  tick 1 no longer sends the day-before reminder to a meeting that is already declined.
+- **Short notice** (decision 1): when the day-before reminder is already due at booking, one combined
+  message (details + ICS + address / maps / parking) with the arrival buttons `meet_<id>_yes|no`; it claims
+  `reminder_sent_at`. Callers pass `customerMessageFollows` to `bookLeadMeeting` so the reminder is not sent
+  twice; if the follow-up send never happens the 15-minute tick still sends it.
+- **No answer to the booking message** (decision 3): nothing more until the day before.
+- Plain-text answers: with no reminder awaiting an answer, a short yes/no within 2 days of the booking
+  message counts as date-confirm / decline.
+- Lead card chip: ממתין לאישור המועד → אישר את המועד → (יום לפני) לא ענה לתזכורת → אישר הגעה / ביטל.
+  Host day-before reminder says "אישר את המועד, עדיין לא אישר הגעה" where relevant.
+- Reschedule resets both new columns. The postpone message ("הפגישה שלך נדחתה…") is unchanged — no buttons.
+- Fix found on the way: the public-route regex in `index.js` let through only `ics|confirm`, so the
+  `/decline` fallback link asked customers to log in. Now `ics|confirm|confirm-date|decline`.
+- Email invites unchanged.
+- **1.88.1 (7.12) fix.** Oran sent a photo: booking with two recipients ticked failed with "שליחת הוואטסאפ
+  ללקוח נכשלה". The window passes the numbers comma-separated; `send-booking` normalised them into one
+  long number. `sendBookingMessage` now takes `phones[]` and sends to each (3s apart; fails only when none
+  went out). The lead card no longer leaves the window open when the send fails after the meeting was
+  already created (a second press booked a duplicate meeting).
+
+### Phase 219 — Security cheque (צ'ק ביטחון) reminder ✅ Built 2026-12-07 (1.89.0) — service run against a local Postgres with sample events (WhatsApp stubbed); popup seen in headless Chromium with mocked API; not seen on production
+Oran (6.12): nothing reminded anyone about the security cheque (contract clause 4; the brief's "תיזכור
+על צ'ק ביטחון" is a text field only). His spec: first a popup + reminder to whoever is responsible for the
+event that a reminder is about to go to the event owner with the amount from the contract; the producer
+approves / changes the amount and presses send; and a popup to the managers two days before the event when
+no such message was sent and the cheque was not marked as received. Approved the mock-up on 7.12
+("נשמע טוב תדחוף") without answering the three open questions, so the defaults went in: popup from **7 days**
+before; **security cheque only** (no reserve cheque in the message); managers alerted only when **nothing was
+sent** and not received (his original wording).
+
+- `services/securityCheckService.js` + `routes/securityCheck.js` (`/api/security-check`: `GET /due`,
+  `GET /lead/:id`, `POST /lead/:id/send`, `POST /lead/:id/received`). State: `security_check_reminders`
+  (one row per lead, tied to the event date — a moved event starts over).
+- Events: stage `contract_signed | deposit | production`, event date within 7 days, checklist item
+  `security_check_received` not ticked, nothing sent yet.
+- Responsible = `production_manager_id` → else `assigned_to` → else the managers (blocked users skipped).
+- Amount = clause 4 of the latest **signed** contract (`texts.remainderAmtLabel`, else
+  `calculated.remainingBalance`); no signed contract → `leads.full_payment_amount`; else empty.
+- `SecurityCheckPopup.jsx` (on `<body>`, like the shift alert): amount input, editable text (follows the
+  amount while the sentence is intact), phone picker when the lead has several, "שלח ללקוח" / "הצ'ק כבר
+  התקבל" / "אחר כך" (hidden until tomorrow, per browser). Red variant for managers at ≤ 2 days.
+- Send = WhatsApp through `waOutbound`, `messages` row, timeline note with the amount.
+- New production-checklist item "התקבל צ'ק ביטחון" (before full payment); under it the sent line and
+  "שלח תזכורת ללקוח" / "שלח שוב" (opens the same window by hand). Side effect: `eventReadiness` counts the
+  item, so upcoming events show "צ'קליסט הפקה לא הושלם" until it is ticked.
+- WhatsApp to staff (`runSecurityCheckTick`, every 30 min, 09:00–20:00, once per event): 🧾 to the
+  responsible person at 7 days; 🚨 to every manager at 2 days.
+- Open: reserve cheque (10%) in the message? alert managers also when a reminder was sent but the cheque
+  never arrived?
+
+### Phase 220 — ✕ on the security-cheque window ✅ Built 2026-12-07 (1.89.1) — seen in headless Chromium with a stubbed item
+Oran (screenshot of the red window): "צריך שיהיה כפתור איקס להוריד את זה". `SecurityCheckPopup.jsx`: a ✕
+button in the header corner. It does what "אחר כך" does — hides the window until tomorrow in this browser
+(a window opened by hand simply closes); nothing is marked as sent or received. Guide updated.
+Checked (6 Playwright checks): shown, tappable, closes, stays closed after a reload the same day.
+
+### Phase 221 — The assistant hands over the business's documents from the knowledge base ✅ Built 2026-12-07 (1.89.2) — run with a stubbed model only
+Oran (two screenshots): asked the assistant "תשלח לי את הרשיון עסק שלנו" → "לא יכול לשלוח את הרשיון העסק",
+although "רשיון עסק" (with "כשמבקשים רשיון עסק") is an image in בסיס ידע לעוזר AI. Cause: the prompt
+introduced the media list as illustrations to show "when it helps the answer (how to operate…)"; the
+"send me a document" instruction existed only for uploaded files.
+- `routes/chat.js`: the media section now says the list also holds photographed business documents, that the
+  text after the colon says when to hand each over, and that a matching item must not be refused.
+- Safety net — `server/services/assistantAttachments.js` `requestedAttachments(message, items)`: when the
+  message asks to get / see / send something and names a knowledge item (all words of a 1–2 word title, or
+  two words of a longer one; spelling folded: no י / ו, leading ה / ב / ל…), and the final answer carries
+  no `[[media:]]` / `[[file:]]` tag, the server appends the tag itself.
+- Checked: 10 phrasing cases of the matcher (licence in both spellings, insurance, kashrut, bank details,
+  tax approval; four that must not match) and 4 route cases with a model that refuses. Not checked: the
+  real model, production.
+
+### Phase 222 — The assistant does not hand over a look-alike document ✅ Built 2026-12-07 (1.89.3) — matcher cases only; real model not seen
+Oran (screenshot): asked "תשלח לי אישור ניהול חשבון" and got "הנה אישור ניהול חשבון:" with the item
+"אישור ניכוי מס במקור ו…" (the tax-withholding certificate) — a different paper under the requested name.
+- `routes/chat.js` media + files instructions: hand over an item only when it is the document asked for,
+  not one with a similar name (bank-account confirmation ≠ bookkeeping approval ≠ withholding certificate);
+  when it is not in the list say it is not in the knowledge base, optionally name the nearest item and ask;
+  call the item by its own title.
+- `assistantAttachments.js` (the Phase 221 safety net) tightened: generic words (אישור, תעודת, פרטי…) never
+  decide a match on their own, and a request that continues a title word with a word the title does not
+  have ("ניהול חשבון" vs "ניהול ספרים") is not matched.
+- Checked: 13 phrasing cases. Not checked: the real model, production. The full title of his item was cut
+  in the screenshot — if it reads "…ואישור ניהול חשבון", the item itself holds one image under a
+  two-document title and has to be split in the knowledge base.
+
+### Phase 223 — Incoming WhatsApp files that were stored as a bare name are fetched again ✅ Built 2026-12-07 (1.89.4)
+Oran (screenshot of a lead's activity): an incoming WhatsApp message shows "📎 הערות להסכם.docx" as plain
+text — "נשלחים קבצים מהוואצ אפ ואין לי אפשרות להוריד אותם". Cause: when the file could not be fetched at
+the moment the message arrived (Green API had no download URL yet after 3 quick tries, or the download /
+storage upload failed), `saveInboundMedia` stored only the file's name and never tried again.
+- `server/services/waInboundMedia.js`: `fetchAndStore` asks Green `downloadFile` for the message again,
+  saves the file on the lead (`files`) and rewrites the message body to the usual `[[FILE:id|name]]`
+  marker, which the timeline and the WhatsApp screens already show with open / download / send. If the
+  storage refuses the content type the bytes are stored as `application/octet-stream`.
+- `retryLater` — called from both inbound paths (`routes/whatsapp.js` webhook, `whatsappPoller.js`) when the
+  first fetch fails: 20 s, 2 min, 10 min. `sweep` — 2 min after boot and every hour: inbound messages of
+  the last 14 days that are still a bare "📎 name".
+- Checked (7 cases, Green / storage / DB stubbed): fixed message, right chat + message id, docx type,
+  octet-stream fallback, a file Green no longer has is left alone, no double fetch.
+- Not checked: real Green API — how long it keeps an incoming file is unknown from here, so old messages
+  may stay without a file; why the first fetch of this docx failed is also unknown.
+
+### Phase 224 — The assistant learns from a manager's corrections ✅ Built 2026-12-07 (1.90.0)
+Oran (7.12): "הוא יכול ללמוד גם מדברים? כלומר אם אני אומר לא זה לא אישור ניהול חשבון אפשר שהוא ילמד
+מדברים כאלה?" — until now the assistant kept nothing between conversations. He accepted both proposals:
+only managers teach it, and nothing is saved without a confirmation card.
+- Table `assistant_lessons` (text, created_by, created_at). Up to 80 rules, 400 characters each; the newest
+  80 go into the assistant's prompt for every user as "דברים שלמדת מהמנהלים (כללים מחייבים)".
+- Tool `propose_lesson` — offered only to admin / manager. The prompt tells the assistant: when the user
+  corrects it or says "תזכור ש…", answer correctly first, then propose a short general rule. The tool
+  returns a card "📌 לזכור מעכשיו?" with the rule; "אשר" runs `POST /api/chat/lessons` (added to the
+  assistant's allow-list). Nothing is stored before that. Other users have no tool and are told that only
+  a manager can teach permanent rules.
+- Routes (managers only): `GET / POST /api/chat/lessons`, `PUT / DELETE /api/chat/lessons/:id`. The same
+  rule twice is stored once.
+- Settings → new block "📌 דברים שהעוזר למד" (`AssistantLessons` in `AdminPage.jsx`), under the knowledge
+  base: list with who taught it and when, add by hand, edit, delete.
+- Not built: an "edit" button on the card itself — a rule is edited in settings, or the card is cancelled
+  and the rule rephrased.
+- Checked: 11 server cases with a stubbed model (card shown and nothing saved; confirm saves; duplicate;
+  employee gets 403; rule reaches another user's prompt; edit; delete) and 4 browser checks of the settings
+  block. Not checked: whether the real model proposes a rule on a correction, production.
+
+### Phase 225 — Contract: continue from the last contract straight in the preview ✅ Built 2026-12-07 (1.91.0)
+Oran (7.12): "כשאני לוחץ על חוזה אני רוצה גם את האפשרות להמשיך מהחוזה האחרון - הכפתור יקרא - המשך מחוזה
+אחרון בתצוגה מקדימה - כשבלחיצה עליו זה יקח אותי לחלק של התצוגה המקדימה עם העוזר האישי מהחוזה האחרון
+שנשלח - רק במידה והיה כזה".
+- `ContractModal` (LeadCard.jsx), first screen ("לייבא פרטים ממסמך קודם?"): a new button "המשך מחוזה אחרון
+  בתצוגה מקדימה", shown only when the lead has a saved contract (`GET /leads/:id/contracts/latest`). The
+  three existing buttons are unchanged.
+- `continueFromLastContract()` loads the contract exactly as saved — fields, cost rows, every edited text,
+  type, language (an English contract stays English) — and jumps to the preview step, where the contract
+  assistant is. No import / language / "how to prepare" questions. Sending from there creates a new
+  contract; the old one is not touched.
+- "Last contract" = the lead's most recent saved contract, sent for signature or downloaded without
+  sending — the table does not tell the two apart.
+- Checked (7 Playwright checks, phone size, stubbed data): button shown with a previous contract and
+  hidden without one; click lands on the preview with that contract's details; no questions on the way.
+
+### Phase 226 — Assistant errors say why they failed ✅ Built 2026-12-07 (1.91.1)
+Oran (screenshot, 19:14): the contract assistant answered a request with "העוזר לא זמין כרגע, נסה שוב" —
+"מה זה?". That sentence was the answer to every failure, so the cause could not be told. The most likely
+cause here: version 1.91.0 was pushed a few minutes earlier and the server was restarting for the deploy
+when the request arrived (not confirmed — production logs are not visible from here).
+- `server/utils/aiError.js` `aiError(err)` → a message that names the cause: OpenAI quota used up, rate
+  limit, no answer in time, bad key, OpenAI down, document + conversation too long, or "error (status)".
+  Used by the contract and price-offer assistants and builders (`routes/contracts.js`, `routes/priceOffer.js`).
+- Client (`ContractAssistant.jsx`, `OfferBuilder.jsx`): no response from the server at all → "אין תשובה
+  מהשרת. בדוק את החיבור לאינטרנט ונסה שוב"; a response without a message → the status code is shown.
+- `express.json` limit raised from the default 100 KB to 5 MB, with a JSON 413 answer — a long document
+  with its conversation could be refused before reaching the route. (A default contract is ~10 KB, so this
+  was probably not the cause here.)
+- Checked: the seven error kinds map to the right sentence; client builds. Not checked: production.
+
+### Phase 227 — Event guest check-in by NFC ✅ Built 2026-12-07 (1.92.0)
+Oran: "אני רוצה לעשות פיצ'ר לאישורי הגעה שהמשתמשים סורקים את ה-NFC ואז זה לוקח למסך שאומר להכניס שם מלא
+ומספר טלפון. אם יש רשימת מוזמנים שהועלתה לאירוע אז זה בודק בה, ואם אין הוא פשוט כותב את האדם ומכניס
+לסיכום של התאריך הזה באישורי הגעה את רשימת האנשים עם הטלפונים שלהם. ושזה ייקח אותם למסך יפה בסטייל
+של הנוכחות." He saw screenshots of the guest screen and of the summary and approved ("תדחוף").
+- One link for every sticker: `https://www.proevent.co.il/checkin` — a PUBLIC page (`CheckinPage.jsx`), dark
+  brand look of the clock screen (Phase 168). Full name + phone → "הגעתי" → a confirmation screen.
+- `server/routes/checkin.js`; table `rsvp_checkins` (event_day, name, phone, campaign_id, guest_id,
+  list_existed; UNIQUE(event_day, phone)); `rsvp_guests.arrived_at`.
+- Event day = today's date in Israel minus 6 hours (arrivals until 06:00 belong to the evening before).
+  The campaigns whose `event_date` is that day are "tonight's event":
+  - the phone is on one of their guest lists → `arrived_at` set on the guest, check-in linked → "מצאנו אתכם ברשימת המוזמנים";
+  - lists exist but the phone is not on them → recorded anyway, the guest is told to see the staff;
+  - no list that day → recorded.
+  A second tap by the same phone on the same day adds nothing. The greeting uses the name the guest
+  typed, never a name taken from the list (so a phone number cannot be used to look names up).
+- Public endpoints: `GET /api/checkin/info` (the event's name, only when exactly one campaign is dated
+  today), `POST /api/checkin`. Limit 400 posts per IP per 15 minutes (a whole event shares the venue Wi-Fi).
+- Staff (login required): `GET /api/checkin/days`, `GET /api/checkin/day/:day`. In אישורי הגעה a new card
+  "צ'ק-אין בכניסה" (`CheckinSummary.jsx`): the sticker link with a copy button, one row per event day,
+  a day opens the people with phones, arrival time, "ברשימה / לא ברשימה" and a CSV download. In a
+  campaign, a guest who checked in shows "הגיע/ה <time>".
+- Checked: the server against a scratch database (no list / on list in both phone formats / not on list /
+  repeat / bad input / staff lists refuse without login) and headless phone-size screenshots of the
+  flows. NOT checked: a real phone with a real sticker, production.
+- Known limits: with two events on the same day and no guest lists, check-ins are filed under the date
+  only; anyone holding the link can register (same as a paper list at the door).
+
+### Phase 228 — Manager notes shown on the production screen again ✅ Built 2026-12-08 (1.92.1)
+Oran (8.12): "בהפקה נעלם המודול של הערות מנהל או שאני לא יודע איפה הוא נמצא". Nothing was deleted: since
+the production screen became the card's first tab in הפקה (Phase 154), `ManagerNotes` stayed only under the
+"פרטים ופעילות" tab, so it was no longer seen where events are produced.
+- `ProductionScreen.jsx` got a `managerNotesSlot`, rendered between "בריף אירוע" and "קבצים"; `LeadCard.jsx`
+  passes `<ManagerNotes leadId />` there. The window under "פרטים ופעילות" stays as it was. Same rules as
+  before: phones only, PIN / 8-hour code.
+- Guide updated. Checked (3 Playwright checks, phone size, stubbed data): the card opens on the production
+  screen and "הערות מנהל" is on it. Not checked: production.
+
+### Phase 229 — Task boards on a computer: clear sideways and up/down scrolling ✅ Built 2026-12-08 (1.93.0)
+Oran (8.12): "כשנכנסים למשימות שלי במחשב אני רוצה שתהיה אפשרות לגלילה ימינה שמאלה ולמעלה למטה בצורה מובנת
+מבחינת הui". On a computer the board ("הלוח שלי") was a row of columns as tall as their content: the
+sideways scrollbar sat below the longest column, out of view, and nothing showed that more columns exist.
+- `TaskHubPage.jsx`, ≥ 1024 px only (`useWide`): `BoardRow` takes the height left between the tabs and the
+  bottom bar, so the page itself no longer scrolls; the sideways scrollbar is always in view (thin, violet);
+  round arrow buttons appear on an edge while there are more columns to that side and scroll ~70 % of the
+  board. `Column`: the header stays, the tasks scroll up / down inside the column, and "▾ עוד למטה" shows at
+  its bottom while tasks are hidden below (click scrolls it).
+- The same components serve "לוח הפקה", so it behaves the same on a computer. Phone: unchanged.
+- Checked (11 Playwright checks, 1280×800 + phone, stubbed data): page does not scroll, scrollbar above the
+  bottom bar, arrows appear / disappear at the ends, a long column scrolls inside itself with its header in
+  place, phone as before. Not checked: production, other screen sizes.
+
+### Phase 230 — The AI mail check runs every hour ✅ Built 2026-12-08 (1.93.1)
+Oran: a free-text inquiry (StageOne, 8.12 11:58) was not in the leads — the check (Phase 201) ran once a
+day at 07:00 and the email came after it. He asked what hourly would cost (the same: each email goes to
+the model once, `email_ai_checks`) and said to make it hourly. `emailLeadCheck.tick`: the claim is per
+clock hour (`email_ai_check_last_day` now holds "YYYY-MM-DD HH"), no 07:00 gate, an in-process `running`
+flag so a long run is not joined by the next hour's. Lookback stays 48h. Not tried against production
+before the push — the first run after the deploy is the check.
+
+### Phase 231 — Leads filter: unopened new leads and unread messages ✅ Built 2026-12-08 (1.94.0)
+Oran (8.12): "אני רוצה שבלידים יהיה אפשר לסנן גם לפי לידים חדשים שעוד לא פתחנו והודעות חדשות שעוד לא פתחנו".
+- `FilterPanel.jsx`: a new first group "מחכים לטיפול" with two toggles — "לידים חדשים שלא נפתחו" (shown in
+  the new / in-process section only) and "הודעות חדשות שלא נקראו". `LeadsPage.jsx`: filter state gained
+  `unopened` / `unread`; unopened = the blue-dot rule (`!first_opened_at` and stage new / new_no_answer),
+  unread = `unread_count > 0` (the red number). Both chosen → a lead that is either; with the other filters
+  (assignee, status, event date) it is "and". Each has its own chip with ✕.
+- As with every filter in that section, choosing one shows new and in-process leads together, so unread
+  messages of leads already in process are found too.
+- The panel grew, and on a phone its "סנן" button ran under the bottom bar: the panel now scrolls inside
+  itself (max 58 % of the screen height) with the button fixed at its bottom.
+- Checked (5 Playwright checks, phone size, stubbed leads): each filter alone, both together, panel button
+  reachable. Not checked: production.
+
+### Phase 232 — Leads filter panel always ends above the bottom bar ✅ Built 2026-12-08 (1.94.1)
+Follow-up to Phase 231, found in my own screenshot before Oran saw it: with the fixed 58 % height the
+panel's "סנן" button still ended under the bottom bar on a phone. `FilterPanel.jsx` now measures the space
+left between its top and the bottom bar and uses that as its height (re-measured on resize / scroll).
+Checked: the button's bottom is above the bar without scrolling the page (692 ≤ 721 px on a Pixel 7 size),
+and the five filter checks still pass.
+
+### Phase 233 — עובדים: the documents download from a real link ✅ Built 2026-12-03, on main 2026-12-08 (1.95.0; was 1.72.9 / Phase 198 on the branch) — the ticket route was run with Chromium on a sample (inline and attachment); client builds, eslint clean; not seen on a phone
+Oran, after trying 1.72.8: "את ההסכם תעשה שיהיה אפשר להוריד וגם את ה-101". The PDF was fetched with the
+login token and given to the browser as an in-memory blob; on phones the download from such a link is
+unreliable, and the buttons appeared only after a first "פתיחת המסמך".
+- `routes/employeeFile.js`, mounted at `/api/employee-file` outside the login wall: `GET /:which?t=<ticket>
+  [&dl=1]` → the PDF, `inline` or `attachment`. The ticket is a JWT (scope 'employee-file', one employee,
+  one document, 5 minutes), issued by `POST /api/my-onboarding/file-link` (needs the password pass) and
+  `POST /api/employees/:id/file-link` (managers). An expired ticket shows a short Hebrew page.
+- `EmployeeDocButtons.jsx`: הצגה and הורדה are shown from the start. Download = `location.assign(link&dl=1)`;
+  view = a tab opened at the click and then pointed at the link. Self mode: the first click asks for the
+  password and then carries on with the same action. The older `GET …/pdf/:which` routes stay but the
+  screens no longer call them.
+- The manager can download the contract from the contract window too — before the signature as an
+  unsigned draft (`contractPdf(e, { allowDraft: true })`: built from the current terms and edits, empty
+  date and signature lines, file name says "טיוטה לא חתומה").
+- Trade-off, stated: for five minutes the link works without a login for whoever holds it.
 
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now

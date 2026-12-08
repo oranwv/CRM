@@ -2,6 +2,18 @@ const express = require('express');
 const router  = express.Router();
 const pool    = require('../db/pool');
 
+// Phase 164 — GET /api/analytics/call-event-report?month=YYYY-MM
+// The Call Event inquiries of one month: how many arrived, how many were really new, and the ones
+// that were already known from another channel in the 60 days before (with that channel and date).
+router.get('/call-event-report', async (req, res) => {
+  try {
+    res.json(await require('../services/leadArrivals').monthlyReport('call_event', req.query.month));
+  } catch (err) {
+    console.error('[Analytics] call-event-report:', err.message);
+    res.status(500).json({ error: 'server error' });
+  }
+});
+
 // GET /api/analytics/overview?from=YYYY-MM-DD&to=YYYY-MM-DD
 // from/to are optional; when both are present, lead-based stats are limited to
 // leads created within the range. Absent = all-time (original behavior).
@@ -193,10 +205,12 @@ const METRIC_KEYS = [
   'calls_made', 'call_minutes', 'calls_documented', 'meetings_booked', 'meetings_done', 'meetings_documented',
   'notes', 'wa_sent', 'tasks_created', 'tasks_completed', 'leads_created', 'files_uploaded',
 ];
-const SESSION_GAP_SEC = 30 * 60; // a gap > 30 min ends a work session (was 2h until 2026-11-10)
+// A gap longer than this ends a work session. 2h until 2026-11-10, 30 min until 2026-12-06, now 1h20
+// (Oran: "רצף של שעה ועשרים דק׳ זה רצף" — 30 min cut real work days into crumbs).
+const SESSION_GAP_SEC = 80 * 60;
 // Heartbeat sessions recorded before this day were merged with the old 2-hour gap and cannot be
 // split again (only start/end are stored), so for those days the hours are re-estimated from the
-// action timestamps with the 30-minute rule instead (shown with ≈).
+// action timestamps with the current gap rule instead (shown with ≈).
 const TRACKED_FROM_DAY = '2026-11-11';
 const EST_SESSION_FLOOR_SEC = 5 * 60; // an estimated session counts at least 5 minutes
 
@@ -373,10 +387,24 @@ async function computeEmployeeActivity(from, to, onlyUid = null, { includeBlocke
     // tracked hours from heartbeat sessions (also create the day so presence-only
     // days — user connected but logged no actions — still show up).
     const hbByUserDay = new Map(); // "uid|day" -> seconds
+    // Sessions were stored split at the gap that was in force when they were recorded (30 min until
+    // 2026-12-06), so they are joined again here: two sessions of the same user and day that are no
+    // more than SESSION_GAP_SEC apart count as one stretch, the pause between them included.
+    const hbSpans = new Map(); // "uid|day" -> [[start, end], …]
     sessions.rows.forEach(r => {
       dayOf(r.uid, r.day);
       const key = `${r.uid}|${r.day}`;
-      hbByUserDay.set(key, (hbByUserDay.get(key) || 0) + (Number(r.end_epoch) - Number(r.start_epoch)));
+      if (!hbSpans.has(key)) hbSpans.set(key, []);
+      hbSpans.get(key).push([Number(r.start_epoch), Number(r.end_epoch)]);
+    });
+    hbSpans.forEach((spans, key) => {
+      spans.sort((a, b) => a[0] - b[0]);
+      let total = 0, [start, end] = spans[0];
+      for (let i = 1; i < spans.length; i++) {
+        if (spans[i][0] - end > SESSION_GAP_SEC) { total += end - start; [start, end] = spans[i]; }
+        else end = Math.max(end, spans[i][1]);
+      }
+      hbByUserDay.set(key, total + (end - start));
     });
 
     // resolve hours per (user, day): tracked if heartbeat exists, else estimated.

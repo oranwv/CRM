@@ -106,7 +106,7 @@ export default function ContractAssistant({ leadId, visible, getContract, onAppl
         setRecent(r => [...r, ...data.proposal.ops.map(o => o.text).filter(Boolean)].slice(-6));
       }
     } catch (e) {
-      say('system', e.response?.data?.error || 'העוזר לא זמין כרגע, נסה שוב');
+      say('system', e.response?.data?.error || (e.response ? `העוזר לא זמין כרגע (שגיאה ${e.response.status}), נסה שוב` : 'אין תשובה מהשרת. בדוק את החיבור לאינטרנט ונסה שוב'));
     }
     setBusy(false);
   }

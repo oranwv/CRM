@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../api';
 import { openLead } from '../utils/openLead';
@@ -231,22 +231,90 @@ function AddTaskModal({ me, onClose, onSaved }) {
   );
 }
 
+// Phase 229 — the boards on a computer (≥ 1024 px): the board takes the height that is left on the
+// screen, the columns scroll sideways inside it (scrollbar always in view + arrow buttons on the
+// edges while there is more to that side), and every column scrolls up / down on its own with its
+// header staying in place. On a phone nothing changed: swipe sideways, the page scrolls down.
+const WIDE_Q = '(min-width: 1024px)';
+function useWide() {
+  const [wide, setWide] = useState(() => window.matchMedia(WIDE_Q).matches);
+  useEffect(() => {
+    const m = window.matchMedia(WIDE_Q); const on = () => setWide(m.matches);
+    m.addEventListener('change', on); return () => m.removeEventListener('change', on);
+  }, []);
+  return wide;
+}
+const BAR = '[scrollbar-width:thin] [scrollbar-color:#a78bfa_#ede9fe]';
+
 function Column({ title, count, late, head = 'bg-slate-500', note, children }) {
+  const body = useRef(null);
+  const [more, setMore] = useState(false); // tasks hidden below the fold of this column
+  const check = useCallback(() => {
+    const el = body.current;
+    setMore(!!el && el.scrollHeight - el.clientHeight - el.scrollTop > 6);
+  }, []);
+  useEffect(() => {
+    check();
+    const el = body.current; if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(check); ro.observe(el); if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => ro.disconnect();
+  }, [check, children]);
   return (
-    <div className="shrink-0 w-[85vw] max-w-[20rem] sm:w-72 snap-start self-start rounded-2xl bg-slate-100 border border-slate-200 overflow-hidden">
-      <div className={`${head} text-white px-3 py-2 flex items-center gap-2`}>
+    <div className="relative shrink-0 w-[85vw] max-w-[20rem] sm:w-72 snap-start self-start rounded-2xl bg-slate-100 border border-slate-200 overflow-hidden lg:max-h-full lg:flex lg:flex-col">
+      <div className={`${head} text-white px-3 py-2 flex items-center gap-2 shrink-0`}>
         <h3 className="font-black text-sm flex-1">{title}</h3>
         {late > 0 && <span className="text-[11px] font-black bg-white text-red-700 rounded-full px-2 py-0.5">{late} באיחור</span>}
         <span className="text-xs font-black bg-white/25 rounded-full px-2 py-0.5">{count}</span>
       </div>
-      {note && <p className="px-3 pt-2 text-[11px] text-slate-600">{note}</p>}
-      <div className="p-2 space-y-2">{children}</div>
+      {note && <p className="px-3 pt-2 text-[11px] text-slate-600 shrink-0">{note}</p>}
+      <div ref={body} onScroll={check} className={`lg:min-h-0 lg:overflow-y-auto ${BAR}`}>
+        <div className="p-2 space-y-2">{children}</div>
+      </div>
+      {more && (
+        <button type="button" aria-label="גלול למטה" title="יש עוד משימות למטה"
+          onClick={() => body.current?.scrollBy({ top: body.current.clientHeight * 0.8, behavior: 'smooth' })}
+          className="hidden lg:flex absolute bottom-0 inset-x-0 h-9 items-end justify-center pb-1 text-xs font-black text-violet-800 bg-gradient-to-t from-slate-100 via-slate-100/90 to-transparent">
+          ▾ עוד למטה
+        </button>
+      )}
     </div>
   );
 }
-const BoardRow = ({ children }) => (
-  <div className="flex gap-3 overflow-x-auto pb-3 snap-x snap-mandatory -mx-3 px-3 items-start">{children}</div>
-);
+function BoardRow({ children }) {
+  const wide = useWide();
+  const row = useRef(null);
+  const [height, setHeight] = useState(null);
+  const [side, setSide] = useState({ start: false, end: false }); // columns hidden to the right / to the left
+  const measure = useCallback(() => {
+    const el = row.current; if (!el) return;
+    const nav = document.querySelector('nav.fixed.bottom-0');
+    setHeight(Math.max(260, window.innerHeight - el.getBoundingClientRect().top - (nav?.offsetHeight || 0) - 24));
+    const gone = Math.abs(el.scrollLeft), rest = el.scrollWidth - el.clientWidth - gone;
+    setSide({ start: gone > 6, end: rest > 6 });
+  }, []);
+  useEffect(() => {
+    if (!wide) return;
+    measure();
+    window.addEventListener('resize', measure);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if (ro && row.current) ro.observe(row.current);
+    return () => { window.removeEventListener('resize', measure); ro?.disconnect(); };
+  }, [wide, measure, children]);
+  if (!wide) return <div className="flex gap-3 overflow-x-auto pb-3 snap-x snap-mandatory -mx-3 px-3 items-start">{children}</div>;
+  // RTL: the board starts on the right, so "more columns" are to the left
+  const go = dir => row.current?.scrollBy({ left: dir * Math.max(300, row.current.clientWidth * 0.7), behavior: 'smooth' });
+  const arrow = 'absolute top-1/2 -translate-y-1/2 z-10 w-11 h-11 rounded-full bg-white border-2 border-violet-300 text-violet-800 text-2xl font-black shadow-lg hover:bg-violet-50 flex items-center justify-center';
+  return (
+    <div className="relative">
+      <div ref={row} onScroll={measure} style={height ? { height } : undefined}
+        className={`flex gap-3 overflow-x-auto overflow-y-hidden pb-2 items-start ${BAR}`}>
+        {children}
+      </div>
+      {side.start && <button type="button" dir="ltr" onClick={() => go(1)} aria-label="גלול ימינה" title="עמודות נוספות מימין" className={`${arrow} right-1`}>›</button>}
+      {side.end && <button type="button" dir="ltr" onClick={() => go(-1)} aria-label="גלול שמאלה" title="עמודות נוספות משמאל" className={`${arrow} left-1`}>‹</button>}
+    </div>
+  );
+}
 
 // הלוח שלי — everything open, a column per context; only columns that have something.
 function MyBoard({ data, reload, toggleFocus }) {

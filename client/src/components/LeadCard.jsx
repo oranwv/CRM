@@ -71,7 +71,7 @@ const SOURCE_LABELS = {
   website_popup: 'אתר (פופאפ)', website_form: 'אתר (טופס)',
   call_event: 'Call Event', telekol: 'טלקול', vonage: 'מענה קולי',
   whatsapp: 'וואטסאפ', facebook: 'פייסבוק',
-  instagram: 'אינסטגרם', manual: 'ידני', landing: 'דף נחיתה', phone_call: 'שיחה נכנסת',
+  instagram: 'אינסטגרם', manual: 'ידני', landing: 'דף נחיתה', phone_call: 'שיחה נכנסת', email: 'מייל',
 };
 
 const TYPE_META = {
@@ -614,6 +614,11 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
             )}
             <p className="text-white/60 text-xs sm:text-sm">
               {SOURCE_LABELS[lead.source] || lead.source}
+              {(lead.also_sources || []).map(a => (
+                <span key={a.source} className="mx-1 px-1.5 py-0.5 rounded-full border border-dashed border-amber-300 text-amber-200 whitespace-nowrap">
+                  הגיע גם מ-{SOURCE_LABELS[a.source] || a.source} · {new Date(a.at).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric', timeZone: 'Asia/Jerusalem' })}
+                </span>
+              ))}
               {' · '}התקבל {formatFull(lead.created_at)}
               {lastActivity && ` · פעילות אחרונה ${formatFull(lastActivity)}`}
             </p>
@@ -713,6 +718,7 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
             filesSlot={<FilesSection leadId={leadId} files={files} onChanged={load} isAdmin={currentUser.role === 'admin'} />}
             checklistSlot={<ProductionChecklist leadId={leadId} />}
             meetingsSlot={<MeetingsBlock lead={lead} kind="production" onLeadChanged={load} />}
+            managerNotesSlot={<ManagerNotes leadId={leadId} />}
             onOpenBrief={() => setShowBrief(true)}
             onFilesChanged={load}
             onOpenCard={tab => setActiveTab(tab)} />
@@ -2421,6 +2427,23 @@ function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLab
     beginImported(srcEn ? 'en' : 'he', 'contract');
   }
 
+  // Phase 225 — "המשך מחוזה אחרון בתצוגה מקדימה": the lead's last contract exactly as it was saved
+  // (fields, cost rows, every edited text, type, language), opened straight on the preview with the
+  // assistant — no import questions, no wizard steps. Sending from there creates a new contract.
+  function continueFromLastContract() {
+    const d = latestContract;
+    if (!d || !d.fields) return;
+    const type = d.offerType === 'package' || d.offerType === 'custom' ? d.offerType : 'regular';
+    const dRows = Array.isArray(d.rows) ? d.rows : [];
+    setFields(f => ({ ...f, ...d.fields }));
+    if (dRows.length || type === 'regular') setRows(dRows);
+    if (d.texts) setContractTexts(d.texts);
+    setContractType(type);
+    if (d.language === 'en') { setLanguage('en'); translatedRef.current = true; } // its texts are already in English
+    setLanguageSelected(true); setModeChosen(true); setImportDone(true);
+    setStep(type === 'custom' ? 6 + 2 : type === 'package' ? PKG_FIELD_DEFS.length + 2 : ROW_START + dRows.length + 2);
+  }
+
   // Download the contract PDF without sending — the contract is still saved
   // in the system (record + PDF in lead files) so it can be imported later.
   async function handleDownload() {
@@ -2673,6 +2696,12 @@ function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLab
                   <p className="font-bold text-slate-700 mb-1">לייבא פרטים ממסמך קודם?</p>
                   <p className="text-xs text-slate-400 mb-5">פרטי לקוח, תאריך, שעות, תפריטים ועלויות ימולאו אוטומטית — הסוג (רגיל/חבילה) יילקח מהמסמך שממנו מייבאים</p>
                   <div className="flex flex-col gap-3">
+                    {latestContract?.fields && (
+                      <button onClick={continueFromLastContract}
+                        className="w-full py-3 rounded-xl font-black text-sm border-2 border-violet-500 text-violet-700 bg-violet-50 hover:bg-violet-100">
+                        המשך מחוזה אחרון בתצוגה מקדימה
+                      </button>
+                    )}
                     <button onClick={handleImportFromContract} disabled={!latestContract}
                       className="w-full py-3 rounded-xl font-bold text-sm text-white disabled:opacity-40 disabled:cursor-not-allowed"
                       style={{ background: 'linear-gradient(135deg, #7c3aed, #4f46e5)' }}>
@@ -6050,10 +6079,13 @@ function CalendarSection({ lead, leadId, editForm, calStatus, onUpdated, allPhon
                 meeting.customer_status === 'confirmed' ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
                 : meeting.customer_status === 'declined' ? 'bg-red-100 text-red-600 border-red-200'
                 : meeting.reminder_sent_at ? 'bg-slate-100 text-slate-500 border-slate-200'
+                : meeting.date_confirmed_at ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                 : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
                 {meeting.customer_status === 'confirmed' ? '✅ הלקוח אישר הגעה'
                   : meeting.customer_status === 'declined' ? '❌ הלקוח ביטל'
-                  : meeting.reminder_sent_at ? '⏳ לא ענה לתזכורת'
+                  : meeting.reminder_sent_at ? (meeting.date_confirmed_at ? '✅ אישר את המועד · ⏳ לא ענה לתזכורת' : '⏳ לא ענה לתזכורת')
+                  : meeting.date_confirmed_at ? '✅ אישר את המועד'
+                  : meeting.booking_msg_sent_at ? '⏳ ממתין לאישור המועד'
                   : '⏳ תזכורת טרם נשלחה'}
               </span>
             )}
@@ -6673,15 +6705,19 @@ function ScheduleMeetingModal({ lead, leadId, users = [], allPhones, allPhoneLab
         title, start, end, guestEmail, guestName: lead.name,
         sendInvite: delivery === 'email',
         hostUserId: hostUserId ? Number(hostUserId) : null,
+        customerMessageFollows: delivery === 'whatsapp',
       });
 
       if (delivery === 'whatsapp') {
-        await api.post('/whatsapp/send', {
-          leadId,
-          phone: waPhone,
-          message: `שלום! קישור לפגישה שנקבעה לך ל-${new Date(`${date}T${startTime}`).toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric' })} בשעה ${startTime} בשרביה:\n${data.icsUrl}`,
-        });
-        if (guestEmail) await api.post(`/calendar/meetings/${data.eventId}/notify`);
+        // Phase 218: the server builds the message — date, calendar link and "is the date OK" buttons
+        // The meeting already exists at this point — a failed send must not leave the window open,
+        // or pressing again books the same meeting twice (1.88.1).
+        try {
+          await api.post(`/calendar/meetings/${data.eventId}/send-booking`, { phone: waPhone });
+        } catch (sendErr) {
+          alert('הפגישה נקבעה ונכנסה ליומן, אבל שליחת הוואטסאפ ללקוח נכשלה. אין צורך לקבוע שוב — אפשר לשלוח ללקוח מהכרטיס ("שלח תזכורת").');
+        }
+        if (guestEmail) await api.post(`/calendar/meetings/${data.eventId}/notify`).catch(() => {});
       }
 
       setResult(data);

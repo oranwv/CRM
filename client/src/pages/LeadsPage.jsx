@@ -37,7 +37,7 @@ const SOURCE_LABELS = {
   website_popup: 'אתר (פופאפ)', website_form: 'אתר (טופס)',
   call_event: 'Call Event', telekol: 'טלקול',
   whatsapp: 'וואטסאפ', facebook: 'פייסבוק',
-  instagram: 'אינסטגרם', manual: 'ידני', landing: 'דף נחיתה', phone_call: 'שיחה נכנסת',
+  instagram: 'אינסטגרם', manual: 'ידני', landing: 'דף נחיתה', phone_call: 'שיחה נכנסת', email: 'מייל',
 };
 
 const STAGE_STYLES = {
@@ -71,23 +71,29 @@ const SOURCE_COLORS = {
   manual:        'bg-slate-100 text-slate-600',
   landing:       'bg-indigo-100 text-indigo-700',
   phone_call:    'bg-cyan-100 text-cyan-700',
+  email:         'bg-teal-100 text-teal-700',
 };
 
 const IL = { timeZone: 'Asia/Jerusalem' };
 
-const EMPTY_FILTER = { persons: [], stages: [], dateRange: null };
+// Phase 230: unopened = new leads nobody opened yet (the blue dot); unread = leads with incoming
+// messages nobody read yet (the red number). Both chosen → a lead that is either.
+const EMPTY_FILTER = { persons: [], stages: [], dateRange: null, unopened: false, unread: false };
+const isUnopened = l => !l.first_opened_at && (l.stage === 'new' || l.stage === 'new_no_answer');
+const hasUnread  = l => Number(l.unread_count) > 0;
 
 function hasFilter(f) {
-  return f.persons.length > 0 || f.stages.length > 0 || f.dateRange !== null;
+  return f.persons.length > 0 || f.stages.length > 0 || f.dateRange !== null || !!f.unopened || !!f.unread;
 }
 
 function filterCount(f) {
-  return f.persons.length + f.stages.length + (f.dateRange ? 1 : 0);
+  return f.persons.length + f.stages.length + (f.dateRange ? 1 : 0) + (f.unopened ? 1 : 0) + (f.unread ? 1 : 0);
 }
 
 function applyFilter(leads, filter) {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   return leads.filter(l => {
+    if ((filter.unopened || filter.unread) && !((filter.unopened && isUnopened(l)) || (filter.unread && hasUnread(l)))) return false;
     if (filter.persons.length > 0 && !filter.persons.includes(l.assigned_name)) return false;
     if (filter.stages.length  > 0 && !filter.stages.includes(l.stage))          return false;
     if (filter.dateRange) {
@@ -442,6 +448,18 @@ export default function LeadsPage() {
           {/* Active filter chips */}
           {currentFilterCount > 0 && (
             <div className="flex flex-wrap gap-1.5 mt-2">
+              {currentFilter.unopened && (
+                <span className="flex items-center gap-1 bg-violet-100 text-violet-700 text-xs px-2 py-1 rounded-full font-semibold">
+                  לידים חדשים שלא נפתחו
+                  <button onClick={() => setCurrentFilter(f => ({ ...f, unopened: false }))} className="hover:text-violet-900">✕</button>
+                </span>
+              )}
+              {currentFilter.unread && (
+                <span className="flex items-center gap-1 bg-violet-100 text-violet-700 text-xs px-2 py-1 rounded-full font-semibold">
+                  הודעות חדשות שלא נקראו
+                  <button onClick={() => setCurrentFilter(f => ({ ...f, unread: false }))} className="hover:text-violet-900">✕</button>
+                </span>
+              )}
               {currentFilter.persons.map(p => (
                 <span key={p} className="flex items-center gap-1 bg-violet-100 text-violet-700 text-xs px-2 py-1 rounded-full font-semibold">
                   {p}
@@ -467,6 +485,7 @@ export default function LeadsPage() {
             <FilterPanel
               users={users}
               stageOptions={stageOptions}
+              showUnopened={isActiveSection}
               filter={currentFilter}
               onApply={(f) => { setCurrentFilter(f); setFilterOpen(false); }}
             />
@@ -586,6 +605,12 @@ export default function LeadsPage() {
                       <span className={`font-semibold px-2 py-0.5 rounded-full ${SOURCE_COLORS[lead.source] || 'bg-stone-100 text-stone-600'}`}>
                         {SOURCE_LABELS[lead.source] || lead.source}
                       </span>
+                      {/* Phase 164: the lead also arrived through another channel */}
+                      {(lead.also_sources || []).map(a => (
+                        <span key={a.source} className="block w-fit mt-1 font-semibold px-2 py-0.5 rounded-full border border-dashed border-amber-400 bg-amber-50 text-amber-800 whitespace-nowrap">
+                          הגיע גם מ-{SOURCE_LABELS[a.source] || a.source} · {new Date(a.at).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric', timeZone: 'Asia/Jerusalem' })}
+                        </span>
+                      ))}
                     </td>
                     <td className="px-2 py-3 text-slate-500">{lead.assigned_name || '—'}</td>
                     <td className="px-2 py-3">

@@ -3,7 +3,7 @@ import api from '../api';
 import SupplierCard from './SupplierCard';
 import SupplierDealModal from './SupplierDealModal';
 import AddSupplierModal from './AddSupplierModal';
-import { rankOf, RANK_ORDER } from '../utils/supplierRank';
+import { rankOf, RANK_ORDER, canSeeSupplierRanks } from '../utils/supplierRank';
 import { canSeeSupplierDeals, fmtDealAmount } from '../utils/supplierDeals';
 import useVoiceToText from '../hooks/useVoiceToText';
 import MenuFile from './MenuFile';
@@ -29,7 +29,7 @@ function SupplierPickerModal({ title, category, selected, onSave, onClose }) {
   const [catFilter, setCatFilter] = useState('הכל');
   const [categories, setCategories] = useState([]);
   const [adding, setAdding]       = useState(false); // Phase 148: "+ ספק חדש" from inside the picker
-  const rated = canSeeSupplierDeals();
+  const rated = canSeeSupplierRanks();
 
   useEffect(() => {
     api.get('/suppliers').then(r => setSuppliers(r.data || [])).catch(() => setSuppliers([]));

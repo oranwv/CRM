@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom';
 import api from '../api';
 
 // Routes where no logged-in user is present — don't track presence there.
-const PUBLIC = ['/login', '/postpone', '/task-action', '/sign'];
+const PUBLIC = ['/login', '/postpone', '/task-action', '/sign', '/checkin'];
 const PING_INTERVAL_MS = 2 * 60 * 1000; // heartbeat cadence
 const ACTIVE_WINDOW_MS = 5 * 60 * 1000; // only ping if the user interacted within this window
 

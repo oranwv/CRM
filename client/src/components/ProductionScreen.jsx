@@ -79,7 +79,7 @@ function MenuCard({ leadId, menu, onChanged }) {
   );
 }
 
-export default function ProductionScreen({ leadId, lead, filesCount = 0, filesSlot, checklistSlot, meetingsSlot, onOpenBrief, onOpenCard, onFilesChanged, refreshKey }) {
+export default function ProductionScreen({ leadId, lead, filesCount = 0, filesSlot, checklistSlot, meetingsSlot, managerNotesSlot, onOpenBrief, onOpenCard, onFilesChanged, refreshKey }) {
   const [ov, setOv]         = useState(null);
   const [error, setError]   = useState('');
   const [hlBusy, setHlBusy] = useState(false);
@@ -291,6 +291,10 @@ export default function ProductionScreen({ leadId, lead, filesCount = 0, filesSl
       </Card>
 
       {/* Files */}
+      {/* הערות מנהל (Phase 119) — since the production screen became the first tab (Phase 154) the window
+          was left only under "פרטים ופעילות"; it belongs here, inside the event's production (Oran, 8.12.2026). */}
+      {managerNotesSlot}
+
       <Card id="prod-files" title={`קבצים${filesCount ? ` (${filesCount})` : ''}`}>{filesSlot}</Card>
 
       {/* The rest of the card — unchanged, one tap away */}

@@ -408,7 +408,7 @@ export default function ManagementPage() {
                         <td className="text-center px-3 py-2 tabular-nums text-slate-500">{d.first_activity || '—'}</td>
                         <td className="text-center px-3 py-2 tabular-nums text-slate-500">{d.last_activity || '—'}</td>
                         <td className="text-center px-3 py-2 tabular-nums text-sky-700"
-                          title={d.hours_source === 'estimated' ? 'הערכה לפי שעות הפעולות שנרשמו (הפסקה מעל 30 דק׳ לא נספרת)' : 'נמדד לפי נוכחות במערכת (הפסקה מעל 30 דק׳ לא נספרת)'}>
+                          title={d.hours_source === 'estimated' ? 'הערכה לפי שעות הפעולות שנרשמו (הפסקה מעל שעה ו-20 דק׳ לא נספרת)' : 'נמדד לפי נוכחות במערכת (הפסקה מעל שעה ו-20 דק׳ לא נספרת)'}>
                           {d.hours_source === 'estimated' && d.hours ? '≈' : ''}{fmtHours(d.hours)}
                         </td>
                         <td className="text-center px-3 py-2 tabular-nums text-slate-500">{dtot || '—'}</td>

@@ -21,7 +21,7 @@ const STAGES = {
 };
 const PRIORITY = { normal: 'רגיל', hot: 'חם', urgent: 'דחוף', cold: 'קר' };
 const CHECKLIST_HE = { deposit_received: 'התקבלה מקדמה', production_meeting_set: 'נקבעה פגישת הפקה', production_meeting_done: 'בוצעה פגישת הפקה', waiters_closed: 'מלצרים נסגרו',
-  bartenders_closed: 'ברמנים נסגרו', security_closed: 'אבטחה נסגרה', catering_closed: 'קייטרינג נסגר', full_payment_received: 'התקבל תשלום מלא' };
+  bartenders_closed: 'ברמנים נסגרו', security_closed: 'אבטחה נסגרה', catering_closed: 'קייטרינג נסגר', security_check_received: 'התקבל צ\'ק ביטחון', full_payment_received: 'התקבל תשלום מלא' };
 const CHECKLIST_FALLBACK = Object.keys(CHECKLIST_HE);
 const LOST_REASONS = { price: 'מחיר/תקציב', date: 'תאריך תפוס', competitor: 'בחר מתחרה', ghosted: 'נעלם', plans_changed: 'שינוי תוכניות', guest_inquiry: 'אורח מתקשר לבירור',
   job_seeker: 'מחפש עבודה', supplier: 'ספק', late_callback: 'לא חזרנו בזמן', other: 'אחר' };
@@ -339,6 +339,7 @@ const ALLOWED = [
   ['POST',  /^\/api\/leads\/\d+\/suppliers$/],
   ['PUT',   /^\/api\/leads\/\d+\/suppliers\/\d+\/deal$/],
   ['POST',  /^\/api\/leads\/\d+\/production-checklist\/[a-z_]+$/],
+  ['POST',  /^\/api\/chat\/lessons$/], // Phase 224: a rule a manager taught the assistant (the route itself is managers-only)
 ];
 // Fields a lead PATCH coming from the assistant may carry (no production manager, no free keys)
 const LEAD_FIELDS = new Set(['name', 'phone', 'email', 'event_name', 'event_date', 'event_date_text', 'event_time', 'event_end_time', 'event_type', 'guest_count', 'budget',

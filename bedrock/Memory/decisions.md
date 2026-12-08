@@ -74,3 +74,12 @@ stable key across channels.
 ## 2026-12-02 — Attendance location check is the manager's switch (off by default)
 - Corrected the same day: Oran does not want location forced; a manager turns "החתמה רק במיקום העסק" on or off in נוכחות → הגדרות. The note below describes the behaviour only when the switch is on.
 - Oran: clock-in/out only when at the location. No saved venue position, or no position from the phone, means no punch (previously accepted / flagged). The clock screen uses the dark brand design he chose.
+
+## 2026-12-05 — Workers without a CRM user clock in as attendance guests
+- Name + phone from the NFC login screen creates a `users` row with `attendance_guest`, kept `blocked` so it is absent from every user list; only attendance treats it as active. Do not unblock these rows or add guests to user pickers.
+
+## 2026-12-06 — The assistant explains the system only from the user guide
+- Oran: the assistant must be able to explain how to do / where to see anything in the system, and must not make things up when it does not know. Source of truth = `server/guide/user-guide.md` (not the PRD). Every change to a screen or a feature updates its topic there in the same commit; a gap in the guide means the assistant answers "אני לא יודע".
+
+## 2026-12-07 — Event guest check-in is filed by event day, one link for all stickers
+- `/checkin` is public; a guest is filed under today's date in Israel minus 6 hours and matched by phone to the RSVP campaigns dated that day. Not on the list → still recorded. The confirmation never shows a name taken from the list.

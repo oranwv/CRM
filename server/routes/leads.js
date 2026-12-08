@@ -10,6 +10,7 @@ const emailUpload = multer({ dest: os.tmpdir() });
 
 const { uploadFile } = require('../services/storageService');
 const { normalizePhone } = require('../utils/phoneUtils');
+const { ALSO_SOURCES_SQL } = require('../services/leadArrivals');
 
 const hasGoogle = () => fs.existsSync(path.join(__dirname, '../google_token.json'));
 function syncCalendar(leadId, type = 'option', userId = null) {
@@ -150,6 +151,7 @@ router.get('/', async (req, res) => {
     SELECT l.*, u.display_name AS assigned_name,
            ctrk.contract_views, ctrk.contract_last_viewed_at, ctrk.contract_signed_at,
            (SELECT pmu.display_name FROM users pmu WHERE pmu.id = l.production_manager_id) AS production_manager_name,
+           ${ALSO_SOURCES_SQL},
            -- the event day is already behind us (Israel date) — used by the הפקה events list
            (l.event_date IS NOT NULL AND l.event_date < (NOW() AT TIME ZONE 'Asia/Jerusalem')::date) AS event_passed,
            -- "לא ענה": the latest outbound call to this lead was not answered and the customer
@@ -206,6 +208,24 @@ router.get('/', async (req, res) => {
   }
 });
 
+// POST /api/leads/read-screenshots (multipart `images`, up to 12) — Phase 198. Reads lead details
+// out of screenshots with a vision model and returns them for confirmation; saves nothing.
+const shotUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 12 } });
+router.post('/read-screenshots', (req, res, next) => shotUpload.array('images', 12)(req, res, err => {
+  if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'תמונה גדולה מדי (עד 10MB לתמונה)' : err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE' ? 'אפשר להעלות עד 12 תמונות בבת אחת' : 'העלאת התמונות נכשלה' });
+  next();
+}), async (req, res) => {
+  const images = (req.files || []).filter(f => /^image\/(png|jpe?g|webp|gif)$/i.test(f.mimetype)).map(f => ({ buffer: f.buffer, mime: f.mimetype }));
+  if (!images.length) return res.status(400).json({ error: 'לא נבחרו תמונות (PNG / JPG / WEBP)' });
+  try {
+    const { readLeadScreenshots } = require('../services/leadScreenshots');
+    res.json(await readLeadScreenshots(images, pool));
+  } catch (err) {
+    console.error('[Leads] read-screenshots error:', err.message);
+    res.status(500).json({ error: 'קריאת התמונות נכשלה, נסה שוב', detail: String(err.message || '').slice(0, 200) });
+  }
+});
+
 // GET /api/leads/unopened-count — new leads whose card nobody has opened yet (Phase 112)
 router.get('/unopened-count', async (req, res) => {
   try {
@@ -238,6 +258,7 @@ router.get('/:id', async (req, res) => {
            ), FALSE) AS last_call_unanswered,
               ob.display_name AS remaining_balance_override_name,
               pm.display_name AS production_manager_name,
+              ${ALSO_SOURCES_SQL},
               sc.signer_id_number, sc.orderer_name,
               ctrk.contract_views, ctrk.contract_last_viewed_at, ctrk.contract_signed_at,
               -- Phase 125: how far the lead got before it was parked in "בתהליך ונעלם" / "לא סגרו" —
@@ -558,6 +579,7 @@ router.patch('/:id/tasks/:taskId/complete', async (req, res) => {
       [req.params.taskId, req.params.id, result || null]
     );
     const task = rows[0];
+    if (task) require('../services/taskDoneNotice').notifyGiverDone('lead', task.id, req.user, result);   // Phase 213: tell whoever gave the task
     // Log result as interaction if provided
     if (result) {
       await pool.query(

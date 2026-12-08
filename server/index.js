@@ -183,6 +183,8 @@ migrate(`
   ALTER TABLE meetings ADD COLUMN IF NOT EXISTS customer_status_source TEXT;
   ALTER TABLE meetings ADD COLUMN IF NOT EXISTS dayof_reminder_sent_at TIMESTAMPTZ;
   ALTER TABLE meetings ADD COLUMN IF NOT EXISTS host_nudge_sent_at TIMESTAMPTZ;
+  ALTER TABLE meetings ADD COLUMN IF NOT EXISTS booking_msg_sent_at TIMESTAMPTZ;
+  ALTER TABLE meetings ADD COLUMN IF NOT EXISTS date_confirmed_at TIMESTAMPTZ;
   ALTER TABLE meetings ADD COLUMN IF NOT EXISTS booked_by INT REFERENCES users(id) ON DELETE SET NULL;
   -- Meetings booked before booked_by existed: the booker defaulted to the host
   UPDATE meetings SET booked_by = host_user_id WHERE booked_by IS NULL AND host_user_id IS NOT NULL;
@@ -378,6 +380,18 @@ migrate(`
   CREATE INDEX IF NOT EXISTS hub_tasks_candidate_idx ON hub_tasks (candidate_id) WHERE candidate_id IS NOT NULL;
 `).catch(err => console.error('[DB] hub_tasks.candidate_id migration error:', err.message));
 
+// Phase 224 — things the general assistant was taught by a manager ("לא, זה לא אישור ניהול חשבון").
+// Each row is one short rule that goes into the assistant's prompt for every user.
+migrate(`
+  CREATE TABLE IF NOT EXISTS assistant_lessons (
+    id          SERIAL PRIMARY KEY,
+    text        TEXT NOT NULL,
+    created_by  INT REFERENCES users(id) ON DELETE SET NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+`).catch(err => console.error('[DB] assistant_lessons migration error:', err.message));
+
 // Allow the 'cold' priority (snowflake) alongside hot/urgent.
 migrate(`
   ALTER TABLE leads DROP CONSTRAINT IF EXISTS leads_priority_check;
@@ -406,8 +420,12 @@ migrate(`
 migrate(`
   ALTER TABLE leads DROP CONSTRAINT IF EXISTS leads_source_check;
   ALTER TABLE leads ADD CONSTRAINT leads_source_check
-    CHECK (source IN ('website_popup','website_form','call_event','telekol','vonage','whatsapp','facebook','instagram','manual','landing','phone_call'));
+    CHECK (source IN ('website_popup','website_form','call_event','telekol','vonage','whatsapp','facebook','instagram','manual','landing','phone_call','email'));
 `).catch(err => console.error('[DB] source constraint migration error:', err.message));
+
+// Phase 164: every automatic arrival of a lead. The lead list reads it for the "הגיע גם מ-…"
+// chip, so the table must exist on every installation (also one without a connected mailbox).
+migrate(require('./services/leadArrivals').MIGRATION).catch(err => console.error('[DB] lead_arrivals migration error:', err.message));
 
 // In-app calling (Twilio Voice) — call log + per-user routing prefs
 migrate(`
@@ -604,6 +622,7 @@ migrate(`
     created_at TIMESTAMPTZ DEFAULT NOW()
   );
   ALTER TABLE op_checklists ADD COLUMN IF NOT EXISTS item_notes JSONB DEFAULT '{}';
+  ALTER TABLE op_checklists ADD COLUMN IF NOT EXISTS kind TEXT; -- 'drinks' = the one list the photo count works in (Phase 207)
   CREATE TABLE IF NOT EXISTS op_checklist_runs (
     id SERIAL PRIMARY KEY,
     checklist_id INT REFERENCES op_checklists(id) ON DELETE CASCADE,
@@ -613,6 +632,7 @@ migrate(`
     completed_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT NOW()
   );
+  ALTER TABLE op_checklist_runs ADD COLUMN IF NOT EXISTS photos JSONB NOT NULL DEFAULT '[]';
   CREATE TABLE IF NOT EXISTS op_maintenance (
     id SERIAL PRIMARY KEY,
     name TEXT NOT NULL,
@@ -633,6 +653,19 @@ migrate(`
     resolved_at TIMESTAMPTZ
   );
 `).catch(err => console.error('[DB] operations tables migration error:', err.message));
+
+// One-time (Phase 211): Oran did not want two drinks lists in the inventory. He chose to keep the
+// system list "מלאי משקאות" (kind = 'drinks', the photo count) and to drop his old hand-made list
+// "משקאות" with its counts (runs go with it, ON DELETE CASCADE). Runs once; a list with that name
+// created later is left alone.
+migrate(`
+  DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM crm_one_time WHERE key = 'drop_old_drinks_list') THEN
+      DELETE FROM op_checklists WHERE btrim(name) = 'משקאות' AND kind IS DISTINCT FROM 'drinks';
+      INSERT INTO crm_one_time (key) VALUES ('drop_old_drinks_list');
+    END IF;
+  END $$;
+`).catch(err => console.error('[DB] drop old drinks list error:', err.message));
 
 migrate(`ALTER TABLE op_maintenance ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'open'`)
   .catch(err => console.error('[DB] op_maintenance status migration error:', err.message));
@@ -1201,12 +1234,23 @@ setInterval(() => require('./services/recordingRetention').runRecordingRetention
 // Meeting recordings (Phase 160): a recording whose recorder disappeared is summarised from what
 // arrived; the audio follows the same retention rule as call recordings
 setInterval(() => require('./services/meetingRecordings').sweep(), 5 * 60 * 1000);
+// Phase 223: incoming WhatsApp files that could not be fetched when they arrived — try again
+// two minutes after boot and then every hour (last 14 days).
+setTimeout(() => require('./services/waInboundMedia').sweep().catch(() => {}), 2 * 60 * 1000);
+setInterval(() => require('./services/waInboundMedia').sweep().catch(() => {}), 60 * 60 * 1000);
 setTimeout(() => require('./services/meetingRecordings').runRetention(), 12 * 60 * 1000);
 setInterval(() => require('./services/meetingRecordings').runRetention(), 24 * 60 * 60 * 1000);
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+// Phase 226: the default 100 KB cut off long documents sent to the assistants (a contract with all
+// its texts plus the conversation) — the request was refused before it reached the route.
+app.use(express.json({ limit: '5mb' }));
+app.use((err, req, res, next) => {
+  if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'הבקשה גדולה מדי לשרת. נסה שוב עם פחות טקסט.' });
+  if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'בקשה לא תקינה' });
+  next(err);
+});
 
 // PHASE108-START
 // API responses must never be kept by the browser. Express adds an ETag to every res.json(), and
@@ -1223,6 +1267,10 @@ app.use('/api', (req, res, next) => { res.setHeader('Cache-Control', 'no-store')
 app.use('/api/auth',      authRoutes);
 app.use('/api/whatsapp',  whatsappRoutes);
 app.use('/api/rsvp',      rsvpRoutes);  // webhook endpoints inside are public; auth applied per-route
+// Phase 227: event guest check-in by NFC — POST / and GET /info are PUBLIC, the staff lists need a login
+const checkinRoutes = require('./routes/checkin');
+migrate(checkinRoutes.SCHEMA_SQL).catch(err => console.error('[Checkin] migration error:', err.message));
+app.use('/api/checkin',   checkinRoutes);
 app.use('/api/tasks',     require('./routes/tasks'));       // global task list (auth per-route)
 app.use('/api/tasks',     require('./routes/taskPostpone')); // public postpone links (WhatsApp)
 app.use('/api/my-tasks',  requireAuth, require('./routes/myTasks')); // Phase 55: my tasks + overdue gate
@@ -1302,12 +1350,13 @@ migrate(`
 
 migrate(attendanceRoutes.SCHEMA_SQL).catch(err => console.error('[Attendance] migration error:', err.message));
 app.use('/api/attendance',         requireAuth, attendanceRoutes);
+app.use('/api/attendance-guest',   require('./routes/attendanceGuest')); // Phase 204: PUBLIC — clock-in without a CRM user (name + phone)
 // Phase 172: עובדים — employee files, starting with the onboarding a manager opens
 const employeesRoutes = require('./routes/employees');
 migrate(employeesRoutes.SCHEMA_SQL).catch(err => console.error('[Employees] migration error:', err.message));
 app.use('/api/employees',          requireAuth, employeesRoutes);
 app.use('/api/my-onboarding',      requireAuth, require('./routes/myOnboarding')); // Phase 174: the employee's own side
-app.use('/api/employee-file',      require('./routes/employeeFile')); // Phase 198: a document by a five-minute ticket (no login header on a followed link)
+app.use('/api/employee-file',      require('./routes/employeeFile')); // Phase 233: a document by a five-minute ticket (no login header on a followed link)
 app.use('/api/callbacks',          requireAuth, require('./routes/callbacks')); // Phase 101: שיחה חוזרת
 app.use('/api/manager-notes',      requireAuth, require('./routes/managerNotes')); // Phase 119: הערות מנהל (code-locked)
 // Phase 144: סידור עבודה — shift slots per event, WhatsApp offers to the suppliers (waiters /
@@ -1315,9 +1364,12 @@ app.use('/api/manager-notes',      requireAuth, require('./routes/managerNotes')
 migrate(require('./services/shiftService').MIGRATION).catch(err => console.error('[DB] shifts migration error:', err.message));
 app.use('/api/shifts', require('./routes/shifts').pub);   // /api/shifts/o/:token — public worker links
 app.use('/api/shifts', require('./routes/shifts').api);   // everything else — login inside
+// Phase 219: צ'ק ביטחון — reminder to the customer through whoever is responsible for the event
+migrate(require('./services/securityCheckService').MIGRATION).catch(err => console.error('[DB] security check migration error:', err.message));
+app.use('/api/security-check', requireAuth, require('./routes/securityCheck'));
 app.use('/api/calendar', (req, res, next) => {
   // ICS download and lead confirmation are public — no auth required
-  if (/^\/meetings\/[^/]+\/(ics|confirm)$/.test(req.path)) return next();
+  if (/^\/meetings\/[^/]+\/(ics|confirm|confirm-date|decline)$/.test(req.path)) return next();
   requireAuth(req, res, next);
 }, calendarRoutes);
 
@@ -1402,6 +1454,11 @@ function startCronJobs() {
     pollGmail(); // run immediately on start
     setInterval(pollGmail, 10 * 60 * 1000);
     console.log('[Cron] Gmail polling started');
+
+    // Phase 163: once a day an AI pass over the mailbox finds inquiries that are not in the CRM
+    // (free-text emails included); on its first boot it also restores the Call Event inquiries
+    // of November 2026 that were swallowed into unrelated leads.
+    require('./services/emailLeadCheck').start();
 
     // Sync Drive folders every 5 minutes
     const { syncDriveFolders } = require('./services/driveService');
@@ -1492,4 +1549,9 @@ function startCronJobs() {
     setInterval(runMeetingReminderTick, 15 * 60 * 1000);
   }, 2 * 60 * 1000);
   console.log('[Cron] Meeting reminder service started');
+
+  // Security cheque (Phase 219): WhatsApp to the responsible person 7 days before the event, and to
+  // the managers 2 days before when nothing was sent / received. Once per event, 09:00–20:00.
+  const { runSecurityCheckTick } = require('./services/securityCheckService');
+  setTimeout(() => { runSecurityCheckTick(); setInterval(runSecurityCheckTick, 30 * 60 * 1000); }, 3 * 60 * 1000);
 }

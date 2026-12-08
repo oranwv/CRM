@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const pool = require('../db/pool');
 const { sendWhatsApp } = require('./reminderService');
+const { normalizePhone: toE164, findLeadByPhone } = require('../utils/phoneUtils');
 
 const CREDENTIALS_PATH = path.join(__dirname, '../credentials.json');
 const TOKEN_PATH       = path.join(__dirname, '../google_token.json');
@@ -24,12 +25,23 @@ function normalizePhone(phone) {
   return phone;
 }
 
+// Phase 163: lead platforms type a placeholder when the customer gave no email ("l", "מ", "אין").
+// Only a real address is kept — a placeholder used to match an unrelated older lead that carried
+// the same letter, and the new inquiry was swallowed into it.
+function cleanEmail(email) {
+  const e = String(email || '').trim().replace(/^<|>$/g, '');
+  return /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(e) ? e.toLowerCase() : null;
+}
+
 // ── PARSERS ──────────────────────────────────────────────────────────────────
 
 function parseCallEvent(body) {
+  // The value is taken from the label's own line only: an empty field ("הערות:") used to swallow
+  // the next line ("---", or the next field) as its value.
   const get = (label) => {
-    const m = body.match(new RegExp(`${label}[:\\s]+([^\\n\\r]+)`));
-    return m ? m[1].trim() : null;
+    const m = body.match(new RegExp(`(?:^|[\\n\\r])[ \\t]*${label}:[ \\t]*([^\\n\\r]*)`));
+    const v = m ? m[1].trim() : '';
+    return v || null;
   };
   // Name: text before מתעניין/ת after להלן פרטי הליד:
   const nameMatch = body.match(/להלן פרטי הליד:[^\n]*\n([^\n]+)\s+מתעניין/);
@@ -212,16 +224,19 @@ async function upsertLead(parsed, emailId, emailTs) {
 
   const tsExpr = emailTs ? `to_timestamp(${Math.floor(emailTs / 1000)})` : 'NOW()';
 
-  // Check if lead already exists by phone or email
+  // Check if lead already exists by phone or email. The phone is compared in its normalized form
+  // (05x / 9725x / with dashes are the same number); the email only when it is a real address.
+  parsed.email = cleanEmail(parsed.email);
   let existing = null;
   if (parsed.phone) {
-    const r = await pool.query('SELECT id FROM leads WHERE phone = $1 LIMIT 1', [parsed.phone]);
-    existing = r.rows[0];
+    const id = await findLeadByPhone(pool, toE164(parsed.phone));
+    if (id) existing = { id };
   }
   if (!existing && parsed.email) {
-    const r = await pool.query('SELECT id FROM leads WHERE email = $1 LIMIT 1', [parsed.email]);
+    const r = await pool.query('SELECT id FROM leads WHERE LOWER(email) = $1 ORDER BY id LIMIT 1', [parsed.email]);
     existing = r.rows[0];
   }
+  let createdId = null;
 
   if (existing) {
     await pool.query(
@@ -266,6 +281,7 @@ async function upsertLead(parsed, emailId, emailTs) {
     const cols = fields.join(', ');
     const placeholders = fields.map((_, i) => `$${i+1}`).join(', ');
     const { rows: newRows } = await pool.query(`INSERT INTO leads (${cols}) VALUES (${placeholders}) RETURNING *`, values);
+    createdId = newRows[0].id;
     // Insert inbound interaction with real email timestamp so received_at reflects actual email date
     await pool.query(
       `INSERT INTO lead_interactions (lead_id, type, direction, body, created_by, is_read, created_at)
@@ -284,6 +300,34 @@ async function upsertLead(parsed, emailId, emailTs) {
     `INSERT INTO processed_emails (gmail_id) VALUES ($1) ON CONFLICT DO NOTHING`,
     [emailId]
   );
+  // Phase 164: the arrival itself is kept (new lead or one that already existed) — the
+  // "הגיע גם מ-…" chip and the Call Event report read it.
+  await require('./leadArrivals').recordArrival({
+    gmailId: emailId, source: parsed.source, ts: emailTs || Date.now(),
+    name: parsed.name, phone: parsed.phone, email: parsed.email, leadId: createdId || existing?.id || null,
+  }).catch(err => console.error('[Arrivals] record failed:', err.message));
+  return { leadId: createdId || existing?.id || null, created: !!createdId };
+}
+
+// Which automatic lead source an email belongs to (null = none of them). One place for the
+// 10-minute poll and for the daily check (emailLeadCheck.js).
+function parseKnownSource(from, subject, body) {
+  if (from.includes('hafakot.co.il') && (subject.toUpperCase().includes('CALL EVENT') || body.includes('להלן פרטי הליד:'))) {
+    return parseCallEvent(body);
+  } else if (from.includes('formsubmit.co') && subject.includes('פופאפ')) {
+    return parseFormSubmit(body, 'website_popup');           // new site (FormSubmit)
+  } else if (from.includes('formsubmit.co') && subject.includes('פנייה חדשה')) {
+    return parseFormSubmit(body, 'website_form');            // new site (FormSubmit)
+  } else if (subject.includes('הודעה חדשה פופאפ')) {
+    return parseWebsitePopup(body);                          // old site
+  } else if (subject.includes('פנייה חדשה מאתר שרביה')) {
+    return parseWebsiteForm(body);                           // old site
+  } else if (from.includes('telekol') && subject.includes('טלקול')) {
+    return parseTelekol(body);
+  } else if (from.includes('dont-reply@ai.vonage.com')) {
+    return parseVonage(body);
+  }
+  return null;
 }
 
 // ── MAIN POLL FUNCTION ────────────────────────────────────────────────────────
@@ -330,23 +374,7 @@ async function pollGmail() {
         const subject = headers.find(h => h.name === 'Subject')?.value || '';
         const body    = extractBody(full.data.payload);
 
-        let parsed = null;
-
-        if (from.includes('hafakot.co.il') && (subject.toUpperCase().includes('CALL EVENT') || body.includes('להלן פרטי הליד:'))) {
-          parsed = parseCallEvent(body);
-        } else if (from.includes('formsubmit.co') && subject.includes('פופאפ')) {
-          parsed = parseFormSubmit(body, 'website_popup');           // new site (FormSubmit)
-        } else if (from.includes('formsubmit.co') && subject.includes('פנייה חדשה')) {
-          parsed = parseFormSubmit(body, 'website_form');            // new site (FormSubmit)
-        } else if (subject.includes('הודעה חדשה פופאפ')) {
-          parsed = parseWebsitePopup(body);                          // old site
-        } else if (subject.includes('פנייה חדשה מאתר שרביה')) {
-          parsed = parseWebsiteForm(body);                           // old site
-        } else if (from.includes('telekol') && subject.includes('טלקול')) {
-          parsed = parseTelekol(body);
-        } else if (from.includes('dont-reply@ai.vonage.com')) {
-          parsed = parseVonage(body);
-        }
+        const parsed = parseKnownSource(from, subject, body);
 
         if (parsed) {
           await upsertLead(parsed, msg.id, emailTs);
@@ -426,4 +454,5 @@ async function sendEmail({ to, subject, body, attachments, attachmentBuffer, att
   await gmail.users.messages.send({ userId: 'me', requestBody: { raw } });
 }
 
-module.exports = { pollGmail, sendEmail, getAuth, parseFormSubmit, parseFormSubmitDate };
+module.exports = { pollGmail, sendEmail, getAuth, parseFormSubmit, parseFormSubmitDate,
+  parseCallEvent, parseKnownSource, extractBody, upsertLead, cleanEmail, normalizePhone };

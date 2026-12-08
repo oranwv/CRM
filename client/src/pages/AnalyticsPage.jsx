@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
 import api from '../api';
+import CallEventReport from '../components/CallEventReport';
 
 const SOURCE_LABELS = {
   website_popup: 'גוגל - אתר (פופ אפ)', website_form: 'גוגל - אתר (טופס)',
   call_event: 'Call Event', telekol: 'טלקול', vonage: 'Vonage',
   whatsapp: 'וואטסאפ', facebook: 'פייסבוק',
-  instagram: 'אינסטגרם', manual: 'ידני', landing: 'דף נחיתה', phone_call: 'שיחה נכנסת',
+  instagram: 'אינסטגרם', manual: 'ידני', landing: 'דף נחיתה', phone_call: 'שיחה נכנסת', email: 'מייל',
 };
 
 const LOST_REASON_LABELS = {
@@ -248,6 +249,11 @@ export default function AnalyticsPage() {
               </div>
             </Card>
           )}
+        </div>
+
+        {/* Phase 164: what Call Event sent this month, and how much of it was already ours */}
+        <div className="mt-4">
+          <CallEventReport sourceLabels={SOURCE_LABELS} />
         </div>
       </div>
     </div>

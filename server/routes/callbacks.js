@@ -111,6 +111,7 @@ router.post('/:id/done', async (req, res) => {
       await note(t.lead_id, `🚫 שיחה חוזרת בוטלה (לא רלוונטי${result ? `: ${result}` : ''})`, req.user.id);
     } else {
       await pool.query(`UPDATE tasks SET completed_at = NOW(), result = $2 WHERE id = $1`, [t.id, result || 'חזרנו ללקוח']);
+      require('../services/taskDoneNotice').notifyGiverDone('lead', t.id, req.user, result || 'חזרנו ללקוח');   // Phase 213
       await note(t.lead_id, `✅ חזרנו ללקוח (נקבע ל-${hhmm(t.due_at)})${result ? `\n${result}` : ''}`, req.user.id);
     }
     res.json({ ok: true });
@@ -126,7 +127,13 @@ async function closeAfterCall(leadId, userId) {
       `UPDATE tasks SET completed_at = NOW(), result = 'חזרנו ללקוח (שיחה מהמערכת)'
        WHERE kind = 'callback' AND lead_id = $1 AND completed_at IS NULL AND due_at <= NOW() + INTERVAL '30 minutes'
        RETURNING id, due_at`, [leadId]);
-    for (const t of rows) await note(leadId, `✅ חזרנו ללקוח (נקבע ל-${hhmm(t.due_at)})`, userId || null);
+    for (const t of rows) {
+      await note(leadId, `✅ חזרנו ללקוח (נקבע ל-${hhmm(t.due_at)})`, userId || null);
+      if (userId) {   // Phase 213
+        const { rows: [u] } = await pool.query('SELECT id, display_name FROM users WHERE id = $1', [userId]);
+        require('../services/taskDoneNotice').notifyGiverDone('lead', t.id, u || { id: userId }, 'חזרנו ללקוח (שיחה מהמערכת)');
+      }
+    }
   } catch (err) { console.error('[Callbacks] closeAfterCall:', err.message); }
 }
 
