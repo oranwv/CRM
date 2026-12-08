@@ -6449,3 +6449,17 @@ Oran: "כשאני פותח חוזה אני אוכל להוריד אותו לpdf 
   lines; after it, the signed contract. A draft whose terms are not complete answers with the reason.
 - The הצגה / הורדה pair lower in the window was left as it is.
 
+### Phase 236 — Check-in day list: its own page, dark look, search ✅ Built 2026-12-08 (1.97.0)
+Oran: "תעשה את הנראות של רשימת המוזמנים שנפתחת באירוע שהגרפיקה תהיה בסגנון של אישור ההגעה של האנשים,
+וגם שכשנפתחת רשימה זה יהיה בדף נפרד ובפנים תהיה אפשרות של חיפוש לפי שם או טלפון." Read as the list that
+opens from a date in "צ'ק-אין בכניסה" (Phase 227); he saw a screenshot and approved ("מאושר"). The guest
+list inside a campaign (`RSVPDetailPage`) was not touched.
+- `client/src/pages/RSVPs/CheckinDayPage.jsx`, route `/rsvps/checkin/:day` (inside the app shell). Replaces
+  the bottom-sheet `DayModal` of `CheckinSummary.jsx`; a date row now navigates to the page.
+- Look of the guest check-in screen: dark `#120c2b`, gradient circle with the number of arrivals, panel
+  rows, Rubik + Manrope. Row: name, phone (tap to call), arrival time, "ברשימה" / "לא ברשימה".
+- Search box filters by part of the name or part of the phone (digits only are compared, local `05…` and
+  `972…` forms both match). Counter "N מתוך M"; CSV download kept (always the whole day).
+- No server change (`GET /api/checkin/day/:day`).
+- Checked with headless phone-size screenshots on stubbed data: open from the card, search by name, by
+  phone with a dash, no-result message, back button. NOT checked on a real phone.

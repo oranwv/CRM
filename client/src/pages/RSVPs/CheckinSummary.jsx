@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../../api';
 
 // Phase 227 — "צ'ק-אין בכניסה" inside אישורי הגעה: the guests who tapped the check-in sticker,
-// grouped by event day. A day opens its own page (CheckinDayPage, Phase 233) with the people and
+// grouped by event day. A day opens its own page (CheckinDayPage, Phase 236) with the people and
 // their phones.
 const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 function dayLabel(day) {

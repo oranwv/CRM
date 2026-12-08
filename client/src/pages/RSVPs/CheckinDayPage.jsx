@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import api from '../../api';
 
-// Phase 233 — the arrivals of one event day as a page of its own (/rsvps/checkin/:day), in the dark
+// Phase 236 — the arrivals of one event day as a page of its own (/rsvps/checkin/:day), in the dark
 // look of the guest check-in screen (Phase 227), with a search by name or phone. Oran: "שהגרפיקה
 // תהיה בסגנון של האישור הגעה של האנשים, שכשנפתחת רשימה זה יהיה בדף נפרד ובפנים תהיה אפשרות של
 // חיפוש לפי שם או טלפון".

@@ -6,6 +6,8 @@ updated: 2026-12-08
 
 # Now
 
+## 2026-12-08 — Phase 236 (1.97.0): check-in day list is its own page `/rsvps/checkin/:day` in the dark guest look, with search by name or phone
+
 ## 2026-12-08 — Phases 234-235 (1.96.0): employment contract — edit after sending / signing, PDF button on top
 
 - "שמור. העובד יראה את החוזה המעודכן" for a sent contract; "עריכת החוזה החתום" reopens a signed one (signed version kept in `contract_history`, employee signs again); "הורד את החוזה ל-PDF" at the top of the contract window, signed or not.
