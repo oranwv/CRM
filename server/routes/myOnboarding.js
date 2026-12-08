@@ -135,6 +135,8 @@ router.get('/', async (req, res) => {
       consents: e.consents || null,
       contract: e.contract_snapshot || await contractOf(e),
       contract_signed_at: e.contract_signed_at,
+      // Phase 234: he signed once, the employer changed the contract, and it waits for his signature again
+      contract_reopened: Array.isArray(e.contract_history) && e.contract_history.length > 0 && !e.steps?.contract?.done,
       docs: { form101: !!(e.form101 && e.personal), contract: !!e.contract_snapshot?.signed }, // Phase 189: what can be viewed / sent as PDF
     });
   } catch (err) { console.error('[MyOnboarding] get:', err.message); res.status(500).json({ error: 'טעינת הקליטה נכשלה' }); }
@@ -254,6 +256,19 @@ router.get('/pdf/:which', async (req, res) => {
     const d = await docs.BUILD[req.params.which](e);
     res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(d.name)}`, 'Cache-Control': 'no-store' }).send(d.buffer);
   } catch (err) { console.error('[MyOnboarding] pdf:', err.message); res.status(500).json({ error: 'יצירת הקובץ נכשלה. נסו שוב.' }); }
+});
+
+// Phase 233 — a five-minute link to one of his documents (routes/employeeFile.js). Needs the password
+// pass, like the documents themselves.
+router.post('/file-link', async (req, res) => {
+  if (!unlocked(req)) return res.status(423).json({ error: 'כדי לפתוח את המסמך צריך להזין שם משתמש וסיסמה', code: 'locked' });
+  try {
+    const docs = require('../services/employeeDocs');
+    const e = await mine(req.user.id);
+    const which = req.body?.which;
+    if (!e || !docs.BUILD[which] || !docs.available(e)[which]) return res.status(404).json({ error: 'המסמך עוד לא מוכן' });
+    res.json({ url: require('./employeeFile').linkFor(e.id, which, false) });
+  } catch (err) { console.error('[MyOnboarding] file-link:', err.message); res.status(500).json({ error: 'יצירת הקישור נכשלה' }); }
 });
 
 router.post('/send-me', async (req, res) => {

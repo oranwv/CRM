@@ -415,6 +415,9 @@ function ContractStep({ d, onDone }) {
   if (!d.steps.details) return <div className={noteCls}>קודם ממלאים את הפרטים האישיים (שלב 1), כדי שתעודת הזהות והכתובת יופיעו בחוזה.</div>;
   return (
     <form onSubmit={e => { e.preventDefault(); run(() => api.post('/my-onboarding/contract', { read, signature })); }} className="flex flex-col gap-3">
+      {d.contract_reopened && (
+        <div className="text-sm font-bold text-amber-900 bg-amber-50 rounded-xl p-3">המעסיק עדכן את החוזה אחרי שחתמת עליו. החתימה הקודמת כבר לא בתוקף: קוראים את הנוסח המעודכן וחותמים שוב.</div>
+      )}
       <div className={noteCls}>זה ההסכם בינך לבין המעסיק. קרא/י אותו עד הסוף. אם משהו לא ברור או לא תואם את מה שסוכם, לא חותמים ופונים למנהל.</div>
       <div className="max-h-[60vh] overflow-y-auto rounded-xl border border-slate-300 p-3" tabIndex={0}><ContractText c={d.contract} /></div>
       <Check checked={read} onChange={setRead}>קראתי את ההסכם, הבנתי אותו ואני מסכים/ה לתנאיו</Check>

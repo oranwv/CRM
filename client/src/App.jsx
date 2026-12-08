@@ -24,6 +24,7 @@ import CheckinPage     from './pages/CheckinPage';
 import InvoiceDetailsPage from './pages/InvoiceDetailsPage';
 import SuppliersPage  from './pages/SuppliersPage';
 import RSVPsPage        from './pages/RSVPs/RSVPsPage';
+import CheckinDayPage   from './pages/RSVPs/CheckinDayPage';
 import RSVPDetailPage   from './pages/RSVPs/RSVPDetailPage';
 import OperationsPage    from './pages/OperationsPage';
 import ManagementPage   from './pages/ManagementPage';
@@ -819,6 +820,15 @@ function AppRoutes() {
               <RSVPsPage />
               <AppShellNav />
               <div className="pb-28" />
+            </>
+          </PrivateRoute>
+        } />
+        <Route path="/rsvps/checkin/:day" element={
+          <PrivateRoute>
+            <>
+              <div className="crm-header-spacer pt-11" />
+              <CheckinDayPage />
+              <AppShellNav />
             </>
           </PrivateRoute>
         } />

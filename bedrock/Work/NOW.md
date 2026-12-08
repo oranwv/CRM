@@ -6,10 +6,26 @@ updated: 2026-12-08
 
 # Now
 
-## 2026-12-08 — Phase 233 (1.94.2): mail check — cut AI answer
+## 2026-12-08 — Phase 239 (1.98.2, was 1.94.2 / Phase 233 unpushed on the Mac): mail check — cut AI answer
 
 - StageOne's detailed inquiry never became a lead: most likely the 350-token limit cut the JSON and the email failed every hour (inferred; no log access). Limit raised + retry; last run summary in settings `email_ai_check_last_run`; admin endpoints `/api/admin/email-checks` and `/email-checks/run`.
 - After the deploy: run the check, confirm the StageOne lead (gmail id 1a2551715e177808) exists; if not, read the verdict list.
+
+## 2026-12-08 — Phase 238 (1.98.1): status-change note is a floating pill above the bottom bar
+
+## 2026-12-08 — Phase 237 (1.98.0): status chain answers at once (optimistic save + note), global press effect on buttons, guide topic "statuses"
+
+## 2026-12-08 — Phase 236 (1.97.0): check-in day list is its own page `/rsvps/checkin/:day` in the dark guest look, with search by name or phone
+
+## 2026-12-08 — Phases 234-235 (1.96.0): employment contract — edit after sending / signing, PDF button on top
+
+- "שמור. העובד יראה את החוזה המעודכן" for a sent contract; "עריכת החוזה החתום" reopens a signed one (signed version kept in `contract_history`, employee signs again); "הורד את החוזה ל-PDF" at the top of the contract window, signed or not.
+- Not run for real: Chromium PDF on Railway, the WhatsApp note, the screens on a phone. Oran to try on his own user.
+- After the push: remove the worktree `~/Projects/CRM-employees` and bring `~/Projects/CRM` in line with main.
+
+## 2026-12-08 — Phase 233 (1.95.0): employees — documents by a real download link, now on main
+
+- Was 1.72.9 / Phase 198 on the branch `employees-ready` since 3.12 and never pushed; merged with main (1.94.1) and renumbered.
 
 ## 2026-12-08 — Phase 232 (1.94.1): leads filter panel height fitted to the screen so "סנן" is always reachable on a phone
 

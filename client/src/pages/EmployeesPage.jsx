@@ -369,7 +369,56 @@ function SendSection({ employee, label, onSent }) {
 // ---- the contract for this employee. For an onboarding that was not sent yet this is also where it
 // is sent from (Oran, 2.12.2026: fill the details → "הצג חוזה" → at the end "אשר חוזה ושלח לעובד את
 // תהליך הקליטה"), so the manager always reads the contract before the employee gets it.
-function ContractModal({ employee, onClose, onSent, onEdit }) {
+// Phase 234 — "שמור" for a contract the employee already has: the edits themselves are saved as they
+// are made, so this only closes the round and (optionally) tells him there is a new version to read.
+function SaveForEmployee({ employee, reopened, onSaved }) {
+  const [notify, setNotify] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function save() {
+    setBusy(true); setError('');
+    try { const r = await api.post(`/employees/${employee.id}/contract-updated`, { notify }); onSaved(r.data); }
+    catch (err) { setError(err.response?.data?.error || 'השמירה נכשלה'); setBusy(false); }
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="text-sm text-slate-700 leading-relaxed">
+        {reopened ? 'החוזה פתוח לעריכה. כשתשמור, העובד יראה את הנוסח המעודכן בעמוד הקליטה שלו ויצטרך לחתום עליו שוב.' : 'העובד כבר קיבל את החוזה ועוד לא חתם. כשתשמור, הוא יראה את הנוסח המעודכן בפעם הבאה שייכנס לקרוא ולחתום.'}
+      </div>
+      <label className="flex items-start gap-2.5 text-sm font-bold text-slate-800 min-h-11 py-1.5">
+        <input type="checkbox" className="w-5 h-5 mt-0.5 shrink-0 accent-violet-600" checked={notify} onChange={e => setNotify(e.target.checked)} />
+        <span>להודיע לו בוואטסאפ שהחוזה עודכן (קישור לעמוד שלו, בלי הקובץ)</span>
+      </label>
+      {error && <div className="text-red-700 font-bold text-sm" role="alert">{error}</div>}
+      <button type="button" onClick={save} disabled={busy} className="min-h-12 rounded-2xl bg-violet-600 text-white font-black px-3 disabled:opacity-60">{busy ? 'שומר…' : 'שמור. העובד יראה את החוזה המעודכן'}</button>
+    </div>
+  );
+}
+
+// Phase 235 — "הורד את החוזה ל-PDF" at the top of the contract window, before and after the signature
+// (Oran, 8.12.2026). Same five-minute link as the buttons lower down: before the signature the file is
+// the contract as it stands now with empty signature lines, after it the signed contract.
+function ContractPdfButton({ employeeId }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null); // { ok, text }
+  async function download() {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api.post(`/employees/${employeeId}/file-link`, { which: 'contract' });
+      window.location.assign(`${r.data.url}&dl=1`);
+      setMsg({ ok: true, text: r.data.draft ? 'ההורדה התחילה. זה החוזה כמו שהוא עכשיו, לפני חתימה.' : 'ההורדה התחילה. זה החוזה החתום.' });
+    } catch (err) { setMsg({ ok: false, text: err.response?.data?.error || 'יצירת הקובץ נכשלה. נסו שוב.' }); }
+    finally { setBusy(false); }
+  }
+  return (
+    <div className="flex flex-col gap-1.5">
+      <button type="button" onClick={download} disabled={busy} className="min-h-12 rounded-2xl border-2 border-violet-600 text-violet-700 bg-white font-black px-3 disabled:opacity-60">{busy ? 'מכין את הקובץ…' : 'הורד את החוזה ל-PDF'}</button>
+      {msg && <div className={`text-sm font-bold text-center ${msg.ok ? 'text-emerald-800' : 'text-red-700'}`} role="status">{msg.text}</div>}
+    </div>
+  );
+}
+
+function ContractModal({ employee, onClose, onSent, onEdit, onChanged, onSavedForEmployee }) {
   const [c, setC] = useState(null);
   const [error, setError] = useState('');
   const loadContract = () => api.get(`/employees/${employee.id}/contract`).then(r => setC(r.data)).catch(err => setError(err.response?.data?.error || 'טעינת החוזה נכשלה'));
@@ -383,7 +432,18 @@ function ContractModal({ employee, onClose, onSent, onEdit }) {
     catch (err) { setError(err.response?.data?.error || 'השמירה נכשלה'); }
     finally { setSaving(false); }
   }
+  // Phase 234: a signed contract is opened for editing again; the employee will have to sign the new version
+  const [reopened, setReopened] = useState(!!employee.contract_reopened);
+  const [reopening, setReopening] = useState(false);
+  async function reopen() {
+    if (!window.confirm(`לפתוח את החוזה של ${employee.full_name} לעריכה?\n\nהחתימה הנוכחית שלו תבוטל, והגרסה החתומה תישמר בהיסטוריה. אחרי העריכה הוא יצטרך לקרוא ולחתום שוב, ועד אז הוא חוזר ל"ממתין לעובד".`)) return;
+    setReopening(true); setError('');
+    try { await api.post(`/employees/${employee.id}/contract-reopen`); setReopened(true); await loadContract(); onChanged?.(); }
+    catch (err) { setError(err.response?.data?.error || 'פתיחת החוזה לעריכה נכשלה'); }
+    finally { setReopening(false); }
+  }
   const draft = employee.status === 'draft';
+  const withEmployee = !draft && c && !c.signed; // he already has it and has not signed (or it was reopened)
   const missing = c ? c.missing.filter(m => !m.includes('ימלא בעצמו')) : [];
   return (
     <div className="fixed inset-0 z-[70] bg-black/40 flex items-end sm:items-center justify-center" dir="rtl" onClick={onClose}>
@@ -396,6 +456,7 @@ function ContractModal({ employee, onClose, onSent, onEdit }) {
         {!c && !error && <div className="text-center text-slate-600 py-8">טוען…</div>}
         {c && (
           <>
+            <ContractPdfButton employeeId={employee.id} />
             {c.signed
               ? <div className="text-sm text-emerald-900 bg-emerald-50 rounded-xl p-3 font-bold">נחתם על ידי {c.signed.name} ב-{dmy(c.signed.at)}. זה הנוסח שעליו חתם.</div>
               : (
@@ -433,6 +494,7 @@ function ContractModal({ employee, onClose, onSent, onEdit }) {
                 ))}
               </div>
             )}
+            <EmployeeDocButtons base={`/employees/${employee.id}`} which="contract" title={c.signed ? 'החוזה החתום כקובץ PDF' : 'החוזה כקובץ PDF (טיוטה, לפני חתימה)'} onlyFile />
             <ContractText c={c} mark={c.signed ? [] : c.custom} onEdit={c.signed ? undefined : editText} />
             {!c.signed && <EmploymentContractAssistant employeeId={employee.id} onContract={setC} manualEdits={manualEdits} />}
             {!c.signed && c.edited?.length > 0 && (
@@ -447,6 +509,18 @@ function ContractModal({ employee, onClose, onSent, onEdit }) {
                     <button type="button" onClick={() => editText(r.key, null)} className="shrink-0 min-h-11 px-2 font-bold text-violet-700 underline">החזר</button>
                   </div>
                 ))}
+              </div>
+            )}
+            {c.signed && employee.status !== 'ended' && (
+              <div className="flex flex-col gap-2 pt-3 border-t border-slate-200">
+                <div className="text-sm text-slate-700 leading-relaxed">החוזה חתום, ולכן הוא נעול. כדי לשנות בו משהו פותחים אותו לעריכה: החתימה מתבטלת, הגרסה החתומה נשמרת בהיסטוריה, והעובד חותם שוב על הנוסח החדש.</div>
+                <button type="button" onClick={reopen} disabled={reopening} className="min-h-11 rounded-xl border-2 border-violet-600 text-violet-700 font-black disabled:opacity-60">{reopening ? 'פותח…' : 'עריכת החוזה החתום'}</button>
+              </div>
+            )}
+            {withEmployee && (
+              <div className="flex flex-col gap-3 pt-3 border-t border-slate-200">
+                <button type="button" onClick={onEdit} className="min-h-11 rounded-xl border-2 border-violet-600 text-violet-700 font-black">שינוי בתנאים (שכר, היקף, תפקיד)? עריכת הפרטים</button>
+                <SaveForEmployee employee={employee} reopened={reopened} onSaved={onSavedForEmployee} />
               </div>
             )}
             {draft && (
@@ -710,7 +784,9 @@ export default function EmployeesPage() {
       {contractOf && (
         <ContractModal employee={contractOf} onClose={() => setContractOf(null)}
           onEdit={() => { setForm(contractOf); setContractOf(null); }}
-          onSent={r => { setContractOf(null); afterSend(r); }} />
+          onSent={r => { setContractOf(null); afterSend(r); }}
+          onChanged={load}
+          onSavedForEmployee={r => { setContractOf(null); load(); setNotice(r.whatsapp === false ? 'החוזה נשמר, אבל הודעת הוואטסאפ לא יצאה' : r.whatsapp ? 'החוזה נשמר, והעובד קיבל הודעה שיש נוסח מעודכן' : 'החוזה נשמר. העובד יראה את הנוסח המעודכן'); }} />
       )}
       {form && (
         <TermsModal employee={form === 'new' ? null : form} minWage={data?.min_hourly_wage || 0} minMonthly={data?.min_monthly_wage || 0} max125={data?.max_hours_125 || 43}

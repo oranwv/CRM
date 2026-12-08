@@ -1356,6 +1356,7 @@ const employeesRoutes = require('./routes/employees');
 migrate(employeesRoutes.SCHEMA_SQL).catch(err => console.error('[Employees] migration error:', err.message));
 app.use('/api/employees',          requireAuth, employeesRoutes);
 app.use('/api/my-onboarding',      requireAuth, require('./routes/myOnboarding')); // Phase 174: the employee's own side
+app.use('/api/employee-file',      require('./routes/employeeFile')); // Phase 233: a document by a five-minute ticket (no login header on a followed link)
 app.use('/api/callbacks',          requireAuth, require('./routes/callbacks')); // Phase 101: שיחה חוזרת
 app.use('/api/manager-notes',      requireAuth, require('./routes/managerNotes')); // Phase 119: הערות מנהל (code-locked)
 // Phase 144: סידור עבודה — shift slots per event, WhatsApp offers to the suppliers (waiters /

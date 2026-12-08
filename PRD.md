@@ -3267,6 +3267,23 @@ left between its top and the bottom bar and uses that as its height (re-measured
 Checked: the button's bottom is above the bar without scrolling the page (692 ≤ 721 px on a Pixel 7 size),
 and the five filter checks still pass.
 
+### Phase 233 — עובדים: the documents download from a real link ✅ Built 2026-12-03, on main 2026-12-08 (1.95.0; was 1.72.9 / Phase 198 on the branch) — the ticket route was run with Chromium on a sample (inline and attachment); client builds, eslint clean; not seen on a phone
+Oran, after trying 1.72.8: "את ההסכם תעשה שיהיה אפשר להוריד וגם את ה-101". The PDF was fetched with the
+login token and given to the browser as an in-memory blob; on phones the download from such a link is
+unreliable, and the buttons appeared only after a first "פתיחת המסמך".
+- `routes/employeeFile.js`, mounted at `/api/employee-file` outside the login wall: `GET /:which?t=<ticket>
+  [&dl=1]` → the PDF, `inline` or `attachment`. The ticket is a JWT (scope 'employee-file', one employee,
+  one document, 5 minutes), issued by `POST /api/my-onboarding/file-link` (needs the password pass) and
+  `POST /api/employees/:id/file-link` (managers). An expired ticket shows a short Hebrew page.
+- `EmployeeDocButtons.jsx`: הצגה and הורדה are shown from the start. Download = `location.assign(link&dl=1)`;
+  view = a tab opened at the click and then pointed at the link. Self mode: the first click asks for the
+  password and then carries on with the same action. The older `GET …/pdf/:which` routes stay but the
+  screens no longer call them.
+- The manager can download the contract from the contract window too — before the signature as an
+  unsigned draft (`contractPdf(e, { allowDraft: true })`: built from the current terms and edits, empty
+  date and signature lines, file name says "טיוטה לא חתומה").
+- Trade-off, stated: for five minutes the link works without a login for whoever holds it.
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"
@@ -6405,7 +6422,77 @@ See "Multiple recipients (contact people)".
 ### Phase 26 — Voice notes ✅ Built (`38860a7`)
 Record a voice note in the activity composer; transcribed to Hebrew text with Whisper.
 
-### Phase 233 — Mail check: a long AI answer was cut and the email never became a lead ✅ Built 2026-12-08 (1.94.2) — cause inferred, not seen in the logs
+### Phase 234 — עובדים: editing a contract that was already sent — and one that was already signed ✅ Built 2026-12-07, on main 2026-12-08 (1.96.0) — routes run on pg-mem; client builds, eslint clean; not seen in a browser
+Oran: "אני רוצה שתהיה לי האפשרות לערוך חוזה של עובד שכבר נשלח ואז אני אוכל ללחוץ שמור לאחר העריכה וזה
+יופיע אצל העובד שוב כשהוא יחזור להסתכל על זה".
+- **Sent, not signed**: editing was already allowed (text by click, terms by "עריכת פרטים"), each change
+  saved as it is made, and the employee always reads the current wording. What was missing is the
+  closing step: `SaveForEmployee` at the end of the contract window — "שמור. העובד יראה את החוזה
+  המעודכן" → `POST /:id/contract-updated {notify}` (changes nothing in the contract; optional WhatsApp
+  with a link to his page). The window also links to "עריכת הפרטים" for such a file.
+- **Already signed**: `POST /:id/contract-reopen` — the signed version (snapshot, signature file,
+  signing time) is pushed to the new `employees.contract_history` (JSONB array), `contract_snapshot` /
+  `contract_signed_at` / `steps.contract` are cleared, and a file that was 'waiting_approval' or
+  'active' goes back to 'in_progress'. From there it is an unsigned contract like any other. The button
+  "עריכת החוזה החתום" asks for a confirmation that says exactly this. A signed text is never edited in
+  place.
+- Employee: `contract_reopened` in `GET /my-onboarding`, and an amber line in step 4 — the employer
+  updated the contract, the earlier signature no longer holds, read and sign again.
+- Not built: a screen to read the versions kept in `contract_history`; a diff of what changed.
+
+### Phase 235 — עובדים: "הורד את החוזה ל-PDF" at the top of the contract window ✅ Built 2026-12-08 (1.96.0) — client builds, eslint clean; not seen in a browser
+Oran: "כשאני פותח חוזה אני אוכל להוריד אותו לpdf - שזה יופיע למעלה ויהיה כתוב הורד את החוזה לpdf גם אם
+נחתם וגם לפני שנחתם".
+- `ContractPdfButton` in `EmployeesPage.jsx`, first thing in `ContractModal` once the contract loaded:
+  `POST /employees/:id/file-link {which:'contract'}` → the five-minute link of Phase 233 with `&dl=1`.
+  Before the signature (also after a reopen) the file is the current wording with empty signature
+  lines; after it, the signed contract. A draft whose terms are not complete answers with the reason.
+- The הצגה / הורדה pair lower in the window was left as it is.
+
+### Phase 236 — Check-in day list: its own page, dark look, search ✅ Built 2026-12-08 (1.97.0)
+Oran: "תעשה את הנראות של רשימת המוזמנים שנפתחת באירוע שהגרפיקה תהיה בסגנון של אישור ההגעה של האנשים,
+וגם שכשנפתחת רשימה זה יהיה בדף נפרד ובפנים תהיה אפשרות של חיפוש לפי שם או טלפון." Read as the list that
+opens from a date in "צ'ק-אין בכניסה" (Phase 227); he saw a screenshot and approved ("מאושר"). The guest
+list inside a campaign (`RSVPDetailPage`) was not touched.
+- `client/src/pages/RSVPs/CheckinDayPage.jsx`, route `/rsvps/checkin/:day` (inside the app shell). Replaces
+  the bottom-sheet `DayModal` of `CheckinSummary.jsx`; a date row now navigates to the page.
+- Look of the guest check-in screen: dark `#120c2b`, gradient circle with the number of arrivals, panel
+  rows, Rubik + Manrope. Row: name, phone (tap to call), arrival time, "ברשימה" / "לא ברשימה".
+- Search box filters by part of the name or part of the phone (digits only are compared, local `05…` and
+  `972…` forms both match). Counter "N מתוך M"; CSV download kept (always the whole day).
+- No server change (`GET /api/checkin/day/:day`).
+- Checked with headless phone-size screenshots on stubbed data: open from the card, search by name, by
+  phone with a dash, no-result message, back button. NOT checked on a real phone.
+
+### Phase 237 — Lead statuses: instant change, clear going back, press effect on all buttons, guide topic ✅ Built 2026-12-08 (1.98.0)
+Oran (8.12): the status buttons are not clear — (a) the assistant should explain what each status click
+does and how to go back ("אם לחצתי על סטטוס מתקדם ואני רוצה לחזור… אני צריך ללחוץ על הסטטוס הקודם"); (b) a
+press should look like a press, on the buttons of the whole system; (c) going back "איטית מאוד… ולא ברור
+שזה חוזר אחורה".
+- **Why it was slow:** `changeStage` waited for the save and then for a full reload of the card before the
+  chain moved — in both directions; going back was just where it hurt, because nothing showed it worked.
+- **`LeadCard.jsx`:** the tapped status becomes current at once (ticks after it drop), the save runs
+  behind, the card reloads without blocking; on a failed save the chain returns to what it was with the
+  error. A line under the chain says what happened for 5 s: green "✓ הסטטוס עודכן ל…" or amber
+  "↩ חזר לסטטוס …". Tapping the current status does nothing (it used to send a no-op save).
+- **`index.css` (base layer, `:where()`):** every `button` / `[role=button]` / `summary` shrinks to 95 % and
+  darkens while pressed; no grey tap flash; `touch-action: manipulation`. Any utility on a specific button
+  still wins; reduced-motion keeps the darkening only.
+- **Guide:** new topic `statuses` — how the chain looks, what a tap does, how to go back, which tab each
+  status belongs to, and per status: what is automatic (meeting booked from "בוצעה שיחה ראשונית", offer /
+  contract sent, digital signature), what asks first (signed contract, payment proof, full payment), what
+  drops hot / urgent, and that "לא סגרו" deletes the lead's meetings, calendar event and open tasks.
+- Checked (9 Playwright checks, phone size; the save request was held back on purpose): pressed style,
+  status shown before the server answers, both notes, saved value kept after reload, rollback on failure.
+  Not checked: production; the press effect on every screen (one global rule).
+
+### Phase 238 — Status note floats above the bottom bar ✅ Built 2026-12-08 (1.98.1)
+Follow-up to Phase 237, found in my own screenshot: on a phone the note under the status chain ("↩ חזר
+לסטטוס …") fell below the fold, behind the bottom bar. It is now a floating pill fixed just above the
+bottom bar, seen wherever the chain is scrolled to. Checked: the note's box is on screen and above the bar,
+and the other nine checks still pass.
+
+### Phase 239 — Mail check: a long AI answer was cut and the email never became a lead ✅ Built 2026-12-08 (1.98.2; committed on the Mac as 1.94.2 / Phase 233 and never pushed, merged 2026-12-08) — cause inferred, not seen in the logs
 Oran: the StageOne inquiry (8.12) still was not a lead after the hourly check (Phase 230) had run. On
 production: no lead, no "הגיע גם מ-מייל" chip (so not `lead_exists`), and failures are not written anywhere.
 The likely cause: `classify` asked for `max_tokens: 350`; a detailed Hebrew inquiry (six dates, eleven
