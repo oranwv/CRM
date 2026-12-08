@@ -3238,6 +3238,14 @@ sideways scrollbar sat below the longest column, out of view, and nothing showed
   bottom bar, arrows appear / disappear at the ends, a long column scrolls inside itself with its header in
   place, phone as before. Not checked: production, other screen sizes.
 
+### Phase 230 — The AI mail check runs every hour ✅ Built 2026-12-08 (1.93.1)
+Oran: a free-text inquiry (StageOne, 8.12 11:58) was not in the leads — the check (Phase 201) ran once a
+day at 07:00 and the email came after it. He asked what hourly would cost (the same: each email goes to
+the model once, `email_ai_checks`) and said to make it hourly. `emailLeadCheck.tick`: the claim is per
+clock hour (`email_ai_check_last_day` now holds "YYYY-MM-DD HH"), no 07:00 gate, an in-process `running`
+flag so a long run is not joined by the next hour's. Lookback stays 48h. Not tried against production
+before the push — the first run after the deploy is the check.
+
 ### Phase 162 — The pencil on every task ✅ Built 2026-12-01 (1.60.0)
 Oran, after Phase 161: "כן שיהיה על כל משימה". The same `TaskEditBox` (GET/PUT `/api/my-tasks/:kind/:id`) now
 opens from: `HubCard` in ניהול משימות (modes mine / given — הלוח שלי, היום שלי, לוח הפקה; not on "לאישור שלי"

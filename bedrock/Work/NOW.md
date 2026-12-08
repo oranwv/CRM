@@ -1,10 +1,14 @@
 ---
 note_type: work-now
 project: CRM
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 
 # Now
+
+## 2026-12-08 — Phase 230 (1.93.1): AI mail check every hour
+
+- `emailLeadCheck.tick` claims per clock hour instead of once a day at 07:00 (an inquiry of the morning used to wait until the next day — Oran's StageOne email). Cost unchanged: each email is sent to the model once.
 
 ## 2026-12-08 — Phase 229 (1.93.0): task-hub boards on desktop — board fits the screen, sideways scrollbar always visible + edge arrows, each column scrolls inside itself
 

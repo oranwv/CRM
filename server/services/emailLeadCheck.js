@@ -1,12 +1,14 @@
 // Phase 163 — the daily AI pass over the mailbox + the one-time Call Event restore.
 //
 // The 10-minute poll (gmailService.pollGmail) only knows fixed formats: Call Event, the website
-// forms, Telekol, Vonage. Once a day this service goes over every incoming email of the last two
-// days and asks: is there a customer inquiry here that is not in the CRM?
+// forms, Telekol, Vonage. Once an hour (Phase 230; it was once a day at 07:00, so an inquiry of
+// the morning waited until the next day) this service goes over every incoming email of the last
+// two days and asks: is there a customer inquiry here that is not in the CRM?
 //   • an email of a known source whose lead is missing  → opened with the usual parser (no AI)
 //   • any other email → gpt-4o-mini decides whether it is a new inquiry (free text included) and
 //     pulls the details; a lead is opened only when no lead has that phone / email already.
-// Every email is checked once (email_ai_checks), so a day costs a fraction of a cent.
+// Every email is checked once (email_ai_checks), so the cost follows the number of emails, not
+// the number of runs: a day costs a fraction of a cent.
 //
 // A lead that already exists is never opened again and is not touched.
 const { google } = require('googleapis');
@@ -34,7 +36,6 @@ const MIGRATION = `
 const LAST_DAY_KEY = 'email_ai_check_last_day';
 const RESTORE_KEY  = 'callevent_restore_nov2026';
 const MIN_CONFIDENCE = 0.7;
-const RUN_HOUR = 7;                 // Israel time
 const FIRST_RUN_DAYS = 30;          // the first run ever looks a month back
 const DAILY_LOOKBACK_HOURS = 48;    // overlaps yesterday's run; each email is still checked once
 
@@ -170,7 +171,7 @@ async function checkMessage(full, ownAddress) {
   await pool.query(
     `INSERT INTO lead_interactions (lead_id, type, direction, body, created_by, is_read, created_at)
      VALUES ($1, 'email', 'inbound', $2, NULL, false, ${tsExpr})`,
-    [leadId, `[נמצא בבדיקת המייל היומית] ${subject ? `נושא: ${subject}\n` : ''}${body.slice(0, 2000)}`]
+    [leadId, `[נמצא בבדיקת המייל] ${subject ? `נושא: ${subject}\n` : ''}${body.slice(0, 2000)}`]
   );
   await arrived(leadId);
   return done('lead_created', leadId, ai);
@@ -200,14 +201,19 @@ async function runEmailLeadCheck({ lookbackHours = DAILY_LOOKBACK_HOURS, max = 8
   return summary;
 }
 
-// Every 15 minutes: the first time ever, and then once a day from 07:00 Israel time.
+// Every 15 minutes: the first time ever, and then once in every clock hour (Israel time). The
+// settings key keeps its old name; its value is now "YYYY-MM-DD HH" (a value of the daily
+// version, a bare date, simply differs from the current hour, so the first tick after the update runs).
+let running = false;   // a long run (the first, month-back one) is never joined by the next hour's
 async function tick() {
+  if (running) return;
+  running = true;
   try {
-    const day = israelDay();
+    const day = `${israelDay()} ${String(israelHour()).padStart(2, '0')}`;
     const { rows } = await pool.query('SELECT value FROM settings WHERE key = $1', [LAST_DAY_KEY]);
     const first = !rows.length;
-    if (!first && (rows[0].value === day || israelHour() < RUN_HOUR)) return;
-    // claim the day before running, so two processes never run it together
+    if (!first && rows[0].value === day) return;
+    // claim the hour before running, so two processes never run it together
     const claim = await pool.query(
       `INSERT INTO settings (key, value) VALUES ($1, $2)
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW() WHERE settings.value IS DISTINCT FROM EXCLUDED.value
@@ -221,6 +227,8 @@ async function tick() {
     }
   } catch (err) {
     console.error('[EmailCheck] tick error:', err.message);
+  } finally {
+    running = false;
   }
 }
 
