@@ -247,3 +247,4 @@
 {"ts": "2026-12-09T09:57:18Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.101.0 (Phase 242): events: ended-unpaid tab"}
 {"ts": "2026-12-08T19:30:16Z", "type": "fix", "tool": "cowork", "slug": "CRM", "summary": "1.101.1 (Phase 243, was 1.99.1 / Phase 241): finance insights \u2014 small fixed charges of merchants charged several times a month (Google subscriptions, card fees) are found by amount series; fees listed; ids stripped from merchant names"}
 {"ts": "2026-12-09T11:25:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.102.0 (Phase 244): production screen \u2014 '+' at the top (financial document, new task, meeting, offer, contract, review link) and financial documents card above the files"}
+{"ts": "2026-12-09T14:37:13Z", "type": "fix", "tool": "cowork", "slug": "CRM", "summary": "1.102.1 (Phase 245): sketch: focal pinch zoom, no jump on drag, bigger rotate handle"}

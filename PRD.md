@@ -6602,3 +6602,14 @@ issuing a document also further down, above the files.
   and "+ צור מסמך (חשבונית מס / קבלה / חשבונית עסקה)" (`onCreateInvoice`).
 - `LeadCard`: the documents list markup moved into one `pendingDocsList` used by both places (same markup);
   `productionActions` built there. The old "+" and its bottom sheet are unchanged. No server change.
+
+### Phase 245 — Sketch: pinch zoom to the fingers, no jump on drag, bigger rotate handle ✅ Built 2026-12-09 (1.102.1)
+**Request (owner):** in the sketch (סקיצת פריסה): (1) finger zoom must zoom into the spot being pinched, not generally; (2) dragging an item suddenly makes the whole sketch jump; (3) make the rotate dot bigger, with a turn arrow, so it is easier to rotate and clear what it does.
+
+**Built (`client/src/components/SeatingChart.jsx`):**
+- Pinch zoom keeps the sketch point that is between the two fingers under them: the point is recorded at pinch start and after every zoom step (`useLayoutEffect` on `zoom`) the scroll container is moved accordingly. Also follows the fingers when they move together.
+- The jump: the header is a wrapping row, and "מחק פריט" (on touch) and "שומר... / נשמר" (after the drop) appeared and disappeared in it — on a phone the row wrapped to another line and pushed the whole sketch down. Both now keep their place when empty (button `invisible`, status in a fixed-width slot), so the header height never changes. On a phone the header is therefore always the height it had with an item selected.
+- Rotate handle: 30px on screen at any zoom (size divided by the zoom; was 14px in sketch units, about 5px when zoomed out), violet circle with a white turn arrow, `touch-action: none`.
+- Guide topic `production` explains zoom, rotation and delete in the sketch.
+
+**Verified:** Playwright at phone size with simulated touches — point drift under the fingers ≤0.4px on zoom in / out; the sketch's position is identical before touch, during drag and after save (reproduced a 45px jump before the fix); handle measures 30px and dragging it rotates the item; `vite build`. **Not verified:** a real phone. Known limit: while the zoomed sketch is still smaller than the screen in one direction there is nowhere to scroll in that direction, so the point can drift until it grows past the screen.

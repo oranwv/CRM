@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import api from '../api';
 import SeatingTemplateGallery from './SeatingTemplateGallery';
 
@@ -120,6 +120,17 @@ export default function SeatingChart({ leadId, onClose }) {
 
   useEffect(() => { sectionRef.current = section; }, [section]);
   useEffect(() => { zoomRef.current = zoom; }, [zoom]);
+  // Pinch zoom goes to the spot between the fingers: after each zoom step the sketch is scrolled
+  // so that the same point of it stays under the fingers.
+  const focusRef = useRef(null);
+  useLayoutEffect(() => {
+    const f = focusRef.current, canvas = canvasRef.current, sc = canvas?.parentElement;
+    if (!f || !sc) return;
+    focusRef.current = null;
+    const r = canvas.getBoundingClientRect();
+    sc.scrollLeft += r.left + f.cx * zoom - f.mx;
+    sc.scrollTop  += r.top  + f.cy * zoom - f.my;
+  }, [zoom]);
 
   useEffect(() => {
     function onClickOutside(e) {
@@ -277,7 +288,11 @@ export default function SeatingChart({ leadId, onClose }) {
       if (e.touches.length === 2) {
         const dx = e.touches[0].clientX - e.touches[1].clientX;
         const dy = e.touches[0].clientY - e.touches[1].clientY;
-        pinchRef.current = { active: true, dist0: Math.hypot(dx, dy), zoom0: zoomRef.current };
+        // the point of the sketch that sits between the two fingers — the zoom keeps it under them
+        const r0 = canvasRef.current?.getBoundingClientRect();
+        const mx0 = (e.touches[0].clientX + e.touches[1].clientX) / 2, my0 = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+        pinchRef.current = { active: true, dist0: Math.hypot(dx, dy), zoom0: zoomRef.current,
+          cx: r0 ? (mx0 - r0.left) / zoomRef.current : 0, cy: r0 ? (my0 - r0.top) / zoomRef.current : 0 };
         dragRef.current = null;
         setGhost(null);
       }
@@ -289,6 +304,8 @@ export default function SeatingChart({ leadId, onClose }) {
         const dx = e.touches[0].clientX - e.touches[1].clientX;
         const dy = e.touches[0].clientY - e.touches[1].clientY;
         const newZ = Math.max(0.2, Math.min(3, pinchRef.current.zoom0 * Math.hypot(dx, dy) / pinchRef.current.dist0));
+        focusRef.current = { cx: pinchRef.current.cx, cy: pinchRef.current.cy,
+          mx: (e.touches[0].clientX + e.touches[1].clientX) / 2, my: (e.touches[0].clientY + e.touches[1].clientY) / 2 };
         setZoom(newZ);
         return;
       }
@@ -522,14 +539,15 @@ export default function SeatingChart({ leadId, onClose }) {
         </div>
         <span className="text-xs text-slate-500 font-semibold">סה"כ: {totalGuests} אורחים</span>
         <div className="flex-1" />
-        {selected && (
-          <button onClick={deleteSelected}
-            className="text-xs px-3 py-1.5 rounded-xl font-bold text-white bg-red-500 hover:bg-red-600 transition">
-            מחק פריט
-          </button>
-        )}
-        {saving && <span className="text-xs text-slate-400">שומר...</span>}
-        {saved  && <span className="text-xs text-emerald-600 font-bold">נשמר</span>}
+        {/* These two keep their place also when empty: when they appeared and disappeared the
+            header wrapped to another line and the whole sketch jumped under the finger. */}
+        <button onClick={deleteSelected} disabled={!selected} aria-hidden={!selected} tabIndex={selected ? 0 : -1}
+          className={`text-xs px-3 py-1.5 rounded-xl font-bold text-white bg-red-500 hover:bg-red-600 transition ${selected ? '' : 'invisible'}`}>
+          מחק פריט
+        </button>
+        <span className="text-xs inline-block w-11 text-center" aria-live="polite">
+          {saving ? <span className="text-slate-400">שומר...</span> : saved ? <span className="text-emerald-600 font-bold">נשמר</span> : null}
+        </span>
         {templateSaved && <span className="text-xs text-violet-600 font-bold">הסקיצה נשמרה</span>}
         <button onClick={saveNow} disabled={saving}
           className="text-xs px-3 py-1.5 rounded-xl font-bold text-white disabled:opacity-50"
@@ -672,16 +690,23 @@ export default function SeatingChart({ leadId, onClose }) {
                     <div
                       onMouseDown={e => startRotate(e, el)}
                       onTouchStart={e => startRotateTouch(e, el)}
+                      // Phase 243: a big round handle with a turn arrow. Its size is divided by the zoom so
+                      // it is the same on screen (30px) however far the sketch is zoomed out.
+                      aria-label="גרור לסיבוב"
                       style={{
-                        position: 'absolute', top: -20, left: '50%',
+                        position: 'absolute', top: -(30 + 10) / zoom, left: '50%',
                         transform: 'translateX(-50%)',
-                        width: 14, height: 14, borderRadius: '50%',
-                        background: '#7c3aed', border: '2px solid white',
-                        cursor: 'grab', zIndex: 20, pointerEvents: 'auto',
-                        boxShadow: '0 1px 3px rgba(0,0,0,0.3)',
+                        width: 30 / zoom, height: 30 / zoom, borderRadius: '50%',
+                        background: '#7c3aed', border: `${2 / zoom}px solid white`,
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        cursor: 'grab', zIndex: 20, pointerEvents: 'auto', touchAction: 'none',
+                        boxShadow: '0 1px 4px rgba(0,0,0,0.35)',
                       }}
-                      title="גרור לסיבוב"
-                    />
+                      title="גרור לסיבוב">
+                      <svg viewBox="0 0 24 24" width="62%" height="62%" fill="none" stroke="white" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" style={{ pointerEvents: 'none' }}>
+                        <path d="M20 12a8 8 0 1 1-2.6-5.9" /><path d="M20 3.5v5h-5" />
+                      </svg>
+                    </div>
                   )}
                 </div>
               );
