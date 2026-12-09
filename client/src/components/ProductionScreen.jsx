@@ -79,7 +79,7 @@ function MenuCard({ leadId, menu, onChanged }) {
   );
 }
 
-export default function ProductionScreen({ leadId, lead, filesCount = 0, filesSlot, checklistSlot, meetingsSlot, managerNotesSlot, onOpenBrief, onOpenCard, onFilesChanged, refreshKey }) {
+export default function ProductionScreen({ leadId, lead, filesCount = 0, filesSlot, checklistSlot, meetingsSlot, managerNotesSlot, actions = [], financeDocsSlot, onCreateInvoice, onOpenBrief, onOpenCard, onFilesChanged, refreshKey }) {
   const [ov, setOv]         = useState(null);
   const [error, setError]   = useState('');
   const [hlBusy, setHlBusy] = useState(false);
@@ -87,6 +87,7 @@ export default function ProductionScreen({ leadId, lead, filesCount = 0, filesSl
   const [toggling, setToggling] = useState(null);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [board, setBoard]   = useState(null);
+  const [plusOpen, setPlusOpen] = useState(false);
   const autoAsked = useRef(false);
 
   const load = useCallback(() => api.get(`/leads/${leadId}/production/overview`)
@@ -168,6 +169,7 @@ export default function ProductionScreen({ leadId, lead, filesCount = 0, filesSl
               {hours && <> · <span dir="ltr" className="inline-block">{hours}</span></>}
             </p>
           </div>
+          <div className="flex items-start gap-2 shrink-0">
           {days !== null && (
             <div className={`rounded-xl px-3 py-1.5 text-center shrink-0 ${days < 0 ? 'bg-slate-100 text-slate-600' : days <= 7 ? 'bg-rose-100 text-rose-700' : 'bg-violet-100 text-violet-800'}`}>
               {days === 0 ? <p className="text-sm font-black py-1">היום</p> : (<>
@@ -176,6 +178,26 @@ export default function ProductionScreen({ leadId, lead, filesCount = 0, filesSl
               </>)}
             </div>
           )}
+          {/* "+" — the actions of the event, one tap from the top of the screen (Phase 244) */}
+          {actions.length > 0 && (
+            <div className="relative shrink-0">
+              <button type="button" onClick={() => setPlusOpen(o => !o)} aria-label="פעולות" aria-expanded={plusOpen}
+                className="w-11 h-11 rounded-xl text-white text-2xl font-bold leading-none flex items-center justify-center hover:opacity-90 transition"
+                style={{ background: 'linear-gradient(135deg, #7c3aed, #4f46e5)' }}>+</button>
+              {plusOpen && (
+                <>
+                  <div className="fixed inset-0 z-[59]" onClick={() => setPlusOpen(false)} />
+                  <div className="absolute top-12 left-0 z-[60] bg-white rounded-xl shadow-2xl border border-slate-200 py-1 min-w-[200px]" dir="rtl">
+                    {actions.map(({ label, action }) => (
+                      <button key={label} type="button" onClick={() => { setPlusOpen(false); action(); }}
+                        className="w-full text-right px-4 min-h-[44px] text-sm font-bold text-slate-800 hover:bg-violet-50 transition whitespace-nowrap">{label}</button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+          </div>
         </div>
         <div className="grid grid-cols-3 gap-2 mt-3">
           <div className="rounded-xl bg-slate-50 border border-slate-200 px-2.5 py-2 min-w-0">
@@ -294,6 +316,17 @@ export default function ProductionScreen({ leadId, lead, filesCount = 0, filesSl
       {/* הערות מנהל (Phase 119) — since the production screen became the first tab (Phase 154) the window
           was left only under "פרטים ופעילות"; it belongs here, inside the event's production (Oran, 8.12.2026). */}
       {managerNotesSlot}
+
+      {/* Financial documents — issuing one was only in the old production "+" (Phase 244) */}
+      {onCreateInvoice && (
+        <Card id="prod-finance" title="מסמכים פיננסיים">
+          {financeDocsSlot}
+          <button type="button" onClick={onCreateInvoice}
+            className="w-full border-2 border-dashed border-emerald-200 rounded-xl py-3 text-sm font-semibold text-center text-emerald-600 hover:border-emerald-400 hover:bg-emerald-50 transition">
+            + צור מסמך (חשבונית מס / קבלה / חשבונית עסקה)
+          </button>
+        </Card>
+      )}
 
       <Card id="prod-files" title={`קבצים${filesCount ? ` (${filesCount})` : ''}`}>{filesSlot}</Card>
 

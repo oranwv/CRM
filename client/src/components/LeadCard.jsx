@@ -586,6 +586,47 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
 
   const lastActivity = timeline.length > 0 ? timeline[0]._time : null;
 
+  // The lead's financial documents (waiting / approved / rejected) — one list, shown under
+  // "פרטים ופעילות" and on the production screen (Phase 244).
+  const pendingDocsList = pendingDocs.length > 0 && (
+      <div className="space-y-2 mb-3">
+        {pendingDocs.map(doc => (
+          <button key={doc.id} onClick={() => setSelectedDoc(doc)}
+            className="w-full text-right border border-slate-200 rounded-xl p-3 text-xs space-y-1.5 hover:border-violet-300 hover:bg-violet-50 transition">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-slate-700">{docTypeLabel(doc.payload?.type)}</span>
+              {doc.status === 'pending' && (
+                <span className="bg-amber-100 text-amber-700 font-bold px-2 py-0.5 rounded-full">ממתין לאישור</span>
+              )}
+              {doc.status === 'approved' && (
+                <span className="bg-emerald-100 text-emerald-700 font-bold px-2 py-0.5 rounded-full">אושר</span>
+              )}
+              {doc.status === 'rejected' && (
+                <span className="bg-red-100 text-red-700 font-bold px-2 py-0.5 rounded-full">נדחה</span>
+              )}
+            </div>
+            <p className="text-slate-500">יצר: {doc.creator_name || 'לא ידוע'} · {new Date(doc.created_at).toLocaleDateString('he-IL')}</p>
+            {doc.status === 'rejected' && doc.rejection_comment && (
+              <p className="text-red-600">סיבה: {doc.rejection_comment}</p>
+            )}
+            {doc.status === 'pending' && isManager && (
+              <p className="text-violet-600 font-bold pt-0.5">לחץ לצפייה ואישור ←</p>
+            )}
+          </button>
+        ))}
+      </div>
+  );
+
+  // The "+" of the production screen (Phase 244): the actions of the old production "+" and a new task.
+  const productionActions = [
+    { label: 'הוצאת מסמך פיננסי',  action: () => setShowInvoice(true) },
+    { label: 'משימה חדשה',         action: () => setShowAddTask(true) },
+    { label: 'קבע פגישה',          action: () => setShowMeetingModal(true) },
+    { label: 'הצעת מחיר',          action: () => setShowPriceOffer(true) },
+    { label: 'חוזה',               action: () => setShowContract(true) },
+    { label: 'שלח לינק לביקורות',  action: openReviewModal },
+  ];
+
   return (
     <div className="fixed inset-x-0 top-0 z-50 bg-white flex flex-col overflow-hidden" style={{ bottom: 'var(--crm-nav-h, 0px)' }}>
       {/* Header */}
@@ -738,6 +779,9 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
             checklistSlot={<ProductionChecklist leadId={leadId} />}
             meetingsSlot={<MeetingsBlock lead={lead} kind="production" onLeadChanged={load} />}
             managerNotesSlot={<ManagerNotes leadId={leadId} />}
+            actions={productionActions}
+            financeDocsSlot={pendingDocsList}
+            onCreateInvoice={() => setShowInvoice(true)}
             onOpenBrief={() => setShowBrief(true)}
             onFilesChanged={load}
             onOpenCard={tab => setActiveTab(tab)} />
@@ -1024,34 +1068,7 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
 
             {/* Financial Documents */}
             <Section title="מסמכים פיננסיים">
-              {pendingDocs.length > 0 && (
-                <div className="space-y-2 mb-3">
-                  {pendingDocs.map(doc => (
-                    <button key={doc.id} onClick={() => setSelectedDoc(doc)}
-                      className="w-full text-right border border-slate-200 rounded-xl p-3 text-xs space-y-1.5 hover:border-violet-300 hover:bg-violet-50 transition">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-slate-700">{docTypeLabel(doc.payload?.type)}</span>
-                        {doc.status === 'pending' && (
-                          <span className="bg-amber-100 text-amber-700 font-bold px-2 py-0.5 rounded-full">ממתין לאישור</span>
-                        )}
-                        {doc.status === 'approved' && (
-                          <span className="bg-emerald-100 text-emerald-700 font-bold px-2 py-0.5 rounded-full">אושר</span>
-                        )}
-                        {doc.status === 'rejected' && (
-                          <span className="bg-red-100 text-red-700 font-bold px-2 py-0.5 rounded-full">נדחה</span>
-                        )}
-                      </div>
-                      <p className="text-slate-500">יצר: {doc.creator_name || 'לא ידוע'} · {new Date(doc.created_at).toLocaleDateString('he-IL')}</p>
-                      {doc.status === 'rejected' && doc.rejection_comment && (
-                        <p className="text-red-600">סיבה: {doc.rejection_comment}</p>
-                      )}
-                      {doc.status === 'pending' && isManager && (
-                        <p className="text-violet-600 font-bold pt-0.5">לחץ לצפייה ואישור ←</p>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              )}
+              {pendingDocsList}
               {mode !== 'הפקה' && (
                 <button onClick={() => setShowInvoice(true)}
                   className="w-full border-2 border-dashed border-emerald-200 rounded-xl py-3 text-sm font-semibold text-center text-emerald-600 hover:border-emerald-400 hover:bg-emerald-50 transition">

@@ -1,10 +1,12 @@
 ---
 note_type: work-now
 project: CRM
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Now
+
+## 2026-12-09 — Phase 244 (1.102.0): production screen — "+" at the top (financial document, new task, meeting, price offer, contract, review link) and a "מסמכים פיננסיים" card above the files. Client only; not seen in a browser.
 
 ## 2026-12-08 — Phase 243 (1.101.1, was 1.99.1 / Phase 241 unpushed on the Mac): insights find small fixed charges of merchants that charge several times a month (Google, card fees); fees listed
 

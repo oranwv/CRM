@@ -6587,3 +6587,18 @@ more than once a month failed the "one charge a month" test as a whole, referenc
 - "נחסך עד היום" ignores series keys (they are not followed month to month).
 - Category corrections saved for a merchant whose key changed with the new `merchantKey` no longer apply.
 
+
+### Phase 244 — Production screen: "+" at the top and financial documents above the files ✅ Built 2026-12-09 (1.102.0) — client builds, eslint unchanged; not seen in a browser
+
+Oran (9.12.2026): issuing a financial document (חשבונית מס etc.) was in the old production screen and
+"disappeared"; he wants a "+" at the top of the production screen with it and with a new task. It had not
+been removed: it lives in the "+" of the סטטוס block under "פרטים ופעילות", which the production screen
+(Phase 154) does not show. He approved a mock-up, asked for the rest of the old "+" actions too, and for
+issuing a document also further down, above the files.
+- `ProductionScreen`: a 44px violet "+" in the top card next to the days counter, opening a small menu from
+  the new `actions` prop: הוצאת מסמך פיננסי, משימה חדשה, קבע פגישה, הצעת מחיר, חוזה, שלח לינק לביקורות.
+  Each opens the same window the lead card already has (`InvoiceModal`, `AddTaskModal`, …).
+- New card "מסמכים פיננסיים" (`#prod-finance`) above "קבצים": the lead's documents list (`financeDocsSlot`)
+  and "+ צור מסמך (חשבונית מס / קבלה / חשבונית עסקה)" (`onCreateInvoice`).
+- `LeadCard`: the documents list markup moved into one `pendingDocsList` used by both places (same markup);
+  `productionActions` built there. The old "+" and its bottom sheet are unchanged. No server change.
