@@ -6,6 +6,13 @@ updated: 2026-12-09
 
 # Now
 
+## 2026-12-09 — Phase 246 (1.103.0): וואטסאפ tab — "סרוק עכשיו" + מחובר / מנותק
+
+- `POST /api/whatsapp/sync-now`, `GET /api/whatsapp/status`; `waSyncService` returns `{ recovered, error }`. Details: PRD Phase 246.
+- Background: the business WhatsApp was logged out of Green API on 27/11 (phone change), ~2/12 and 9/12 — cause not known; Oran was asked for the "Authorization history" from the Green API console.
+- NOT verified against Green API / production. Offered, not built: an alert to managers (email / in-app) when the instance becomes not authorized.
+
+
 ## 2026-12-09 — Phase 245 (1.102.1): sketch (SeatingChart) — focal pinch zoom, fixed header height (no jump when an item is touched/saved), 30px rotate handle with a turn arrow. Not verified on a real phone.
 
 ## 2026-12-09 — Phase 244 (1.102.0): production screen — "+" at the top (financial document, new task, meeting, price offer, contract, review link) and a "מסמכים פיננסיים" card above the files. Client only; not seen in a browser.

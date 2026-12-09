@@ -34,9 +34,17 @@ function extractText(msg) {
   return `[${msg.typeMessage || 'message'}]`;
 }
 
-async function syncWhatsAppMessages() {
+// Phase 246: returns { recovered, error } so the "סרוק עכשיו" button can report the result.
+// One run at a time — a press that lands while the 30-minute run is going joins that run.
+let running = null;
+function syncWhatsAppMessages() {
+  if (!running) running = runSync().finally(() => { running = null; });
+  return running;
+}
+
+async function runSync() {
   const { GREEN_API_URL, GREEN_API_INSTANCE, GREEN_API_TOKEN } = process.env;
-  if (!GREEN_API_URL || !GREEN_API_INSTANCE || !GREEN_API_TOKEN) return;
+  if (!GREEN_API_URL || !GREEN_API_INSTANCE || !GREEN_API_TOKEN) return { recovered: 0, error: 'notConfigured' };
 
   const base    = `${GREEN_API_URL}/waInstance${GREEN_API_INSTANCE}`;
   const minutes = 1440; // 24 hours
@@ -121,8 +129,10 @@ async function syncWhatsAppMessages() {
     if (recovered > 0) {
       console.log(`[WaSync] Recovered ${recovered} missed WhatsApp message(s)`);
     }
+    return { recovered, error: null };
   } catch (err) {
     console.error('[WaSync] Sync error:', err.message);
+    return { recovered, error: err.message };
   }
 }
 

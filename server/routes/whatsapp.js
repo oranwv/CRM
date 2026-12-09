@@ -705,4 +705,43 @@ router.get('/inbox', requireAuth, async (req, res) => {
 });
 
 
+// ── Phase 246 — connection state + "סרוק עכשיו" in the וואטסאפ tab ───────────────────────────
+// GET /api/whatsapp/status — is the Green API instance linked to the phone? Cached for 20 s so
+// several open tabs do not each call Green API. `connected` is true only for "authorized".
+let waStateCache = { at: 0, state: null };
+async function getWaState() {
+  const { GREEN_API_URL, GREEN_API_INSTANCE, GREEN_API_TOKEN } = process.env;
+  if (!GREEN_API_URL || !GREEN_API_INSTANCE || !GREEN_API_TOKEN) return 'notConfigured';
+  if (Date.now() - waStateCache.at < 20000 && waStateCache.state) return waStateCache.state;
+  let state;
+  try {
+    const { data } = await axios.get(`${GREEN_API_URL}/waInstance${GREEN_API_INSTANCE}/getStateInstance/${GREEN_API_TOKEN}`, { timeout: 8000 });
+    state = data?.stateInstance || 'unknown';
+  } catch {
+    state = 'unknown'; // Green API did not answer — not the same as "disconnected"
+  }
+  waStateCache = { at: Date.now(), state };
+  return state;
+}
+router.get('/status', requireAuth, async (req, res) => {
+  const state = await getWaState();
+  res.json({ state, connected: state === 'authorized' });
+});
+
+// POST /api/whatsapp/sync-now — run the missed-messages sync (the one that runs every 30 minutes)
+// right away. Adds messages Green API holds from the last 24 hours that are not in the CRM yet;
+// never changes or deletes anything.
+router.post('/sync-now', requireAuth, async (req, res) => {
+  try {
+    waStateCache.at = 0; // fresh state for this press
+    const state = await getWaState();
+    if (state !== 'authorized' && state !== 'unknown') return res.json({ ok: false, state, recovered: 0 });
+    const { syncWhatsAppMessages } = require('../services/waSyncService');
+    const { recovered, error } = await syncWhatsAppMessages();
+    res.json({ ok: !error, state, recovered, error: error || undefined });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 module.exports = router;

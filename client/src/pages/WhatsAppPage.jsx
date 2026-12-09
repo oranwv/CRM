@@ -85,6 +85,10 @@ export default function WhatsAppPage() {
 
   const [chats, setChats]     = useState(null); // null = first load
   const [loadErr, setLoadErr] = useState(false);
+  // Phase 246 — connection state of the business WhatsApp + "סרוק עכשיו".
+  const [waState, setWaState] = useState(null);   // null = not known yet
+  const [scanning, setScanning] = useState(false);
+  const [scanMsg, setScanMsg] = useState(null);   // { text, bad }
   const [filter, setFilter]   = useState('all'); // all | awaiting
   // Phase 96 — filter by the lead's אחראי: [] = everyone; user ids as strings, 'none' = no אחראי.
   const [owners, setOwners]   = useState(() => {
@@ -93,6 +97,31 @@ export default function WhatsAppPage() {
   const [ownersOpen, setOwnersOpen] = useState(false);
   useEffect(() => { try { localStorage.setItem('crm_wa_owners', JSON.stringify(owners)); } catch { /* private mode */ } }, [owners]);
   const [search, setSearch]   = useState('');
+
+  const waConnected = waState === 'authorized';
+  useEffect(() => {
+    const load = () => api.get('/whatsapp/status').then(r => setWaState(r.data.state)).catch(() => {});
+    load();
+    const t = setInterval(() => { if (!document.hidden) load(); }, 60_000);
+    return () => clearInterval(t);
+  }, []);
+  async function scanNow() {
+    if (scanning) return;
+    setScanning(true); setScanMsg(null);
+    try {
+      const { data } = await api.post('/whatsapp/sync-now');
+      if (data.state) setWaState(data.state);
+      if (!data.ok && data.state && data.state !== 'authorized' && data.state !== 'unknown') setScanMsg({ bad: true, text: 'הוואטסאפ מנותק, אי אפשר לסרוק.' });
+      else if (!data.ok) setScanMsg({ bad: true, text: data.recovered ? `הסריקה נעצרה באמצע — נכנסו ${data.recovered} הודעות. נסו שוב.` : 'הסריקה לא הצליחה. נסו שוב בעוד רגע.' });
+      else setScanMsg({ bad: false, text: data.recovered === 0 ? 'אין הודעות חדשות' : data.recovered === 1 ? 'נכנסה הודעה חדשה אחת' : `נכנסו ${data.recovered} הודעות חדשות` });
+      await loadChats();
+      window.dispatchEvent(new Event('crm-wa-read')); // refresh the nav badge
+    } catch {
+      setScanMsg({ bad: true, text: 'הסריקה לא הצליחה. נסו שוב בעוד רגע.' });
+    }
+    setScanning(false);
+    setTimeout(() => setScanMsg(null), 8000);
+  }
 
   const loadChats = useCallback(() => {
     return api.get('/whatsapp/inbox')
@@ -157,7 +186,33 @@ export default function WhatsAppPage() {
       {/* ── Conversation list ── */}
       <aside className="md:w-[380px] md:shrink-0 md:flex md:flex-col md:min-h-0 md:border-l md:border-slate-200">
         <div className="px-4 pt-3 pb-2.5 text-white space-y-2.5" style={{ background: WA_GREEN }}>
-          <div className="text-xl font-bold">וואטסאפ העסק</div>
+          <div className="flex items-center gap-2">
+            <div className="flex-1 min-w-0">
+              <div className="text-xl font-bold truncate">וואטסאפ העסק</div>
+              {waState && waState !== 'unknown' && (
+                <span className="flex items-center gap-1.5 text-xs font-bold mt-0.5">
+                  <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full" style={{ background: waConnected ? '#a7f3d0' : '#f87171', boxShadow: '0 0 0 2px rgba(255,255,255,0.35)' }} />
+                  {waConnected ? 'מחובר' : 'מנותק'}
+                </span>
+              )}
+            </div>
+            <button onClick={scanNow} disabled={scanning || (waState && !waConnected && waState !== 'unknown')}
+              className="shrink-0 min-h-11 px-3 rounded-full text-sm font-bold flex items-center gap-1.5 disabled:opacity-50"
+              style={{ border: '1px solid rgba(255,255,255,0.7)' }}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={scanning ? 'animate-spin' : ''}><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" /></svg>
+              {scanning ? 'סורק…' : 'סרוק עכשיו'}
+            </button>
+          </div>
+          {waState && !waConnected && waState !== 'unknown' && (
+            <div role="alert" className="px-3 py-2 rounded-xl text-sm font-bold" style={{ background: '#fde8e6', color: '#912018' }}>
+              הוואטסאפ מנותק — הודעות לא נכנסות ולא נשלחות. צריך לחבר אותו מחדש באתר Green API.
+            </div>
+          )}
+          {scanMsg && (
+            <div role="status" className="px-3 py-2 rounded-xl text-sm font-bold" style={scanMsg.bad ? { background: '#fde8e6', color: '#912018' } : { background: '#d9fdd3', color: '#005c4b' }}>
+              {scanMsg.text}
+            </div>
+          )}
           <label className="flex items-center gap-2 h-11 px-3 rounded-full bg-white text-slate-500">
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
             <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="חיפוש לפי שם או טלפון"

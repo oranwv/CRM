@@ -657,6 +657,8 @@ Files embedded in interaction/message bodies use this format where `id` is the `
 | POST | `/webhook` | Receives Green API webhook. Handles text + media (imageMessage, documentMessage, audioMessage, videoMessage). Media downloaded and uploaded to Supabase. |
 | POST | `/send` | Send text message (auto-advances new→contacted). `phone` accepts one number, a comma-separated list, or an array — one send + one `messages` row per recipient |
 | POST | `/send-file` | Send file: upload to Green API → Supabase → insert into files table → embed [[FILE:id\|name]] in message. `phone` accepts several recipients (file uploaded once, sent to each) |
+| GET | `/status` | ✅ auth. `{ state, connected }` — Green API instance state for the וואטסאפ tab (Phase 246) |
+| POST | `/sync-now` | ✅ auth. Runs the missed-messages sync now; `{ ok, state, recovered }` (Phase 246) |
 | GET | `/unread-count` | ✅ auth. `{ count }` — unread inbound WhatsApp messages, leads in stage `lost` excluded, for the nav badge (Phase 88, 96) |
 | GET | `/inbox` | ✅ auth. Conversation list for the וואטסאפ tab: per lead — last message, `unread`, `waiting_since`, `awaiting` (customer wrote last, bot replies ignored, last 14 days), `avatar_url`; leads in stage `lost` are excluded; starts the background profile-picture refresh (Phase 88, 96) |
 
@@ -6602,6 +6604,30 @@ issuing a document also further down, above the files.
   and "+ צור מסמך (חשבונית מס / קבלה / חשבונית עסקה)" (`onCreateInvoice`).
 - `LeadCard`: the documents list markup moved into one `pendingDocsList` used by both places (same markup);
   `productionActions` built there. The old "+" and its bottom sheet are unchanged. No server change.
+
+### Phase 246 — וואטסאפ tab: "סרוק עכשיו" + connection state ✅ Built 2026-12-09 (1.103.0) — not tried on production
+
+Asked by Oran 2026-12-09 after the business WhatsApp was logged out of Green API twice (27/11
+phone change, ~2/12, 9/12) and inbound messages were missing from the CRM. Placement (the
+green header of the וואטסאפ tab) proposed in chat and approved by him.
+
+- **"סרוק עכשיו"** button in the tab's green header → `POST /api/whatsapp/sync-now` runs
+  `waSyncService.syncWhatsAppMessages()` at once — the same missed-messages sync the server runs
+  every 30 minutes (Green API `lastIncomingMessages` / `lastOutgoingMessages`, last 24 h, rows
+  de-duplicated by `external_id`). The service now returns `{ recovered, error }` and runs one
+  at a time (a press during the timed run joins it). The page shows "נכנסו N הודעות חדשות" /
+  "אין הודעות חדשות" / a failure line for 8 seconds, then reloads the list and the nav badge.
+- **Connection state** under the title: "מחובר" (green dot) / "מנותק" (red dot) from
+  `GET /api/whatsapp/status` (`getStateInstance`, cached 20 s, polled every 60 s; any logged-in
+  user — the existing `/api/admin/whatsapp-status` stays admin-only). Not authorized → a red
+  line "הוואטסאפ מנותק… צריך לחבר אותו מחדש באתר Green API" and the scan button is disabled.
+  When Green API does not answer the state is `unknown`: nothing is shown and the button works.
+- Limits (unchanged): only what Green API itself received — messages sent while the phone was
+  logged out are not recovered; 24 hours back; media recovered by the sync is stored as text
+  (`📎 name`), not as a file.
+- Verified: `node --check`, the service's return value and single-run guard, client build +
+  headless Chromium (phone) with mocked API for connected / disconnected / scan result.
+  NOT verified against Green API or production.
 
 ### Phase 245 — Sketch: pinch zoom to the fingers, no jump on drag, bigger rotate handle ✅ Built 2026-12-09 (1.102.1)
 **Request (owner):** in the sketch (סקיצת פריסה): (1) finger zoom must zoom into the spot being pinched, not generally; (2) dragging an item suddenly makes the whole sketch jump; (3) make the rotate dot bigger, with a turn arrow, so it is easier to rotate and clear what it does.
