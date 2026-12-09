@@ -6551,3 +6551,17 @@ mock-up (Design artifact "CRM כספים — תובנות פיננסיות").
 - Checked: `analyse` on a made-up half year (Bezeq 189→229, Golan 59→69, a ₪55 subscription, a double charge, a
   new merchant) gives the expected lists; the income reader on a sample sheet; `node --check`; client builds;
   eslint clean on the new page; the page and the "מה עושים" window seen at phone width with a mocked API.
+
+### Phase 241 — Event brief: supplier arrival hours + WhatsApp reminders (plain / with arrival confirmation) ✅ Built 2026-12-09 (1.100.0)
+**Request (owner):** in the event brief, write for each supplier the hours he arrives; next to each supplier a "שלח תזכורת" button and a "שלח תזכורת עם אישור הגעה" button; the hours must stay editable also after the suppliers were closed. Mock-up approved ("מאושר") with the defaults: supplier answers with buttons, no "send to all", shift-scheduled staff take their hours from the shift.
+
+**Built:**
+- `EventBriefModal.jsx` — in "ספקי האירוע" every supplier is now a row (was a chip): name (opens the supplier as before), phone, ✕, then `SupplierTimes`: "הגעה:" / "עד:" time fields (stored as `arrive` / `leave` on the supplier object inside `categorySuppliers[row]` and on `suppliers[]` items; never locked), the two buttons, and the state of the last reminder (✅ אישר/ה הגעה / ❌ לא מגיע/ה / ⏳ נשלחה תזכורת, עוד לא ענה/תה / ✓ נשלחה תזכורת, with date + hour) plus "השעה שונתה אחרי התזכורת" when the arrival hour differs from the one that was sent. `setRowSuppliers` keeps the hours when the picker rebuilds the list. External suppliers get the same block; buttons appear only once a phone is typed.
+- A supplier placed through "סידור עבודה" (accepted offer in `GET /shifts/lead/:id`) shows the shift's hours read-only ("מסידור העבודה") and no reminder buttons — its reminders belong to the shift schedule.
+- `ReminderModal` — the message is fetched (`POST /leads/:id/supplier-reminders/preview`), shown in an editable textarea, and goes out only on "שלח בוואטסאפ" (`POST …/send`). Closes on back (`useBackGuard`).
+- Server: `services/supplierReminders.js` (table `supplier_reminders`; `compose`, `send`, `listForLead`, `handleButton`, `handleText`) and `routes/supplierReminders.js`. A confirmation reminder is sent with Green API buttons `supr_<id>_yes|no`; when buttons fail it falls back to a plain message asking to answer "מגיע" / "לא מגיע". Answers are caught in `routes/whatsapp.js` and `services/whatsappPoller.js` (button, or text after the shift handler declined it). A decline is WhatsApped at once to whoever sent the reminder. Every reminder is logged in the supplier's timeline (`supplier_interactions`). A failed send records nothing.
+- PDF (`eventBriefDoc.js`): hours appear next to each supplier, e.g. "ליז 055… (17:00–23:30)".
+- Assistant guide: topic `production` explains hours, both reminders, where the answer shows, and the shift-schedule exception.
+
+**Verified:** service test with stubbed DB + Green (13 checks: message text, edited text sent, buttons ids, fallback, yes/no by button and by text, decline notification, unrelated text ignored, failure records nothing, bad phone refused); Playwright at phone size (12 checks: hours shown/saved, shift supplier read-only, window opens without sending, edited text sent once, ⏳ and "השעה שונתה" states); `vite build`.
+**Not verified:** production; real Green API (that the buttons render on a supplier's phone and the button answer comes back).

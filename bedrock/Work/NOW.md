@@ -6,6 +6,8 @@ updated: 2026-12-08
 
 # Now
 
+## 2026-12-09 — Phase 241 (1.100.0): event brief — supplier arrival hours (always editable) + per-supplier WhatsApp reminder / reminder with arrival confirmation (buttons supr_<id>_yes|no, text fallback), answer shown in the brief, decline alerts the sender, hours in the PDF; shift-scheduled staff read-only. Not verified on real Green API.
+
 ## 2026-12-08 — Phase 240 (1.99.0): כספים — financial insights screen (/finance/insights), tasks under כספים, income by upload only, card-statement notice → task
 
 - Not pushed yet when written: local main also holds the merge of origin 1.98.1 with the mail-check fix that sat unpushed on the Mac (now 1.98.2 / Phase 239). Push needs Oran's OK.
