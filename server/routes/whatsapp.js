@@ -214,6 +214,11 @@ router.post('/webhook', async (req, res) => {
         await require('../services/shiftService').handleButton(buttonId, senderPhoneS).catch(e => console.error('[Shifts] button error:', e.message));
         return res.sendStatus(200);
       }
+      // Phase 240: a supplier's answer to "תזכורת + אישור הגעה" — supr_<reminderId>_yes|no
+      if (buttonId && /^supr_\d+_(yes|no)$/.test(buttonId)) {
+        await require('../services/supplierReminders').handleButton(buttonId).catch(e => console.error('[SupplierReminder] button error:', e.message));
+        return res.sendStatus(200);
+      }
       if (buttonId && /^meet(bk)?_\d+_(yes|no)$/.test(buttonId)) {
         const senderPhone0 = (body.senderData?.sender || '').replace('@c.us', '');
         await require('../services/meetingRsvpService').handleInboundReply({ phone: senderPhone0, buttonId });
@@ -251,7 +256,9 @@ router.post('/webhook', async (req, res) => {
           `INSERT INTO supplier_interactions (supplier_id, type, direction, body, created_by) VALUES ($1, 'whatsapp', 'inbound', $2, NULL)`,
           [supplierId, previewText]);
         if (['textMessage','extendedTextMessage'].includes(msg.typeMessage)) {
-          await require('../services/shiftService').handleSupplierText(supplierId, previewText).catch(e => console.error('[Shifts] text reply error:', e.message));
+          const shiftTook = await require('../services/shiftService').handleSupplierText(supplierId, previewText).catch(e => { console.error('[Shifts] text reply error:', e.message); return false; });
+          // Phase 240: not a shift answer → maybe an answer to a brief reminder ("מגיע" / "לא מגיע")
+          if (!shiftTook) await require('../services/supplierReminders').handleText(supplierId, previewText).catch(e => console.error('[SupplierReminder] text error:', e.message));
         }
         console.log(`[WhatsApp] Message from ${senderPhone} → supplier ${supplierId}`);
         return res.sendStatus(200);

@@ -5,6 +5,7 @@ import { isDesktop } from '../utils/device';
 
 const TABS = [
   { key: 'in_production', label: 'בהפקה' },
+  { key: 'unpaid',        label: 'הסתיימו ולא שולמו' },
   { key: 'event_done',    label: 'אירועים שהסתיימו' },
 ];
 
@@ -18,10 +19,30 @@ function formatEventDate(lead) {
   return d.toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
+// Phase 242: which tab an event belongs to.
+//  · stage "אירוע הסתיים" → 'event_done'
+//  · the event day passed and the full payment is confirmed → straight to 'event_done'
+//  · the event day passed, no full payment: stays in 'in_production' for two days, then 'unpaid'
+//  · everything else (still ahead, or no date) → 'in_production'
+const UNPAID_AFTER_DAYS = 2;
+function daysSinceEvent(lead) {
+  if (!lead.event_date) return null;
+  const d = new Date(lead.event_date); if (isNaN(d)) return null;
+  const now = new Date();
+  return Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+}
+function tabOf(lead) {
+  if (lead.stage === 'completed') return 'event_done';
+  const days = daysSinceEvent(lead);
+  if (days === null || days <= 0) return 'in_production';
+  if (lead.full_payment_confirmed) return 'event_done';
+  return days >= UNPAID_AFTER_DAYS ? 'unpaid' : 'in_production';
+}
+
 function EventCard({ lead, onClick, inProduction }) {
   const dateStr = formatEventDate(lead);
   // Still in production, the event day has passed and the full payment isn't confirmed
-  const unpaidAfterEvent = inProduction && lead.event_passed && !lead.full_payment_confirmed;
+  const unpaidAfterEvent = inProduction && lead.stage !== 'completed' && lead.event_passed && !lead.full_payment_confirmed;
   return (
     <button
       onClick={onClick}
@@ -80,7 +101,7 @@ function matchesSearch(lead, q) {
 
 export default function EventsPage() {
   const [tab, setTab]             = useState('in_production');
-  const [leads, setLeads]         = useState([]);
+  const [all, setAll]             = useState([]);
   const [loading, setLoading]     = useState(true);
   const [openLeadId, setOpenLeadId] = useState(null);
   const [search, setSearch]       = useState('');
@@ -95,12 +116,15 @@ export default function EventsPage() {
 
   useEffect(() => {
     setLoading(true);
-    api.get('/leads', { params: { tab } })
-      .then(r => setLeads(sortByDate(r.data)))
-      .catch(() => setLeads([]))
+    // all closed events come in one list and are split into the three tabs here (tabOf)
+    api.get('/leads', { params: { tab: 'closed' } })
+      .then(r => setAll(sortByDate(r.data)))
+      .catch(() => setAll([]))
       .finally(() => setLoading(false));
-  }, [tab]);
+  }, []);
 
+  const leads = all.filter(l => tabOf(l) === tab);
+  const unpaidCount = all.filter(l => tabOf(l) === 'unpaid').length;
   const filteredLeads = leads.filter(l => matchesSearch(l, debouncedSearch));
 
   return (
@@ -121,7 +145,7 @@ export default function EventsPage() {
                   : 'text-slate-500 hover:text-slate-700'
               }`}
             >
-              {t.label}
+              {t.label}{t.key === 'unpaid' && unpaidCount > 0 && <span className="mr-1 text-red-600">({unpaidCount})</span>}
             </button>
           ))}
         </div>
@@ -146,7 +170,7 @@ export default function EventsPage() {
         )}
 
         {!loading && filteredLeads.map(lead => (
-          <EventCard key={lead.id} lead={lead} inProduction={tab === 'in_production'} onClick={() => {
+          <EventCard key={lead.id} lead={lead} inProduction={tab !== 'event_done'} onClick={() => {
             // Desktop: open the lead in its own browser tab; mobile: in-page overlay.
             if (isDesktop()) window.open(`/leads/${lead.id}`, '_blank');
             else setOpenLeadId(lead.id);
@@ -157,7 +181,7 @@ export default function EventsPage() {
       {openLeadId && (
         <LeadCard
           leadId={openLeadId}
-          onClose={() => { setOpenLeadId(null); api.get('/leads', { params: { tab } }).then(r => setLeads(sortByDate(r.data))); }}
+          onClose={() => { setOpenLeadId(null); api.get('/leads', { params: { tab: 'closed' } }).then(r => setAll(sortByDate(r.data))); }}
         />
       )}
     </div>

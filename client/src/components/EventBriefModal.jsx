@@ -7,6 +7,7 @@ import { rankOf, RANK_ORDER, canSeeSupplierRanks } from '../utils/supplierRank';
 import { canSeeSupplierDeals, fmtDealAmount } from '../utils/supplierDeals';
 import useVoiceToText from '../hooks/useVoiceToText';
 import MenuFile from './MenuFile';
+import useBackGuard from '../hooks/useBackGuard';
 
 const SUPPLIER_TYPES = ['עיצוב', 'DJ', 'צלם מגנטים', 'צלם סטילס', 'רב', 'אחר'];
 
@@ -20,6 +21,99 @@ const CATEGORY_ROWS = [
 ];
 
 const NEW_LABEL = { 'מלצרים': 'מלצר חדש', 'ברמנים': 'ברמן חדש', 'קייטרינג/שף': 'ספק קייטרינג חדש', 'שומרים': 'מאבטח חדש', 'מארחות': 'מארחת חדשה' };
+
+// ── Phase 240: a supplier of the event as a row — arrival hours + reminders ─────────────────────
+const hhmm = t => { const m = /^(\d{1,2}):(\d{2})/.exec(String(t || '').trim()); return m ? `${m[1].padStart(2, '0')}:${m[2]}` : ''; };
+const fmtWhen = d => { const x = new Date(d); return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')} ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`; };
+
+// Hours (always editable — also after the suppliers were closed or a reminder went out), the two
+// reminder buttons and the state of the last reminder.
+// shift = this supplier was placed through "סידור עבודה": its hours come from there and its
+// reminders are the shift schedule's own, so no second reminder is offered here.
+function SupplierTimes({ arrive, leave, onChange, phone, reminder, shift, onRemind }) {
+  const timeCls = 'border border-slate-300 rounded-lg px-1.5 py-1 text-xs bg-white focus:outline-none focus:border-violet-400 w-[6.6rem]';
+  const changed = reminder && !shift && hhmm(arrive) !== (reminder.arrive_time || '');
+  return (
+    <div className="mt-1.5 space-y-1.5">
+      {shift ? (
+        <div className="text-xs text-slate-600">
+          הגעה: <b dir="ltr">{hhmm(shift.start)}</b>{shift.end ? <> · עד: <b dir="ltr">{hhmm(shift.end)}</b></> : null}
+          <span className="text-slate-400"> · מסידור העבודה{shift.confirmed ? ' · ✅ אישר/ה הגעה' : ''}</span>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2 flex-wrap text-xs text-slate-600">
+          <label className="flex items-center gap-1">הגעה:
+            <input type="time" value={hhmm(arrive)} onChange={e => onChange({ arrive: e.target.value })} className={timeCls} aria-label="שעת הגעה" /></label>
+          <label className="flex items-center gap-1">עד:
+            <input type="time" value={hhmm(leave)} onChange={e => onChange({ leave: e.target.value })} className={timeCls} aria-label="שעת סיום" /></label>
+        </div>
+      )}
+      {!shift && String(phone || '').replace(/\D/g, '').length >= 9 && (
+        <div data-html2canvas-ignore="true" className="flex gap-1.5 flex-wrap">
+          <button type="button" onClick={() => onRemind('plain')}
+            className="text-[11px] px-2.5 py-1 rounded-full border border-violet-300 text-violet-700 bg-white hover:bg-violet-50 font-bold">שלח תזכורת</button>
+          <button type="button" onClick={() => onRemind('confirm')}
+            className="text-[11px] px-2.5 py-1 rounded-full border border-emerald-300 text-emerald-700 bg-white hover:bg-emerald-50 font-bold">תזכורת + אישור הגעה</button>
+        </div>
+      )}
+      {reminder && !shift && (
+        <div data-html2canvas-ignore="true" className="text-[11px] font-semibold">
+          {reminder.kind === 'confirm' && reminder.status === 'confirmed' && <span className="text-emerald-700">✅ אישר/ה הגעה · {fmtWhen(reminder.answered_at || reminder.sent_at)}</span>}
+          {reminder.kind === 'confirm' && reminder.status === 'declined' && <span className="text-red-600">❌ לא מגיע/ה · {fmtWhen(reminder.answered_at || reminder.sent_at)}</span>}
+          {reminder.kind === 'confirm' && reminder.status === 'sent' && <span className="text-amber-700">⏳ נשלחה תזכורת, עוד לא ענה/תה · {fmtWhen(reminder.sent_at)}</span>}
+          {reminder.kind !== 'confirm' && <span className="text-slate-500">✓ נשלחה תזכורת · {fmtWhen(reminder.sent_at)}</span>}
+          {changed && <span className="text-orange-600"> · השעה שונתה אחרי התזכורת</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// The message is shown (and may be edited) before anything goes out.
+function ReminderModal({ leadId, target, onClose, onSent }) {
+  const [text, setText]   = useState(null);
+  const [busy, setBusy]   = useState(false);
+  const [error, setError] = useState('');
+  useBackGuard(true, onClose);
+  useEffect(() => {
+    api.post(`/leads/${leadId}/supplier-reminders/preview`, target)
+      .then(r => setText(r.data.message || ''))
+      .catch(e => { setText(''); setError(e.response?.data?.error || 'לא הצלחתי להכין את ההודעה'); });
+  }, [leadId]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function send() {
+    if (busy || !String(text || '').trim()) return;
+    setBusy(true); setError('');
+    try {
+      const r = await api.post(`/leads/${leadId}/supplier-reminders/send`, { ...target, message: text });
+      onSent(r.data); onClose();
+    } catch (e) { setError(e.response?.data?.error || 'ההודעה לא נשלחה'); setBusy(false); }
+  }
+  const confirm = target.kind === 'confirm';
+  return (
+    <div className="fixed inset-0 z-[80] bg-black/50 flex items-center justify-center p-4" dir="rtl" onClick={onClose}>
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-4 space-y-3" onClick={e => e.stopPropagation()}>
+        <div className="flex items-start gap-2">
+          <h3 className="font-black text-base text-slate-800 flex-1">{confirm ? 'תזכורת + אישור הגעה' : 'תזכורת'} — {target.name || 'ספק'}</h3>
+          <button onClick={onClose} aria-label="סגור" className="text-slate-400 hover:text-slate-600 text-xl leading-none">✕</button>
+        </div>
+        <p className="text-xs text-slate-500">
+          תישלח בוואטסאפ ל-<span dir="ltr">{target.phone}</span>.
+          {confirm ? ' מתחת להודעה יופיעו לספק שני כפתורים: "✅ מגיע/ה" ו"❌ לא מגיע/ה".' : ''}
+        </p>
+        {text === null ? <div className="text-sm text-slate-400 py-6 text-center">מכין את ההודעה…</div> : (
+          <textarea value={text} onChange={e => setText(e.target.value)} rows={7}
+            className="w-full border-2 border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-violet-400" />
+        )}
+        {error && <div className="text-sm font-bold text-red-600">{error}</div>}
+        <div className="flex gap-2">
+          <button onClick={send} disabled={busy || text === null || !String(text).trim()}
+            className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm disabled:opacity-50">{busy ? 'שולח…' : 'שלח בוואטסאפ'}</button>
+          <button onClick={onClose} className="px-4 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-bold text-sm">ביטול</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 // Multi-select supplier picker. category=null → all suppliers with search + category filter.
 function SupplierPickerModal({ title, category, selected, onSave, onClose }) {
@@ -376,8 +470,45 @@ export default function EventBriefModal({ leadId, onClose }) {
   }
 
   function setRowSuppliers(rowKey, list) {
-    set('categorySuppliers', { ...catSuppliers, [rowKey]: list });
+    // the picker hands back bare supplier rows — keep the hours already written for each one
+    const before = new Map((catSuppliers[rowKey] || []).map(x => [x.id, x]));
+    set('categorySuppliers', { ...catSuppliers, [rowKey]: list.map(x => ({ ...x, arrive: x.arrive ?? before.get(x.id)?.arrive ?? '', leave: x.leave ?? before.get(x.id)?.leave ?? '' })) });
   }
+  function setRowTimes(rowKey, id, patch) {
+    set('categorySuppliers', { ...catSuppliers, [rowKey]: (catSuppliers[rowKey] || []).map(x => x.id === id ? { ...x, ...patch } : x) });
+  }
+
+  // Phase 240: the last reminder sent to each supplier of this event, and who was placed through
+  // "סידור עבודה" (their hours and confirmation come from there).
+  const [reminders, setReminders] = useState({});   // 's:<supplierId>' | 'x:<extKey>' → reminder
+  const [shiftOf, setShiftOf]     = useState({});   // supplier id → { start, end, confirmed }
+  const [remindTarget, setRemindTarget] = useState(null);
+  const remKey = r => r.supplier_id ? `s:${r.supplier_id}` : `x:${r.ext_key}`;
+  const loadReminders = useCallback(() => {
+    api.get(`/leads/${leadId}/supplier-reminders`).then(r => {
+      const m = {}; for (const x of r.data || []) m[remKey(x)] = x; setReminders(m);
+    }).catch(() => {});
+  }, [leadId]);
+  useEffect(() => {
+    loadReminders();
+    const t = setInterval(loadReminders, 30000); // answers arrive from WhatsApp while the brief is open
+    api.get(`/shifts/lead/${leadId}`).then(r => {
+      const slots = new Map((r.data?.slots || []).map(sl => [sl.id, sl]));
+      const m = {};
+      for (const o of r.data?.offers || []) {
+        const sl = o.status === 'accepted' && slots.get(o.slot_id);
+        if (sl) m[o.supplier_id] = { start: sl.start_time, end: sl.end_time, confirmed: !!o.confirmed_at };
+      }
+      setShiftOf(m);
+    }).catch(() => {});
+    return () => clearInterval(t);
+  }, [leadId, loadReminders]);
+  const timesFor = (rowKey, sup) => (
+    <SupplierTimes arrive={sup.arrive} leave={sup.leave} phone={sup.phone}
+      onChange={patch => setRowTimes(rowKey, sup.id, patch)}
+      reminder={reminders[`s:${sup.id}`]} shift={shiftOf[sup.id]}
+      onRemind={kind => setRemindTarget({ supplier_id: sup.id, name: sup.name, phone: sup.phone, arrive: sup.arrive, leave: sup.leave, kind })} />
+  );
 
   function removeRowSupplier(rowKey, id) {
     setRowSuppliers(rowKey, (catSuppliers[rowKey] || []).filter(s => s.id !== id));
@@ -733,18 +864,21 @@ export default function EventBriefModal({ leadId, onClose }) {
                       </button>
                     </div>
                     {(catSuppliers[row.key] || []).length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 mt-2">
+                      <div className="mt-2 divide-y divide-slate-200">
                         {(catSuppliers[row.key] || []).map(s => (
-                          <span key={s.id} className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-full px-2.5 py-1 text-xs">
-                            <button onClick={() => openSupplier(s)}
-                              className="font-semibold text-violet-700 underline underline-offset-2 hover:text-violet-900">{s.name}</button>
-                            {dealTag(s)}
-                            {s.phone && (
-                              <a href={`tel:${s.phone.replace(/\D/g, '')}`} className="text-sky-600 underline underline-offset-2 hover:text-sky-800" dir="ltr">📞 {s.phone}</a>
-                            )}
-                            <button onClick={() => removeRowSupplier(row.key, s.id)}
-                              className="text-rose-400 hover:text-rose-600 font-bold leading-none">&times;</button>
-                          </span>
+                          <div key={s.id} className="py-2 first:pt-0 last:pb-0">
+                            <div className="flex items-center gap-2 text-xs">
+                              <button onClick={() => openSupplier(s)}
+                                className="font-bold text-sm text-violet-700 underline underline-offset-2 hover:text-violet-900">{s.name}</button>
+                              {dealTag(s)}
+                              {s.phone && (
+                                <a href={`tel:${s.phone.replace(/\D/g, '')}`} className="text-sky-600 underline underline-offset-2 hover:text-sky-800" dir="ltr">📞 {s.phone}</a>
+                              )}
+                              <button onClick={() => removeRowSupplier(row.key, s.id)} data-html2canvas-ignore="true" aria-label={`הסר את ${s.name}`}
+                                className="mr-auto text-rose-400 hover:text-rose-600 font-bold text-base leading-none px-1">&times;</button>
+                            </div>
+                            {timesFor(row.key, s)}
+                          </div>
                         ))}
                       </div>
                     )}
@@ -764,19 +898,22 @@ export default function EventBriefModal({ leadId, onClose }) {
                     </button>
                   </div>
                   {(catSuppliers.other || []).length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 mt-2">
+                    <div className="mt-2 divide-y divide-slate-200">
                       {(catSuppliers.other || []).map(s => (
-                        <span key={s.id} className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-full px-2.5 py-1 text-xs">
-                          <button onClick={() => openSupplier(s)}
-                            className="font-semibold text-violet-700 underline underline-offset-2 hover:text-violet-900">{s.name}</button>
-                          {dealTag(s)}
-                          {s.category && <span className="text-slate-400">{s.category}</span>}
-                          {s.phone && (
-                            <a href={`tel:${s.phone.replace(/\D/g, '')}`} className="text-sky-600 underline underline-offset-2 hover:text-sky-800" dir="ltr">📞 {s.phone}</a>
-                          )}
-                          <button onClick={() => removeRowSupplier('other', s.id)}
-                            className="text-rose-400 hover:text-rose-600 font-bold leading-none">&times;</button>
-                        </span>
+                        <div key={s.id} className="py-2 first:pt-0 last:pb-0">
+                          <div className="flex items-center gap-2 text-xs flex-wrap">
+                            <button onClick={() => openSupplier(s)}
+                              className="font-bold text-sm text-violet-700 underline underline-offset-2 hover:text-violet-900">{s.name}</button>
+                            {dealTag(s)}
+                            {s.category && <span className="text-slate-400">{s.category}</span>}
+                            {s.phone && (
+                              <a href={`tel:${s.phone.replace(/\D/g, '')}`} className="text-sky-600 underline underline-offset-2 hover:text-sky-800" dir="ltr">📞 {s.phone}</a>
+                            )}
+                            <button onClick={() => removeRowSupplier('other', s.id)} data-html2canvas-ignore="true" aria-label={`הסר את ${s.name}`}
+                              className="mr-auto text-rose-400 hover:text-rose-600 font-bold text-base leading-none px-1">&times;</button>
+                          </div>
+                          {timesFor('other', s)}
+                        </div>
                       ))}
                     </div>
                   )}
@@ -823,6 +960,10 @@ export default function EventBriefModal({ leadId, onClose }) {
                       <input className={inputCls} placeholder="טלפון" value={s.phone} onChange={e => updateSupplier(s.id, 'phone', e.target.value)} dir="ltr" />
                       <input className={inputCls} placeholder="מחיר" value={s.price} onChange={e => updateSupplier(s.id, 'price', e.target.value)} />
                     </div>
+                    <SupplierTimes arrive={s.arrive} leave={s.leave} phone={s.phone}
+                      onChange={patch => set('suppliers', (data.suppliers || []).map(x => x.id === s.id ? { ...x, ...patch } : x))}
+                      reminder={reminders[`x:${s.id}`]}
+                      onRemind={kind => setRemindTarget({ ext_key: String(s.id), name: s.name, phone: s.phone, arrive: s.arrive, leave: s.leave, kind })} />
                   </div>
                 ))}
               </div>
@@ -911,6 +1052,11 @@ export default function EventBriefModal({ leadId, onClose }) {
           onSaved={(u) => { setDeals(prev => ({ ...prev, [u.id]: u })); setDealSupplier(null); }}
           onOpenSupplier={(id) => { setDealSupplier(null); setOpenSupplierId(id); }}
         />
+      )}
+
+      {remindTarget && (
+        <ReminderModal leadId={leadId} target={remindTarget} onClose={() => setRemindTarget(null)}
+          onSent={row => setReminders(m => ({ ...m, [remKey(row)]: row }))} />
       )}
 
       {/* Full supplier card on top of the brief — closing it returns here */}

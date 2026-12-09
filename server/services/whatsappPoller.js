@@ -137,6 +137,10 @@ async function processNotification(notification) {
   {
     const bd = msg?.interactiveButtonsReply || msg?.buttonsResponseMessage || msg?.templateButtonReplyMessage || msg?.buttonsResponseMessageData || null;
     const buttonId = bd?.selectedButtonId || bd?.buttonId || bd?.selectedId || null;
+    if (buttonId && /^supr_\d+_(yes|no)$/.test(buttonId)) { // Phase 240
+      await require('./supplierReminders').handleButton(buttonId).catch(e => console.error('[SupplierReminder] button error:', e.message));
+      return;
+    }
     if (buttonId && /^meet(bk)?_\d+_(yes|no)$/.test(buttonId)) {
       const senderPhone0 = (body.senderData?.sender || '').replace('@c.us', '');
       await require('./meetingRsvpService').handleInboundReply({ phone: senderPhone0, buttonId });

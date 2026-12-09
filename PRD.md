@@ -6552,7 +6552,28 @@ mock-up (Design artifact "CRM כספים — תובנות פיננסיות").
   new merchant) gives the expected lists; the income reader on a sample sheet; `node --check`; client builds;
   eslint clean on the new page; the page and the "מה עושים" window seen at phone width with a mocked API.
 
-### Phase 241 — Insights: small fixed charges were missed ✅ Built 2026-12-08 (1.99.1) — on sample data only
+### Phase 241 — Event brief: supplier arrival hours + WhatsApp reminders (plain / with arrival confirmation) ✅ Built 2026-12-09 (1.100.0)
+**Request (owner):** in the event brief, write for each supplier the hours he arrives; next to each supplier a "שלח תזכורת" button and a "שלח תזכורת עם אישור הגעה" button; the hours must stay editable also after the suppliers were closed. Mock-up approved ("מאושר") with the defaults: supplier answers with buttons, no "send to all", shift-scheduled staff take their hours from the shift.
+
+**Built:**
+- `EventBriefModal.jsx` — in "ספקי האירוע" every supplier is now a row (was a chip): name (opens the supplier as before), phone, ✕, then `SupplierTimes`: "הגעה:" / "עד:" time fields (stored as `arrive` / `leave` on the supplier object inside `categorySuppliers[row]` and on `suppliers[]` items; never locked), the two buttons, and the state of the last reminder (✅ אישר/ה הגעה / ❌ לא מגיע/ה / ⏳ נשלחה תזכורת, עוד לא ענה/תה / ✓ נשלחה תזכורת, with date + hour) plus "השעה שונתה אחרי התזכורת" when the arrival hour differs from the one that was sent. `setRowSuppliers` keeps the hours when the picker rebuilds the list. External suppliers get the same block; buttons appear only once a phone is typed.
+- A supplier placed through "סידור עבודה" (accepted offer in `GET /shifts/lead/:id`) shows the shift's hours read-only ("מסידור העבודה") and no reminder buttons — its reminders belong to the shift schedule.
+- `ReminderModal` — the message is fetched (`POST /leads/:id/supplier-reminders/preview`), shown in an editable textarea, and goes out only on "שלח בוואטסאפ" (`POST …/send`). Closes on back (`useBackGuard`).
+- Server: `services/supplierReminders.js` (table `supplier_reminders`; `compose`, `send`, `listForLead`, `handleButton`, `handleText`) and `routes/supplierReminders.js`. A confirmation reminder is sent with Green API buttons `supr_<id>_yes|no`; when buttons fail it falls back to a plain message asking to answer "מגיע" / "לא מגיע". Answers are caught in `routes/whatsapp.js` and `services/whatsappPoller.js` (button, or text after the shift handler declined it). A decline is WhatsApped at once to whoever sent the reminder. Every reminder is logged in the supplier's timeline (`supplier_interactions`). A failed send records nothing.
+- PDF (`eventBriefDoc.js`): hours appear next to each supplier, e.g. "ליז 055… (17:00–23:30)".
+- Assistant guide: topic `production` explains hours, both reminders, where the answer shows, and the shift-schedule exception.
+
+**Verified:** service test with stubbed DB + Green (13 checks: message text, edited text sent, buttons ids, fallback, yes/no by button and by text, decline notification, unrelated text ignored, failure records nothing, bad phone refused); Playwright at phone size (12 checks: hours shown/saved, shift supplier read-only, window opens without sending, edited text sent once, ⏳ and "השעה שונתה" states); `vite build`.
+**Not verified:** production; real Green API (that the buttons render on a supplier's phone and the button answer comes back).
+
+### Phase 242 — Production events: new tab 'הסתיימו ולא שולמו' ✅ Built 2026-12-09 (1.101.0)
+**Request (owner):** in הפקה → אירועים, events that ended without payment go to a new tab; "בהפקה" shows only events that did not happen yet. An event that took place moves to the new tab two days later when no payment was received; when payment was received it moves straight on (to "אירועים שהסתיימו").
+
+**Built (`client/src/pages/EventsPage.jsx`, client only):** three tabs — "בהפקה", "הסתיימו ולא שולמו" (red count next to the name), "אירועים שהסתיימו". The page loads all closed events once (`GET /leads?tab=closed`) and `tabOf(lead)` splits them: stage `completed` → finished; event day passed + full payment confirmed → finished at once; event day passed, no full payment → stays in "בהפקה" for 2 days (red frame as before), then "הסתיימו ולא שולמו"; future / today / no date → "בהפקה". No stage is changed in the database — only where the event is listed. Guide topic `production` updated.
+
+**Verified:** Playwright at phone size with 8 sample events (future, today, yesterday unpaid, 2 days unpaid, a week unpaid, yesterday paid, completed, no date) — each lands in the expected tab; `vite build`. **Not verified:** production data.
+
+### Phase 243 — Insights: small fixed charges were missed ✅ Built 2026-12-08, merged to main 2026-12-09 (1.101.1; committed on the Mac as 1.99.1 / Phase 241 and not pushed) — on sample data only
 Oran, looking at the live screen: only four small charges — where are the Google charges and the card fees?
 The real rows were not seen (no database access from the session); the rules explain it: a merchant charged
 more than once a month failed the "one charge a month" test as a whole, reference ids glued to the name

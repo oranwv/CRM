@@ -6,9 +6,13 @@ updated: 2026-12-08
 
 # Now
 
-## 2026-12-08 — Phase 241 (1.99.1): insights find small fixed charges of merchants that charge several times a month (Google, card fees); fees listed
+## 2026-12-08 — Phase 243 (1.101.1, was 1.99.1 / Phase 241 unpushed on the Mac): insights find small fixed charges of merchants that charge several times a month (Google, card fees); fees listed
 
 - Open: Oran to say whether the Google / card charges he expected now show; the real rows were never seen from the session.
+
+## 2026-12-09 — Phase 242 (1.101.0): production events list split into three tabs (in production / ended unpaid after 2 days / finished; paid events go straight to finished) — client-side only, no stage change.
+
+## 2026-12-09 — Phase 241 (1.100.0): event brief — supplier arrival hours (always editable) + per-supplier WhatsApp reminder / reminder with arrival confirmation (buttons supr_<id>_yes|no, text fallback), answer shown in the brief, decline alerts the sender, hours in the PDF; shift-scheduled staff read-only. Not verified on real Green API.
 
 ## 2026-12-08 — Phase 240 (1.99.0): כספים — financial insights screen (/finance/insights), tasks under כספים, income by upload only, card-statement notice → task
 

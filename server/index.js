@@ -392,6 +392,9 @@ migrate(`
   );
 `).catch(err => console.error('[DB] assistant_lessons migration error:', err.message));
 
+// Phase 240 — reminders to an event's suppliers, sent from the brief
+migrate(require('./services/supplierReminders').MIGRATION).catch(err => console.error('[DB] supplier_reminders migration error:', err.message));
+
 // Allow the 'cold' priority (snowflake) alongside hot/urgent.
 migrate(`
   ALTER TABLE leads DROP CONSTRAINT IF EXISTS leads_priority_check;
@@ -1312,6 +1315,7 @@ app.use('/api/leads/:id/doc-reviews', requireAuth, require('./routes/docReviews'
 app.use('/api/contracts',             contractPublicRouter);
 app.use('/api/leads/:id/production-checklist', requireAuth, productionChecklistRoutes);
 app.use('/api/leads/:id/event-brief',          requireAuth, eventBriefRoutes);
+app.use('/api/leads/:id/supplier-reminders',   requireAuth, require('./routes/supplierReminders')); // Phase 240
 app.use('/api/meetings',                       requireAuth, require('./routes/meetings')); // Phase 160: הקלטת פגישות
 app.use('/api/leads/:id/production',           requireAuth, require('./routes/productionScreen')); // Phase 154: מסך הפקה
 app.use('/api/leads',               requireAuth, leadsRoutes);

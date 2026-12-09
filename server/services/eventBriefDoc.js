@@ -106,7 +106,9 @@ function sectionsOf({ brief, auto }) {
   auto = auto || {};
   const { d, v } = merged(brief, auto);
   const cat = d.categorySuppliers || {};
-  const names = (list) => (Array.isArray(list) ? list : []).map(s => [s.name, s.phone].filter(Boolean).join(' ')).filter(Boolean).join(', ');
+  // Phase 240: the hours each supplier arrives, when they were written in the brief
+  const hrs = (s) => { const t = x => (/^(\d{1,2}:\d{2})/.exec(String(x || '').trim()) || [])[1] || ''; const a = t(s.arrive), l = t(s.leave); return a ? `(${a}${l ? `–${l}` : ''})` : ''; };
+  const names = (list) => (Array.isArray(list) ? list : []).map(s => [s.name, s.phone, hrs(s)].filter(Boolean).join(' ')).filter(Boolean).join(', ');
   const isWedding = str(v('event_type')).includes('חתונה');
 
   const eventTitle = str(auto.event_name) || [str(v('event_type')), str(v('client_name'))].filter(Boolean).join(' – ') || 'אירוע';
@@ -150,7 +152,7 @@ function sectionsOf({ brief, auto }) {
   const external = (Array.isArray(d.suppliers) ? d.suppliers : [])
     .map(s => {
       const type = s.supplier_type === 'אחר' && str(s.custom_type) ? s.custom_type : s.supplier_type;
-      const who = [str(s.name), str(s.phone)].filter(Boolean).join(' | ');
+      const who = [str(s.name), str(s.phone), hrs(s)].filter(Boolean).join(' | ');
       return who ? kv(type || 'ספק', who) : '';
     }).join('');
   add('צוות האירוע', [
