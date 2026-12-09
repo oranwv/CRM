@@ -6565,3 +6565,10 @@ mock-up (Design artifact "CRM כספים — תובנות פיננסיות").
 
 **Verified:** service test with stubbed DB + Green (13 checks: message text, edited text sent, buttons ids, fallback, yes/no by button and by text, decline notification, unrelated text ignored, failure records nothing, bad phone refused); Playwright at phone size (12 checks: hours shown/saved, shift supplier read-only, window opens without sending, edited text sent once, ⏳ and "השעה שונתה" states); `vite build`.
 **Not verified:** production; real Green API (that the buttons render on a supplier's phone and the button answer comes back).
+
+### Phase 242 — Production events: new tab 'הסתיימו ולא שולמו' ✅ Built 2026-12-09 (1.101.0)
+**Request (owner):** in הפקה → אירועים, events that ended without payment go to a new tab; "בהפקה" shows only events that did not happen yet. An event that took place moves to the new tab two days later when no payment was received; when payment was received it moves straight on (to "אירועים שהסתיימו").
+
+**Built (`client/src/pages/EventsPage.jsx`, client only):** three tabs — "בהפקה", "הסתיימו ולא שולמו" (red count next to the name), "אירועים שהסתיימו". The page loads all closed events once (`GET /leads?tab=closed`) and `tabOf(lead)` splits them: stage `completed` → finished; event day passed + full payment confirmed → finished at once; event day passed, no full payment → stays in "בהפקה" for 2 days (red frame as before), then "הסתיימו ולא שולמו"; future / today / no date → "בהפקה". No stage is changed in the database — only where the event is listed. Guide topic `production` updated.
+
+**Verified:** Playwright at phone size with 8 sample events (future, today, yesterday unpaid, 2 days unpaid, a week unpaid, yesterday paid, completed, no date) — each lands in the expected tab; `vite build`. **Not verified:** production data.
