@@ -1225,6 +1225,8 @@ migrate(`
 migrate(`
   ALTER TABLE tasks ADD COLUMN IF NOT EXISTS kind TEXT;
   ALTER TABLE tasks ADD COLUMN IF NOT EXISTS callback_escalated_at TIMESTAMPTZ;
+  -- Phase 246: users who said "לא שלי – אל תזכיר לי שוב" on somebody else's callback
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS callback_muted_by INT[] NOT NULL DEFAULT '{}';
   CREATE INDEX IF NOT EXISTS tasks_callback_open ON tasks(due_at) WHERE kind = 'callback' AND completed_at IS NULL;
 `).catch(err => console.error('[DB] tasks.kind migration error:', err.message));
 

@@ -249,3 +249,4 @@
 {"ts": "2026-12-09T11:25:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.102.0 (Phase 244): production screen \u2014 '+' at the top (financial document, new task, meeting, offer, contract, review link) and financial documents card above the files"}
 {"ts": "2026-12-09T14:37:13Z", "type": "fix", "tool": "cowork", "slug": "CRM", "summary": "1.102.1 (Phase 245): sketch: focal pinch zoom, no jump on drag, bigger rotate handle"}
 {"ts": "2026-12-09T15:20:00Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.103.0 (Phase 246): WhatsApp tab — 'סרוק עכשיו' button (POST /api/whatsapp/sync-now runs the missed-messages sync at once and reports the count) and a connected / disconnected indicator from Green API (GET /api/whatsapp/status)"}
+{"ts": "2026-12-10T11:53:27Z", "type": "feature", "tool": "cowork", "slug": "CRM", "summary": "1.104.0 (Phase 247): callback: per-user mute of someone else's callback"}

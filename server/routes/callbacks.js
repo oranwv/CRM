@@ -68,7 +68,8 @@ router.get('/due', async (req, res) => {
        FROM tasks t JOIN leads l ON l.id = t.lead_id
        WHERE t.kind = 'callback' AND t.completed_at IS NULL AND t.due_at IS NOT NULL
          AND ( (${A.has('t', 'assigned_to', '$1')} AND t.due_at <= NOW() + INTERVAL '${LEAD_MIN} minutes')
-            OR ($2 AND t.due_at <= NOW() - INTERVAL '${ESCALATE_MIN} minutes' AND t.due_at > NOW() - INTERVAL '${ESCALATE_MAX_H} hours') )
+            OR ($2 AND t.due_at <= NOW() - INTERVAL '${ESCALATE_MIN} minutes' AND t.due_at > NOW() - INTERVAL '${ESCALATE_MAX_H} hours'
+                AND NOT ($1::int = ANY(t.callback_muted_by))) )
        ORDER BY t.due_at`,
       [req.user.id, isSales(req.user)]);
     res.json({ items: rows });
@@ -97,6 +98,21 @@ router.post('/:id/snooze', async (req, res) => {
               postpone_count = COALESCE(postpone_count, 0) + 1 WHERE id = $1`, [t.id, due]);
     await note(t.lead_id, `⏭ שיחה חוזרת נדחתה ל-${dayTime(due)}${req.body.reason ? `\n${String(req.body.reason).slice(0, 200)}` : ''}`, req.user.id);
     res.json({ ok: true, due_at: due });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// POST /api/callbacks/:id/mute — "לא שלי – אל תזכיר לי שוב" (Phase 246). Somebody else's callback stops
+// popping up (and stops sending WhatsApp) for THIS user only, also after it is moved to a new time.
+// The assignee and everybody else keep getting it. The assignee himself cannot mute his own.
+router.post('/:id/mute', async (req, res) => {
+  try {
+    const t = await loadOpen(req, res); if (!t) return;
+    if (t.assigned_to === req.user.id || (t.extra_assignees || []).includes(req.user.id))
+      return res.status(400).json({ error: 'זו שיחה חוזרת שלך — אפשר לדחות אותה או לסמן שטופלה' });
+    await pool.query(
+      `UPDATE tasks SET callback_muted_by = array_append(callback_muted_by, $2::int)
+       WHERE id = $1 AND NOT ($2::int = ANY(callback_muted_by))`, [t.id, req.user.id]);
+    res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -155,12 +171,12 @@ async function runCallbackReminders() {
        FROM leads l
        WHERE l.id = t.lead_id AND t.kind = 'callback' AND t.completed_at IS NULL AND t.callback_escalated_at IS NULL
          AND t.due_at <= NOW() - INTERVAL '${ESCALATE_MIN} minutes' AND t.due_at > NOW() - INTERVAL '2 hours'
-       RETURNING t.id, t.title, t.due_at, t.lead_id, t.assigned_to, t.extra_assignees, l.name AS lead_name, l.phone,
+       RETURNING t.id, t.title, t.due_at, t.lead_id, t.assigned_to, t.extra_assignees, t.callback_muted_by, l.name AS lead_name, l.phone,
                  ${A.names('t', 'assigned_to')} AS assigned_name`);
     if (late.rows.length) {
       const { rows: users } = await pool.query(`SELECT id, role, roles FROM users WHERE NOT COALESCE(blocked, false) AND phone IS NOT NULL`);
       for (const t of late.rows) {
-        const own = new Set([t.assigned_to, ...(t.extra_assignees || [])]);
+        const own = new Set([t.assigned_to, ...(t.extra_assignees || []), ...(t.callback_muted_by || [])]); // + whoever asked not to be reminded
         const text = `📞 ${t.assigned_name || 'הנציג'} עוד לא חזר/ה ל${t.lead_name} (נקבע ל-${hhmm(t.due_at)}). מי שפנוי — לחזור ללקוח:${noteOf(t)}${tail(t)}`;
         users.filter(u => !own.has(u.id) && isSales(u)).forEach(u => queueNudge(u.id, text));
       }

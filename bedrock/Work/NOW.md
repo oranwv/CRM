@@ -6,6 +6,8 @@ updated: 2026-12-09
 
 # Now
 
+## 2026-12-10 — Phase 247 (1.104.0): callback pop-up of another rep — button 'לא שלי – אל תזכיר לי שוב' mutes that callback (pop-up + WhatsApp escalation) for the pressing user only (tasks.callback_muted_by, POST /callbacks/:id/mute).
+
 ## 2026-12-09 — Phase 246 (1.103.0): וואטסאפ tab — "סרוק עכשיו" + מחובר / מנותק
 
 - `POST /api/whatsapp/sync-now`, `GET /api/whatsapp/status`; `waSyncService` returns `{ recovered, error }`. Details: PRD Phase 246.

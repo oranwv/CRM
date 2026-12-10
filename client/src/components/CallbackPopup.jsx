@@ -76,6 +76,7 @@ export default function CallbackPopup() {
   }
   const snooze = body => act(() => api.post(`/callbacks/${cur.id}/snooze`, body));
   const finish = body => act(() => api.post(`/callbacks/${cur.id}/done`, body));
+  const mute   = ()   => act(() => api.post(`/callbacks/${cur.id}/mute`));   // Phase 246: stop it for me only
 
   const minsTo = Math.ceil((new Date(cur.due_at).getTime() - now) / 60_000);
   const note = (cur.title || '').replace(/^לחזור ללקוח\s*(—\s*)?/, '');
@@ -116,6 +117,13 @@ export default function CallbackPopup() {
               <button className={btn} disabled={busy} onClick={() => setView('time')}>שעה אחרת</button>
               <button className={btn} disabled={busy} onClick={() => setView('cancel')}>לא רלוונטי</button>
             </div>
+            {!cur.mine && (
+              <div className="pt-1">
+                <button onClick={mute} disabled={busy}
+                  className="w-full px-3 py-2 rounded-xl text-sm font-bold border border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-40">לא שלי – אל תזכיר לי שוב</button>
+                <p className="text-[11px] text-slate-400 mt-1">ההתראה תיפסק רק אצלך. אצל {cur.assigned_name || 'הנציג'} ושאר הצוות היא ממשיכה.</p>
+              </div>
+            )}
             <p className="text-[11px] text-slate-400">לא ענה? בחר "שעה אחרת". ה-× מסתיר ל-5 דקות בלבד.</p>
           </>}
 

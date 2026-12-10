@@ -6629,6 +6629,19 @@ green header of the וואטסאפ tab) proposed in chat and approved by him.
   headless Chromium (phone) with mocked API for connected / disconnected / scan result.
   NOT verified against Green API or production.
 
+### Phase 247 — Callback alert: 'לא שלי – אל תזכיר לי שוב' (stop someone else's callback for me only) ✅ Built 2026-12-10 (1.104.0)
+**Request (owner):** when a "call back" alert that is not mine pops up, let me end that alert for myself — a button like "לא הליד שלי תפסיק את התזכורות" (asked for a better phrase; chose "לא שלי – אל תזכיר לי שוב").
+
+**Built:**
+- `tasks.callback_muted_by INT[]` (boot migration) — the users who asked not to be reminded of this callback.
+- `POST /api/callbacks/:id/mute` — adds the caller (once). Refused for the assignee himself (his own callback is handled with snooze / done).
+- `GET /api/callbacks/due` — the escalation branch (other people's late callbacks) skips callbacks the user muted; his own callbacks are unaffected.
+- `runCallbackReminders` — the WhatsApp to the other sales users also skips whoever muted, including after the callback is moved to a new time.
+- `CallbackPopup.jsx` — in a window of somebody else's callback: button "לא שלי – אל תזכיר לי שוב" with the line "ההתראה תיפסק רק אצלך. אצל <הנציג> ושאר הצוות היא ממשיכה." Not shown on one's own callback.
+- Guide topic `tasks` updated.
+
+**Verified:** routes against a temporary local Postgres (8 checks: gone for him only, assignee and third user still get it, pressed twice stored once, assignee cannot mute, WhatsApp skips him, stays muted after a new time); Playwright at phone size (button shown only on another user's callback, press closes the window); `vite build`. **Not verified:** production.
+
 ### Phase 245 — Sketch: pinch zoom to the fingers, no jump on drag, bigger rotate handle ✅ Built 2026-12-09 (1.102.1)
 **Request (owner):** in the sketch (סקיצת פריסה): (1) finger zoom must zoom into the spot being pinched, not generally; (2) dragging an item suddenly makes the whole sketch jump; (3) make the rotate dot bigger, with a turn arrow, so it is easier to rotate and clear what it does.
 
