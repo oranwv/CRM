@@ -6,6 +6,8 @@ updated: 2026-12-09
 
 # Now
 
+## 2026-12-10 — Phase 248 (1.105.0): contract + price offer — 'שמור טיוטה' on the preview (doc_drafts, one per lead per kind, shared, removed on send), banner 'יש טיוטה שמורה' on the window's first screen, 'טיוטה' tag on the lead-card buttons.
+
 ## 2026-12-10 — Phase 247 (1.104.0): callback pop-up of another rep — button 'לא שלי – אל תזכיר לי שוב' mutes that callback (pop-up + WhatsApp escalation) for the pressing user only (tasks.callback_muted_by, POST /callbacks/:id/mute).
 
 ## 2026-12-09 — Phase 246 (1.103.0): וואטסאפ tab — "סרוק עכשיו" + מחובר / מנותק

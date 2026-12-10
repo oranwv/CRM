@@ -143,6 +143,7 @@ router.post('/sent', async (req, res) => {
     const leadId = Number(req.params.id);
     const kind = req.body?.kind;
     if (!KIND_HE[kind]) return res.status(400).json({ error: 'סוג מסמך לא תקין' });
+    require('./docDrafts').removeOnSend(leadId, kind); // Phase 248: the saved draft of a sent document is dropped
     const { rows } = await pool.query(
       `UPDATE doc_reviews SET status = 'sent', closed_by = $3, updated_at = NOW()
        WHERE lead_id = $1 AND kind = $2 AND status IN ('pending','returned') RETURNING *`, [leadId, kind, req.user.id]);

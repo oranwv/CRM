@@ -27,6 +27,7 @@ import OfferBuilder, { CONTRACT_COPY } from './OfferBuilder';
 import { applyContractSpec } from '../utils/contractSpec';
 import { textHasDate } from '../utils/clauseDate';
 import { ReviewActions, ReviewNote, LeadReviewBanners, closeReviewOnSend } from './ShareForReview';
+import { useDocDraft, SaveDraftButton, DraftBanner } from './DocDraft';
 import { applyOfferSpec } from '../utils/offerSpec';
 import { openFileViewer, leadFileRef } from '../files/fileBox';
 import ContractTrackIcons, { ContractFileEye } from './ContractTrackIcons';
@@ -233,6 +234,8 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
   const [showContract, setShowContract]         = useState(false);
   // Phase 142 — "שתף לפני שליחה": drafts of this lead that wait for a review / were returned
   const [docReviews, setDocReviews]   = useState([]);
+  const [docDrafts, setDocDrafts]     = useState({});   // Phase 248: { contract, offer } — a saved draft waits there
+  const refreshDocDrafts = () => api.get(`/leads/${leadId}/doc-drafts`).then(({ data }) => setDocDrafts(data || {})).catch(() => {});
   const [reviewDraft, setReviewDraft] = useState(null); // the shared draft the open document window was opened from
   const reviewLinkDone = useRef(false);
   // Phase 168 — the general assistant can open the offer / contract window of this lead with a
@@ -331,6 +334,7 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
       setContacts(contactsRes.data);
       consumeOpenDoc();
       // shared drafts (own request: a failure here must never break the card)
+      api.get(`/leads/${leadId}/doc-drafts`, { signal }).then(({ data }) => setDocDrafts(data || {})).catch(() => {});
       api.get(`/leads/${leadId}/doc-reviews`, { signal }).then(({ data }) => {
         const list = Array.isArray(data) ? data : [];
         setDocReviews(list);
@@ -820,7 +824,7 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
                     {mode !== 'הפקה' && <button onClick={() => setShowMeetingModal(true)} className="text-sm font-bold px-2.5 py-1 rounded-xl bg-violet-600 text-white hover:bg-violet-700 transition">📅 קבע פגישה</button>}
                     {lead.meeting_event_id && <SendReminderButton eventId={lead.meeting_event_id} />}
                     <button onClick={() => setShowAddTask(true)} className="text-sm font-bold px-2.5 py-1 rounded-xl bg-violet-600 text-white hover:bg-violet-700 transition">+ משימה</button>
-                    {mode !== 'הפקה' && <button onClick={() => setShowPriceOffer(true)} className="text-sm font-bold px-2.5 py-1 rounded-xl bg-amber-500 text-white hover:bg-amber-600 transition">הצעת מחיר</button>}
+                    {mode !== 'הפקה' && <button onClick={() => setShowPriceOffer(true)} className="text-sm font-bold px-2.5 py-1 rounded-xl bg-amber-500 text-white hover:bg-amber-600 transition">הצעת מחיר{docDrafts.offer && <span className="mr-1.5 px-1.5 py-0.5 rounded-md bg-white text-amber-700 text-[11px] font-black">טיוטה</span>}</button>}
                     {mode === 'הפקה' && (lead.stage === 'deposit' || lead.stage === 'production' || lead.stage === 'completed') && (
                       <button
                         onClick={() => !savingStage && changeStage('completed')}
@@ -831,7 +835,7 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
                         {lead.stage === 'completed' ? '✓ אירוע הסתיים והתקבל תשלום' : 'אירוע הסתיים והתקבל תשלום'}
                       </button>
                     )}
-                    {mode !== 'הפקה' && <button onClick={() => setShowContract(true)} className="text-sm font-bold px-2.5 py-1 rounded-xl bg-violet-700 text-white hover:bg-violet-800 transition">חוזה</button>}
+                    {mode !== 'הפקה' && <button onClick={() => setShowContract(true)} className="text-sm font-bold px-2.5 py-1 rounded-xl bg-violet-700 text-white hover:bg-violet-800 transition">חוזה{docDrafts.contract && <span className="mr-1.5 px-1.5 py-0.5 rounded-md bg-white text-violet-700 text-[11px] font-black">טיוטה</span>}</button>}
                     {mode === 'הפקה' && (
                       <button
                         onClick={() => setShowActionMenu(true)}
@@ -1178,7 +1182,7 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
           allEmailLabels={allEmailLabels}
           review={reviewDraft && reviewDraft.kind === 'offer' ? reviewDraft : null}
           builderText={docBrief}
-          onClose={() => { setShowPriceOffer(false); setReviewDraft(null); setDocBrief(''); }}
+          onClose={() => { setShowPriceOffer(false); setReviewDraft(null); setDocBrief(''); refreshDocDrafts(); }}
           onSaved={() => { setShowPriceOffer(false); setReviewDraft(null); setDocBrief(''); load(); }}
         />
       )}
@@ -1192,7 +1196,7 @@ export default function LeadCard({ leadId, onClose, onUpdated = () => {} }) {
           allEmailLabels={allEmailLabels}
           review={reviewDraft && reviewDraft.kind === 'contract' ? reviewDraft : null}
           builderText={docBrief}
-          onClose={() => { setShowContract(false); setReviewDraft(null); setDocBrief(''); }}
+          onClose={() => { setShowContract(false); setReviewDraft(null); setDocBrief(''); refreshDocDrafts(); }}
           onSaved={() => { setShowContract(false); setReviewDraft(null); setDocBrief(''); load(); }}
         />
       )}
@@ -2364,19 +2368,21 @@ function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLab
   // adopted type; this adopts language, closes the import screen, and enters the
   // wizard at the first field step.
   // Phase 142 — opened from a shared draft ("שתף לפני שליחה"): load it and go straight to the preview.
-  useEffect(() => {
-    const d = review && review.state;
+  // (Phase 248: the same loader opens a saved draft — "המשך מהטיוטה".)
+  const [savedDraft, removeSavedDraft, setSavedDraft] = useDocDraft(lead.id, 'contract');
+  useEffect(() => { loadDraftState(review && review.state); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  function loadDraftState(d) {
     if (!d || !d.fields) return;
     const type = d.contractType === 'package' || d.contractType === 'custom' ? d.contractType : 'regular';
     const dRows = Array.isArray(d.rows) ? d.rows : [];
     setFields(f => ({ ...f, ...d.fields }));
     if (dRows.length || type === 'regular') setRows(dRows);
-    if (d.texts) setContractTexts(d.texts);
+    if (d.texts && Object.keys(d.texts).length) setContractTexts(d.texts);
     setContractType(type);
     if (d.language === 'en') { setLanguage('en'); translatedRef.current = true; } // its texts are already in English
     setLanguageSelected(true); setModeChosen(true); setImportDone(true);
     setStep(type === 'custom' ? 6 + 2 : type === 'package' ? PKG_FIELD_DEFS.length + 2 : ROW_START + dRows.length + 2);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }
   const draftState = () => ({ fields, rows, texts: contractTexts, contractType, language });
   // Edits made on a shared draft are kept: whenever this window closes while the draft is still on
   // the preview and was not sent, the current state is saved back (a closed review answers 404 — ignored).
@@ -2737,6 +2743,7 @@ function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLab
                 <p className="text-slate-500 text-sm">טוען...</p>
               ) : (
                 <div className="text-center w-full max-w-xs">
+                  <DraftBanner draft={savedDraft} onContinue={() => loadDraftState(savedDraft.state)} onDelete={removeSavedDraft} />
                   <p className="font-bold text-slate-700 mb-1">לייבא פרטים ממסמך קודם?</p>
                   <p className="text-xs text-slate-400 mb-5">פרטי לקוח, תאריך, שעות, תפריטים ועלויות ימולאו אוטומטית — הסוג (רגיל/חבילה) יילקח מהמסמך שממנו מייבאים</p>
                   <div className="flex flex-col gap-3">
@@ -3238,6 +3245,10 @@ function ContractModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailLab
           {isPreviewStep && !sent && !contractSendStep && !translating && (
             <div className="mb-2"><ReviewActions leadId={lead.id} kind="contract" getState={draftState} review={review} onDone={onSaved} /></div>
           )}
+          {/* Phase 248: keep the document as it is now and come back to it later */}
+          {isPreviewStep && !sent && !contractSendStep && !translating && (
+            <SaveDraftButton leadId={lead.id} kind="contract" getState={draftState} onSaved={d => setSavedDraft({ ...d, state: draftState() })} />
+          )}
           {sent ? (
             <button onClick={() => { onSaved(); onClose(); }}
               className="w-full py-2.5 rounded-xl font-black text-sm text-white"
@@ -3607,21 +3618,23 @@ function PriceOfferModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailL
   // Import is the first screen (before language/VAT/type) — each import ADOPTS
   // the source's type, language and VAT, then enters the wizard at the first field.
   // Phase 142 — opened from a shared draft ("שתף לפני שליחה"): load it and go straight to the preview.
-  useEffect(() => {
-    const d = review && review.state;
+  // (Phase 248: the same loader opens a saved draft — "המשך מהטיוטה".)
+  const [savedDraft, removeSavedDraft, setSavedDraft] = useDocDraft(lead.id, 'offer');
+  useEffect(() => { loadDraftState(review && review.state); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  function loadDraftState(d) {
     if (!d || !d.fields) return;
     const type = d.offerType === 'package' ? 'package' : 'regular';
     const dRows = Array.isArray(d.rows) ? d.rows : [];
     setFields(f => ({ ...f, ...d.fields }));
     setRows(dRows);
-    if (d.texts) setTexts(d.texts);
+    if (d.texts && Object.keys(d.texts).length) setTexts(d.texts);
     if (d.language === 'en') { setLanguage('en'); translatedRef.current = true; } // its texts are already in English
     setLanguageSelected(true); setModeChosen(true);
     setWithVat(d.withVat !== false); setVatAnswered(true);
     setImportDone(true); setEditMode(false);
     setOfferType(type);
     setStep(type === 'package' ? PACKAGE_FIELD_STEPS + 6 : FIELD_STEPS + 2 + dRows.length + 1);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }
   const draftState = () => ({ fields, rows, texts, offerType, language, withVat });
   // Edits made on a shared draft are kept: whenever this window closes on the preview, the current
   // state is saved back (a review that was closed by a send answers 404 — ignored).
@@ -3939,6 +3952,7 @@ function PriceOfferModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailL
                 <p className="text-slate-500 text-sm">טוען...</p>
               ) : (
                 <div className="text-center w-full max-w-xs">
+                  <DraftBanner draft={savedDraft} onContinue={() => loadDraftState(savedDraft.state)} onDelete={removeSavedDraft} />
                   <p className="font-black text-slate-700 text-lg mb-1">לייבא פרטים ממסמך קודם?</p>
                   <p className="text-xs text-slate-400 mb-5">פרטי לקוח, תאריך, שעות, תפריטים ועלויות ימולאו אוטומטית — הסוג (רגיל/חבילה) יילקח מהמסמך שממנו מייבאים</p>
                   <div className="flex flex-col gap-3">
@@ -4672,6 +4686,10 @@ function PriceOfferModal({ lead, allEmails, allPhones, allPhoneLabels, allEmailL
             {/* Phase 142: hand the draft to another user before sending (or, for the reviewer, back to the author) */}
             {!showWaExtraFiles && !showEmailForm && !translating && (
               <ReviewActions leadId={lead.id} kind="offer" getState={draftState} review={review} onDone={onSaved} />
+            )}
+            {/* Phase 248: keep the document as it is now and come back to it later */}
+            {!showWaExtraFiles && !showEmailForm && !translating && (
+              <SaveDraftButton leadId={lead.id} kind="offer" getState={draftState} onSaved={d => setSavedDraft({ ...d, state: draftState() })} />
             )}
             {showWaExtraFiles ? (
               <div className="space-y-2">

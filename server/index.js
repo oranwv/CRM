@@ -1153,6 +1153,7 @@ migrate(require('./services/managerNotes').MIGRATION).catch(err => console.error
 
 // Phase 142 (2026-11-29): "שתף לפני שליחה" — a contract / offer draft handed to another user before sending
 migrate(require('./routes/docReviews').MIGRATION).catch(err => console.error('[DB] doc_reviews migration error:', err.message));
+migrate(require('./routes/docDrafts').MIGRATION).catch(err => console.error('[DB] doc_drafts migration error:', err.message));
 
 // Phase 160 (2026-12-01): meeting recordings — a meeting and its uploaded audio parts
 migrate(`
@@ -1314,6 +1315,7 @@ app.use('/api/filebox',             requireAuth, require('./routes/filebox')); /
 app.use('/api/leads/:id/price-offer', requireAuth, priceOfferRoutes);
 app.use('/api/leads/:id/contracts',   requireAuth, contractLeadRouter);
 app.use('/api/leads/:id/doc-reviews', requireAuth, require('./routes/docReviews').router); // Phase 142: "שתף לפני שליחה"
+app.use('/api/leads/:id/doc-drafts',  requireAuth, require('./routes/docDrafts').router);  // Phase 248: "שמור טיוטה"
 app.use('/api/contracts',             contractPublicRouter);
 app.use('/api/leads/:id/production-checklist', requireAuth, productionChecklistRoutes);
 app.use('/api/leads/:id/event-brief',          requireAuth, eventBriefRoutes);

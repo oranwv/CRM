@@ -6642,6 +6642,18 @@ green header of the וואטסאפ tab) proposed in chat and approved by him.
 
 **Verified:** routes against a temporary local Postgres (8 checks: gone for him only, assignee and third user still get it, pressed twice stored once, assignee cannot mute, WhatsApp skips him, stays muted after a new time); Playwright at phone size (button shown only on another user's callback, press closes the window); `vite build`. **Not verified:** production.
 
+### Phase 248 — Contract / price offer: save draft and continue from it ✅ Built 2026-12-10 (1.105.0)
+**Request (owner):** in the contract and in the price offer, a "save draft" at the end, to come back to the draft later; and show somewhere that a draft exists to continue from (asked where I think). Mock-up approved ("כן תבנה").
+
+**Built:**
+- Server `routes/docDrafts.js` + table `doc_drafts` (PK lead_id + kind, state JSONB, saved_by, saved_at): `GET /api/leads/:id/doc-drafts` (which drafts exist, without the state), `GET|PUT|DELETE …/doc-drafts/:kind`. One draft per lead per kind; a new save replaces it; visible to everyone who can open the lead. `POST …/doc-reviews/sent` (called when a document is sent to the customer) also deletes that kind's draft; a PDF download keeps it.
+- Client `components/DocDraft.jsx`: `SaveDraftButton` ("💾 שמור טיוטה" on the preview, above the send buttons, with "✓ הטיוטה נשמרה · time"), `DraftBanner` ("📝 יש טיוטה שמורה · נשמרה ע"י … · time" with "המשך מהטיוטה" / "מחק טיוטה" + confirm) on the first screen of both windows, `useDocDraft`.
+- `LeadCard.jsx`: the state saved is the windows' existing `draftState()`; the loader that opened a shared ("שתף לפני שליחה") draft became `loadDraftState(d)` and now also opens the saved draft straight on the preview. A "טיוטה" tag on the "חוזה" / "הצעת מחיר" buttons of the lead card. "המשך מחוזה אחרון בתצוגה מקדימה" unchanged. No auto-save.
+- The loader ignores an empty `texts` object (it blanked the preview).
+- Guide topic for contracts/offers explains saving, where a draft shows, and when it is deleted.
+
+**Verified:** routes against a temporary local Postgres (save, read by another user, replace, badge list, refusals, removed on send for that kind only, delete); Playwright at phone size on the contract window (tag on the button, banner, continue → preview, save sends the current state, delete with confirm) and the offer window opening unchanged without a draft; `vite build`. **Not verified:** production; the offer window's save / continue in the browser (same components and loader as the contract).
+
 ### Phase 245 — Sketch: pinch zoom to the fingers, no jump on drag, bigger rotate handle ✅ Built 2026-12-09 (1.102.1)
 **Request (owner):** in the sketch (סקיצת פריסה): (1) finger zoom must zoom into the spot being pinched, not generally; (2) dragging an item suddenly makes the whole sketch jump; (3) make the rotate dot bigger, with a turn arrow, so it is easier to rotate and clear what it does.
 
